@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import {
   clearSessionCookie,
+  createRateLimiter,
   ensureFirebaseUserInDB,
   generateAiId,
   hashSecret,
@@ -29,11 +30,12 @@ import {
 } from './store.ts';
 
 const router = Router();
+const authRateLimiter = createRateLimiter('auth', 15, 5 * 60 * 1000);
 
 // ==================== AUTH & AI ID & PROFILE ====================
 
 // Sync Firebase Auth user into server DB & get permissions + AI ID
-router.post('/auth/firebase-sync', async (req, res) => {
+router.post('/auth/firebase-sync', authRateLimiter, async (req, res) => {
   const { idToken } = req.body || {};
   const fb = await verifyFirebaseIdToken(String(idToken || ''));
   if (!fb) {
@@ -57,7 +59,7 @@ router.post('/auth/firebase-sync', async (req, res) => {
 });
 
 // Register with Email & Password
-router.post('/auth/email-register', (req, res) => {
+router.post('/auth/email-register', authRateLimiter, (req, res) => {
   const { displayName, email, password } = req.body || {};
   const cleanName = String(displayName || '').trim();
   const cleanEmail = String(email || '').trim().toLowerCase();
@@ -135,7 +137,7 @@ router.post('/auth/email-register', (req, res) => {
 });
 
 // Login with Email & Password (supports also username or AI ID if password set)
-router.post('/auth/email-login', (req, res) => {
+router.post('/auth/email-login', authRateLimiter, (req, res) => {
   const { email, password } = req.body || {};
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanPass = String(password || '');
@@ -177,7 +179,7 @@ router.post('/auth/logout', (req, res) => {
 });
 
 // Independent AI ID Account Registration (for independent account system)
-router.post('/auth/ai-id-register', (req, res) => {
+router.post('/auth/ai-id-register', authRateLimiter, (req, res) => {
   const { displayName, username, pin } = req.body || {};
   const cleanName = String(displayName || '').trim();
   const cleanUser = String(username || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
@@ -244,7 +246,7 @@ router.post('/auth/ai-id-register', (req, res) => {
 });
 
 // Login via AI ID + PIN
-router.post('/auth/ai-id-login', (req, res) => {
+router.post('/auth/ai-id-login', authRateLimiter, (req, res) => {
   const { aiId, pin } = req.body || {};
   const cleanId = String(aiId || '').trim().toUpperCase();
   const cleanPin = String(pin || '').trim();
@@ -1336,9 +1338,20 @@ router.post('/admin/config', requireOwner, (req: AuthenticatedRequest, res) => {
     return;
   }
   const db = getDB();
+  const sanitizedLinks = Array.isArray(platformConfig.externalLinks)
+    ? platformConfig.externalLinks.filter((lnk: any) => {
+        try {
+          const u = new URL(String(lnk?.url || ''));
+          return u.protocol === 'https:' || u.protocol === 'http:';
+        } catch {
+          return false;
+        }
+      })
+    : db.platformConfig.externalLinks;
   db.platformConfig = {
     ...db.platformConfig,
     ...platformConfig,
+    externalLinks: sanitizedLinks,
   };
   appendAuditLog({
     actorUid: req.user!.uid,

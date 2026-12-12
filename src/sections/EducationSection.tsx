@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { resolveAssetUrl } from '../lib/assets';
+import ProtectedVideoPlayer from '../components/ProtectedVideoPlayer';
 import type { RolePermissions, UserProfile } from '../types';
 
 interface EducationSectionProps {
@@ -62,7 +63,7 @@ export default function EducationSection({
   // Video Player & Timestamped Notes
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [videoSpeed, setVideoSpeed] = useState(1);
-  const [lessonNotes, setLessonNotes] = useState<Record<string, Array<{ time: string; text: string }>>>(() => {
+  const [lessonNotes, setLessonNotes] = useState<Record<string, Array<{ time: string; seconds?: number; text: string }>>>(() => {
     try {
       return JSON.parse(localStorage.getItem('manara_lesson_notes') || '{}');
     } catch {
@@ -104,6 +105,42 @@ export default function EducationSection({
   const [loadingPlan, setLoadingPlan] = useState(false);
 
   const [statusMsg, setStatusMsg] = useState('');
+  const [completedLessons, setCompletedLessons] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('manara_completed_lessons') || '[]');
+    } catch {
+      return [];
+    }
+  });
+  const [lessonAiOutput, setLessonAiOutput] = useState('');
+  const [lessonAiLoading, setLessonAiLoading] = useState(false);
+
+  const toggleLessonComplete = (lessonId: string) => {
+    setCompletedLessons((prev) => {
+      const exists = prev.includes(lessonId);
+      const next = exists ? prev.filter((id) => id !== lessonId) : [...prev, lessonId];
+      localStorage.setItem('manara_completed_lessons', JSON.stringify(next));
+      return next;
+    });
+  };
+
+  const runLessonAiTool = async (outputType: 'summary' | 'flashcards' | 'mindmap') => {
+    if (!selectedLesson || lessonAiLoading) return;
+    setLessonAiLoading(true);
+    setLessonAiOutput('');
+    try {
+      const content = `المادة: ${selectedCourse?.title || ''}\nالدرس: ${selectedLesson.title}\nالملخص: ${selectedLesson.summary || ''}`;
+      const res = await apiFetch('/api/ai/summarize', {
+        method: 'POST',
+        body: JSON.stringify({ content, outputType }),
+      });
+      setLessonAiOutput(res.result || 'تعذر توليد النتيجة.');
+    } catch (err: any) {
+      setLessonAiOutput(`تنبيه: ${err.message || 'تعذر الاتصال بالمساعد الذكي.'}`);
+    } finally {
+      setLessonAiLoading(false);
+    }
+  };
 
   const loadOverview = () => {
     apiFetch('/api/platform/education/overview')
@@ -218,10 +255,11 @@ export default function EducationSection({
 
   const addTimestampNote = () => {
     if (!selectedLesson || !noteInput.trim()) return;
-    const t = videoRef.current ? `${Math.floor(videoRef.current.currentTime)}ث` : '0ث';
+    const sec = videoRef.current ? Math.floor(videoRef.current.currentTime) : 0;
+    const t = `${sec}ث`;
     const next = {
       ...lessonNotes,
-      [selectedLesson.id]: [...(lessonNotes[selectedLesson.id] || []), { time: t, text: noteInput.trim() }],
+      [selectedLesson.id]: [...(lessonNotes[selectedLesson.id] || []), { time: t, seconds: sec, text: noteInput.trim() }],
     };
     setLessonNotes(next);
     localStorage.setItem('manara_lesson_notes', JSON.stringify(next));
@@ -416,23 +454,30 @@ export default function EducationSection({
                     {(selectedCourse.units || []).map((u: any) => (
                       <div key={u.id} className="space-y-1">
                         <div className="text-xs font-bold text-[#0B1F3A]">{u.title}</div>
-                        {(u.lessons || []).map((ls: any) => (
-                          <button
-                            key={ls.id}
-                            onClick={() => {
-                              setSelectedLesson(ls);
-                              setFlippedCardIdx(null);
-                            }}
-                            className={`w-full text-right px-3 py-2 rounded-lg text-xs flex items-center justify-between ${
-                              selectedLesson?.id === ls.id
-                                ? 'bg-blue-600 text-white font-semibold'
-                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                            }`}
-                          >
-                            <span>{ls.title}</span>
-                            <span className="font-mono-num">{ls.durationMin}د</span>
-                          </button>
-                        ))}
+                        {(u.lessons || []).map((ls: any) => {
+                          const isDone = completedLessons.includes(ls.id);
+                          return (
+                            <button
+                              key={ls.id}
+                              onClick={() => {
+                                setSelectedLesson(ls);
+                                setFlippedCardIdx(null);
+                                setLessonAiOutput('');
+                              }}
+                              className={`w-full text-right px-3 py-2 rounded-lg text-xs flex items-center justify-between gap-2 ${
+                                selectedLesson?.id === ls.id
+                                  ? 'bg-blue-600 text-white font-semibold'
+                                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                              }`}
+                            >
+                              <span className="flex items-center gap-1.5 truncate">
+                                {isDone && <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-400" />}
+                                <span className="truncate">{ls.title}</span>
+                              </span>
+                              <span className="font-mono-num shrink-0">{ls.durationMin}د</span>
+                            </button>
+                          );
+                        })}
                       </div>
                     ))}
                   </div>
@@ -500,50 +545,101 @@ export default function EducationSection({
                         <div className="text-xs text-blue-700 font-semibold">{selectedCourse?.title} · {selectedCourse?.grade}</div>
                         <h2 className="text-xl font-bold text-[#0B1F3A] mt-0.5">{selectedLesson.title}</h2>
                       </div>
-                      <button
-                        onClick={() => onOpenAiWithContext('lesson', `${selectedLesson.title}: ${selectedLesson.summary}`)}
-                        className="px-3.5 py-2 rounded-xl bg-[#0B1F3A] text-white text-xs font-semibold flex items-center gap-1.5"
-                      >
-                        <Sparkles className="w-4 h-4 text-sky-300" />
-                        اسأل المعلم الذكي عن الدرس
-                      </button>
-                    </div>
-
-                    {/* Internal Video Player with Resume & Speed Control */}
-                    <div className="rounded-2xl overflow-hidden bg-slate-950 border border-slate-200">
-                      <video
-                        ref={videoRef}
-                        controls
-                        src={selectedLesson.videoUrl}
-                        onTimeUpdate={(e) => {
-                          const t = e.currentTarget.currentTime;
-                          if (t > 1) localStorage.setItem(`manara_video_pos_${selectedLesson.id}`, String(t));
-                        }}
-                        className="w-full max-h-80 object-cover"
-                      />
-                      <div className="px-4 py-2 bg-[#0B1F3A] text-white flex items-center justify-between text-xs">
-                        <span>استكمال الفيديو من آخر موضع مفعّل تلقائياً</span>
-                        <div className="flex items-center gap-2">
-                          <span>سرعة التشغيل:</span>
-                          {[0.75, 1, 1.25, 1.5, 2].map((sp) => (
-                            <button
-                              key={sp}
-                              onClick={() => {
-                                setVideoSpeed(sp);
-                                if (videoRef.current) videoRef.current.playbackRate = sp;
-                              }}
-                              className={`px-2 py-0.5 rounded font-mono-num ${videoSpeed === sp ? 'bg-blue-500 text-white' : 'bg-white/10'}`}
-                            >
-                              {sp}x
-                            </button>
-                          ))}
-                        </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => toggleLessonComplete(selectedLesson.id)}
+                          className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 border transition ${
+                            completedLessons.includes(selectedLesson.id)
+                              ? 'bg-emerald-600 text-white border-emerald-600'
+                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-emerald-500'
+                          }`}
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          {completedLessons.includes(selectedLesson.id) ? 'مكتمل' : 'تحديد كمكتمل'}
+                        </button>
+                        <button
+                          onClick={() => onOpenAiWithContext('lesson', `${selectedLesson.title}: ${selectedLesson.summary}`)}
+                          className="px-3.5 py-2 rounded-xl bg-[#0B1F3A] text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                        >
+                          <Sparkles className="w-4 h-4 text-sky-300" />
+                          اسأل المعلم الذكي عن الدرس
+                        </button>
                       </div>
                     </div>
 
+                    {/* Quick AI Lesson Study Tools */}
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={lessonAiLoading}
+                        onClick={() => runLessonAiTool('summary')}
+                        className="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#0B1F3A] border border-blue-200 text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0 disabled:opacity-50"
+                      >
+                        <Sparkles className="w-3.5 h-3.5 text-blue-600" />
+                        ملخص ذكي AI
+                      </button>
+                      <button
+                        type="button"
+                        disabled={lessonAiLoading}
+                        onClick={() => runLessonAiTool('flashcards')}
+                        className="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#0B1F3A] border border-blue-200 text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0 disabled:opacity-50"
+                      >
+                        <Layers className="w-3.5 h-3.5 text-blue-600" />
+                        بطاقات مراجعة AI
+                      </button>
+                      <button
+                        type="button"
+                        disabled={lessonAiLoading}
+                        onClick={() => runLessonAiTool('mindmap')}
+                        className="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#0B1F3A] border border-blue-200 text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0 disabled:opacity-50"
+                      >
+                        <TrendingUp className="w-3.5 h-3.5 text-blue-600" />
+                        خريطة ذهنية AI
+                      </button>
+                      {lessonAiLoading && (
+                        <span className="text-xs text-blue-700 font-semibold">جاري التوليد بالذكاء الاصطناعي...</span>
+                      )}
+                    </div>
+
+                    {lessonAiOutput && (
+                      <div className="p-4 rounded-xl bg-slate-900 text-slate-100 border border-blue-500/40 text-xs leading-relaxed whitespace-pre-wrap space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-sky-300 flex items-center gap-1.5">
+                            <Sparkles className="w-3.5 h-3.5" />
+                            مخرجات المساعد الذكي للدرس
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setLessonAiOutput('')}
+                            className="text-[11px] text-slate-400 hover:text-white underline"
+                          >
+                            إخفاء
+                          </button>
+                        </div>
+                        <div>{lessonAiOutput}</div>
+                      </div>
+                    )}
+
+                    {/* Protected Watermarked Video Player */}
+                    <ProtectedVideoPlayer
+                      src={selectedLesson.videoUrl}
+                      title={`${selectedCourse?.title} — ${selectedLesson.title}`}
+                      storageKey={`manara_video_pos_${selectedLesson.id}`}
+                      viewerName={user?.displayName || 'طالب / زائر المنارة'}
+                      viewerAiId={user?.aiId || 'MNR-GUEST'}
+                      notes={lessonNotes[selectedLesson.id] || []}
+                      videoRefExternal={videoRef}
+                      onSpeedChange={(sp) => setVideoSpeed(sp)}
+                      onQuickAddNote={(sec, clock) => {
+                        setNoteInput((prev) => (prev ? prev : `ملاحظة عند ${clock}: `));
+                        setStatusMsg(`تم تحديد الدقيقة ${clock} (${Math.floor(sec)} ثانية) — اكتب ملاحظتك واضغط حفظ.`);
+                      }}
+                    />
+
                     {/* Timestamped Notes while watching */}
                     <div className="space-y-2 pt-2">
-                      <div className="text-xs font-bold text-[#0B1F3A]">ملاحظاتك أثناء المشاهدة</div>
+                      <div className="text-xs font-bold text-[#0B1F3A]">ملاحظاتك المرتبطة بالوقت أثناء المشاهدة</div>
                       <div className="flex gap-2">
                         <input
                           type="text"
@@ -559,10 +655,18 @@ export default function EducationSection({
                       {(lessonNotes[selectedLesson.id] || []).length > 0 && (
                         <div className="space-y-1.5 pt-1">
                           {(lessonNotes[selectedLesson.id] || []).map((n, i) => (
-                            <div key={i} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs flex items-center justify-between">
+                            <button
+                              key={i}
+                              type="button"
+                              onClick={() => {
+                                const sec = typeof n.seconds === 'number' ? n.seconds : parseInt(n.time, 10) || 0;
+                                if (videoRef.current) videoRef.current.currentTime = sec;
+                              }}
+                              className="w-full p-2.5 rounded-xl bg-slate-50 hover:bg-blue-50 border border-slate-200 text-xs flex items-center justify-between text-right transition"
+                            >
                               <span>{n.text}</span>
-                              <span className="font-mono-num text-blue-700">{n.time}</span>
-                            </div>
+                              <span className="font-mono-num text-blue-700 font-bold">{n.time}</span>
+                            </button>
                           ))}
                         </div>
                       )}

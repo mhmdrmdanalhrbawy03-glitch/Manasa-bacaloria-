@@ -80,7 +80,7 @@ export function setSessionCookie(res: Response, req: Request, token: string): vo
     'Path=/',
     'HttpOnly',
     `Max-Age=${30 * 24 * 60 * 60}`,
-    isHttps ? 'SameSite=None; Secure' : 'SameSite=Lax',
+    isHttps ? 'SameSite=None; Secure; Partitioned' : 'SameSite=Lax',
   ];
   res.setHeader('Set-Cookie', attrs.join('; '));
 }
@@ -92,9 +92,34 @@ export function clearSessionCookie(res: Response, req: Request): void {
     'Path=/',
     'HttpOnly',
     'Max-Age=0',
-    isHttps ? 'SameSite=None; Secure' : 'SameSite=Lax',
+    isHttps ? 'SameSite=None; Secure; Partitioned' : 'SameSite=Lax',
   ];
   res.setHeader('Set-Cookie', attrs.join('; '));
+}
+
+const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+export function createRateLimiter(bucketPrefix: string, maxRequests: number, windowMs: number) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+    const key = `${bucketPrefix}:${ip}`;
+    const now = Date.now();
+    const cur = rateBuckets.get(key);
+    if (!cur || cur.resetAt <= now) {
+      rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
+      next();
+      return;
+    }
+    if (cur.count >= maxRequests) {
+      const waitSec = Math.max(1, Math.ceil((cur.resetAt - now) / 1000));
+      res.status(429).json({
+        error: `تم تجاوز الحد المسموح من المحاولات لحماية الحساب. يرجى الانتظار ${waitSec} ثانية ثم المحاولة مجدداً.`,
+      });
+      return;
+    }
+    cur.count += 1;
+    next();
+  };
 }
 
 function readSessionCookie(req: Request): string {

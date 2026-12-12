@@ -956,28 +956,11 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     return { restored: true };
   }
 
-  // Fallback AI message when running without backend server
+  // When running purely as static files without an attached backend API URL, explain clearly instead of simulating AI responses.
   if (path.startsWith('/ai/')) {
-    if (path === '/ai/study-plan') {
-      return {
-        plan: {
-          weeklyReportSummary: 'خطة مذاكرة متوازنة مصممة محلياً لرفع التحصيل الدراسي والمحافظة على الورد القرآني.',
-          strengths: ['الاستمرارية في المذاكرة اليومية', 'الموازنة بين المواد والقرآن'],
-          weaknesses: ['الحاجة إلى حل اختبارات زمنية إضافية'],
-          recommendedLessons: ['المبتدأ والخبر وأحوالهما', 'القانون الأول والثاني لنيوتن'],
-          days: [
-            { day: 'السبت', focusTopic: 'مراجعة القرآن والنحو', durationMinutes: 45, actionItem: 'حل 10 أسئلة تدريبية' },
-            { day: 'الأحد', focusTopic: 'مسائل الفيزياء والعلوم', durationMinutes: 45, actionItem: 'تلخيص القوانين الأساسية' },
-          ],
-        },
-      };
-    }
-    return {
-      reply: 'تعمل هذه النسخة الآن بدون اتصال بالخادم الحي للمنصة. للحصول على إجابات الذكاء الاصطناعي التفاعلية الكاملة والصوتيات، يُرجى استخدام رابط الخادم الرئيسي للمنصة.',
-      result: 'تعمل خدمة التلخيص الذكي عند الاتصال بالخادم الرئيسي للمنصة.',
-      translatedText: 'تعمل الترجمة الفورية عند الاتصال بالخادم الرئيسي للمنصة.',
-      questions: [],
-    };
+    throw new Error(
+      'يتطلب المساعد الذكي الاتصال بالخادم الآمن للمنصة (لضمان بقاء مفاتيح الـ API على الخادم وعدم كشفها في المتصفح). يرجى تشغيل الخادم أو ضبط متغير VITE_API_BASE_URL في مستودع GitHub.'
+    );
   }
 
   return { ok: true };

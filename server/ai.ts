@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import { GoogleGenAI, Type } from '@google/genai';
-import { optionalAuth, requireAuth, type AuthenticatedRequest } from './auth.ts';
+import { createRateLimiter, optionalAuth, requireAuth, type AuthenticatedRequest } from './auth.ts';
 import { getDB, saveDB } from './store.ts';
 
 const router = Router();
+router.use(createRateLimiter('ai', 45, 60 * 1000));
 
 const SERVER_AI_KEY = process.env.MANARA_AI_API_KEY || process.env.GEMINI_API_KEY;
 
@@ -98,17 +99,19 @@ router.post('/summarize', optionalAuth, async (req: AuthenticatedRequest, res) =
     return;
   }
 
-  const { content, outputType } = req.body || {};
-  if (!content || typeof content !== 'string') {
+  const rawContent = req.body?.content ?? req.body?.text;
+  const outputType = req.body?.outputType ?? req.body?.style ?? 'summary';
+  if (!rawContent || typeof rawContent !== 'string') {
     res.status(400).json({ error: 'المحتوى المطلوب تلخيصه غير موجود.' });
     return;
   }
+  const content = rawContent;
 
   try {
     if (outputType === 'flashcards') {
       const response = await ai.models.generateContent({
         model: 'gemini-4-hydrogen',
-        contents: `أنشئ 5 بطاقات تعليمية (سؤال وجواب) مركزة من النص التالي:\n${content.slice(0, 8000)}`,
+        contents: `أنشئ 5 بطاقات تعليمية عربية (كل بطاقة تحتوي على front وهو السؤال و back وهو الإجابة معاً في نفس الكائن) من النص التالي:\n${content.slice(0, 8000)}`,
         config: {
           responseMimeType: 'application/json',
           responseSchema: {
@@ -119,11 +122,22 @@ router.post('/summarize', optionalAuth, async (req: AuthenticatedRequest, res) =
                 front: { type: Type.STRING },
                 back: { type: Type.STRING },
               },
+              required: ['front', 'back'],
             },
           },
         },
       });
-      res.json({ result: JSON.parse((response.text || '[]').trim()) });
+      const rawCards = JSON.parse((response.text || '[]').trim());
+      const cards = Array.isArray(rawCards)
+        ? rawCards.filter((c: any) => c && (c.front || c.back)).map((c: any) => ({
+            front: String(c.front || 'سؤال المراجعة'),
+            back: String(c.back || '—'),
+          }))
+        : [];
+      const formatted = cards.length
+        ? cards.map((c, idx) => `${idx + 1}. س: ${c.front}\n   ج: ${c.back}`).join('\n\n')
+        : String(response.text || '');
+      res.json({ result: formatted, structured: cards });
       return;
     }
 
@@ -145,13 +159,21 @@ router.post('/summarize', optionalAuth, async (req: AuthenticatedRequest, res) =
                     label: { type: Type.STRING },
                     children: { type: Type.ARRAY, items: { type: Type.STRING } },
                   },
+                  required: ['label', 'children'],
                 },
               },
             },
+            required: ['root', 'branches'],
           },
         },
       });
-      res.json({ result: JSON.parse((response.text || '{}').trim()) });
+      const tree = JSON.parse((response.text || '{}').trim());
+      const branchesText = Array.isArray(tree?.branches)
+        ? tree.branches
+            .map((b: any) => `• ${b.label || 'فرع'}\n  ${(b.children || []).map((ch: string) => `- ${ch}`).join('\n  ')}`)
+            .join('\n\n')
+        : '';
+      res.json({ result: `${tree?.root || 'الخريطة الذهنية'}\n\n${branchesText}`, structured: tree });
       return;
     }
 
@@ -285,7 +307,7 @@ router.post('/tts', optionalAuth, async (req: AuthenticatedRequest, res) => {
 });
 
 // Speech-to-Text (STT)
-router.post('/transcribe', requireAuth, async (req: AuthenticatedRequest, res) => {
+router.post('/transcribe', optionalAuth, async (req: AuthenticatedRequest, res) => {
   const db = getDB();
   if (!db.platformConfig.aiSettings.allowTranscription && req.user?.tier !== 1) {
     res.status(403).json({ error: 'خدمة تفريغ الصوت معطلة حالياً.' });

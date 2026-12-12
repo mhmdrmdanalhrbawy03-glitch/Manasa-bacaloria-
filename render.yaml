@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: almanara-platform-api
+    runtime: node
+    plan: free
+    buildCommand: npm install --legacy-peer-deps && npm run build
+    startCommand: npx tsx server.ts
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MANARA_AI_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ALLOWED_ORIGINS
+        value: https://mhmdrmdanalhrbawy03-glitch.github.io
+      - key: OWNER_SECURITY_PIN
+        sync: false

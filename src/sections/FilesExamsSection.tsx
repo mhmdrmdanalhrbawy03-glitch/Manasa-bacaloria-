@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { resolveAssetUrl } from '../lib/assets';
+import ProtectedVideoPlayer from '../components/ProtectedVideoPlayer';
 import type { RolePermissions, UserProfile } from '../types';
 
 interface FilesExamsSectionProps {
@@ -413,7 +414,7 @@ export default function FilesExamsSection({
               <form onSubmit={handleFileUpload} className="bg-[#1C2028] border border-white/10 rounded-2xl p-5 space-y-3">
                 <h3 className="font-bold text-white flex items-center gap-2 text-sm">
                   <Upload className="w-4 h-4 text-[#D4AF37]" />
-                  رفع ملف جديد (PDF, Word, PPT, صور, صوت)
+                  رفع ملف جديد (PDF, Word, PPT, فيديو محمي, صور, صوت)
                 </h3>
                 <input
                   type="text"
@@ -429,6 +430,7 @@ export default function FilesExamsSection({
                     className="px-2.5 py-2 rounded-xl bg-[#0F1115] border border-white/10 text-xs"
                   >
                     <option value="ملفات تعليمية">ملفات تعليمية</option>
+                    <option value="فيديوهات تعليمية">فيديوهات تعليمية</option>
                     <option value="ملخصات">ملخصات</option>
                     <option value="قرآن وتجويد">قرآن وتجويد</option>
                     <option value="صوتيات">صوتيات</option>
@@ -452,7 +454,7 @@ export default function FilesExamsSection({
                 />
                 <input
                   type="file"
-                  accept=".pdf,.doc,.docx,.ppt,.pptx,.png,.jpg,.jpeg,.webp,.mp3,.wav,.webm,.txt,.md"
+                  accept=".pdf,.doc,.docx,.ppt,.pptx,.png,.jpg,.jpeg,.webp,.mp3,.wav,.ogg,.mp4,.webm,.txt,.md"
                   onChange={(e) => setSelectedUploadFile(e.target.files?.[0] || null)}
                   className="w-full text-xs text-slate-300 file:ml-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-[#D4AF37] file:text-[#0F1115] file:font-bold"
                 />
@@ -486,6 +488,7 @@ export default function FilesExamsSection({
                 >
                   <option value="الكل">كل التصنيفات</option>
                   <option value="ملفات تعليمية">ملفات تعليمية</option>
+                  <option value="فيديوهات تعليمية">فيديوهات تعليمية</option>
                   <option value="ملخصات">ملخصات</option>
                   <option value="قرآن وتجويد">قرآن وتجويد</option>
                   <option value="صوتيات">صوتيات</option>
@@ -510,11 +513,19 @@ export default function FilesExamsSection({
                 <div className="grid sm:grid-cols-2 gap-4">
                   {files.map((f) => {
                     const isFav = user && (f.favoritedBy || []).includes(user.uid);
+                    const isVideo = String(f.mimeType || '').startsWith('video/');
                     return (
-                      <div key={f.id} className="bg-[#1C2028] border border-white/10 rounded-2xl p-4 space-y-3">
+                      <div key={f.id} className="bg-[#1C2028] border border-white/10 hover:border-[#D4AF37]/40 transition-colors rounded-2xl p-4 space-y-3">
                         <div className="flex items-start justify-between gap-2">
                           <div>
-                            <div className="font-bold text-white text-sm">{f.title}</div>
+                            <div className="font-bold text-white text-sm flex items-center gap-2">
+                              <span>{f.title}</span>
+                              {isVideo && (
+                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-950/90 text-emerald-300 border border-emerald-500/30 whitespace-nowrap shrink-0">
+                                  فيديو محمي
+                                </span>
+                              )}
+                            </div>
                             <div className="text-xs text-slate-400 mt-0.5">
                               {f.category} · {(f.sizeBytes / 1024).toFixed(1)} KB · {f.visibility === 'private' ? 'خاص' : 'عام'}
                             </div>
@@ -615,6 +626,15 @@ export default function FilesExamsSection({
 
                   {previewFile.mimeType.startsWith('image/') && (
                     <img src={previewFile.downloadUrl} alt={previewFile.title} className="max-h-80 rounded-xl mx-auto" />
+                  )}
+                  {previewFile.mimeType.startsWith('video/') && (
+                    <ProtectedVideoPlayer
+                      src={previewFile.downloadUrl}
+                      title={previewFile.title}
+                      storageKey={`manara_file_video_${previewFile.id}`}
+                      viewerName={user?.displayName || 'مستخدم المنارة'}
+                      viewerAiId={user?.aiId || 'MNR-GUEST'}
+                    />
                   )}
                   {previewFile.mimeType.startsWith('audio/') && (
                     <audio controls src={previewFile.downloadUrl} className="w-full" />

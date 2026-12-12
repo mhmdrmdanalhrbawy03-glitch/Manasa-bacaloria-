@@ -31,9 +31,13 @@ export function getSessionToken(): string {
   return sessionTokenInMemory;
 }
 
+export function getApiBaseUrl(): string {
+  return String(import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/$/, '');
+}
+
 export function isStaticHostMode(): boolean {
   if (typeof window === 'undefined') return false;
-  if (import.meta.env.VITE_API_BASE_URL) return false;
+  if (getApiBaseUrl()) return false;
   return window.location.hostname.endsWith('github.io');
 }
 
@@ -87,10 +91,11 @@ export async function apiFetch<T = any>(
       return staticRes as T;
     }
 
-    const base = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+    const base = getApiBaseUrl();
     const fullUrl = base && url.startsWith('/api/') ? `${base}${url}` : url;
 
     const headers: Record<string, string> = {
+      'X-Requested-With': 'XMLHttpRequest',
       ...(fetchOpts.headers as Record<string, string>),
     };
     if (fetchOpts.body && !headers['Content-Type']) {
