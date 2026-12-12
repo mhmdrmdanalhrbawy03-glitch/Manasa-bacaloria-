@@ -182,6 +182,18 @@ export default function App() {
     };
   }, []);
 
+  // Keyboard shortcut Ctrl+K / Cmd+K for Unified Search
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   // Load dynamic platform config on boot
   useEffect(() => {
     apiFetch<{ config: PlatformConfig }>('/api/platform/config', { cacheTtlMs: 30000 })
@@ -433,6 +445,14 @@ export default function App() {
             </div>
           </div>
         </header>
+
+        {/* Latest Official Announcement Banner */}
+        {platformConfig.announcements.length > 0 && (
+          <div className="border-b border-amber-500/20 bg-amber-500/10 px-4 py-1.5 text-center text-xs font-medium">
+            <span className="font-bold text-amber-400">إعلان: </span>
+            <span>{platformConfig.announcements[0].title} — {platformConfig.announcements[0].body}</span>
+          </div>
+        )}
 
         {/* Main Active Section Content */}
         <main className="mx-auto w-full max-w-7xl flex-1 px-3 py-5 sm:px-6">

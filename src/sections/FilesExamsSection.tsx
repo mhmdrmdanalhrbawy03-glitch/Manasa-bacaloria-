@@ -21,6 +21,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
+import { resolveAssetUrl } from '../lib/assets';
 import type { RolePermissions, UserProfile } from '../types';
 
 interface FilesExamsSectionProps {
@@ -85,6 +86,8 @@ export default function FilesExamsSection({
   const [flatQuestions, setFlatQuestions] = useState<any[]>([]);
   const [currentQIdx, setCurrentQIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
+  const answersRef = React.useRef<Record<string, string>>({});
+  answersRef.current = answers;
   const [flaggedIds, setFlaggedIds] = useState<string[]>([]);
   const [examSecondsLeft, setExamSecondsLeft] = useState(0);
   const [lastSubmittedAttempt, setLastSubmittedAttempt] = useState<any>(null);
@@ -130,7 +133,7 @@ export default function FilesExamsSection({
   };
 
   const loadExams = () => {
-    apiFetch('/api/exams')
+    apiFetch('/api/platform/exams')
       .then((res) => {
         setExams(res.exams || []);
         setQuestionBank(res.questionBank || []);
@@ -253,9 +256,9 @@ export default function FilesExamsSection({
   const submitExam = async () => {
     if (!runningExam) return;
     try {
-      const res = await apiFetch(`/api/exams/${runningExam.id}/submit`, {
+      const res = await apiFetch(`/api/platform/exams/${runningExam.id}/submit`, {
         method: 'POST',
-        body: JSON.stringify({ answers }),
+        body: JSON.stringify({ answers: answersRef.current }),
       });
       localStorage.removeItem(`manara_exam_draft_${runningExam.id}`);
       setLastSubmittedAttempt(res.attempt);
@@ -279,7 +282,7 @@ export default function FilesExamsSection({
       {/* Obsidian Black, Gray & Gold Hero Banner */}
       <div className="relative overflow-hidden border-b border-[#D4AF37]/25">
         <img
-          src="/src/assets/images/files_exams_banner_1797110257162.jpg"
+          src={resolveAssetUrl('/src/assets/images/files_exams_banner_1797110257162.jpg')}
           alt="الملفات والامتحانات"
           loading="lazy"
           referrerPolicy="no-referrer"
@@ -531,7 +534,8 @@ export default function FilesExamsSection({
                             معاينة وتلخيص AI
                           </button>
                           <a
-                            href={`${f.downloadUrl}?download=1`}
+                            href={String(f.downloadUrl || '').startsWith('data:') ? f.downloadUrl : `${f.downloadUrl}?download=1`}
+                            download={f.fileName || f.title}
                             className="px-3 py-1.5 rounded-lg bg-[#0F1115] border border-white/15 hover:border-[#D4AF37] flex items-center gap-1"
                           >
                             <Download className="w-3.5 h-3.5" />
@@ -892,7 +896,7 @@ export default function FilesExamsSection({
                     />
                     <button
                       onClick={async () => {
-                        await apiFetch('/api/exams/appeals', {
+                        await apiFetch('/api/platform/exams/appeals', {
                           method: 'POST',
                           body: JSON.stringify({ attemptId: appealTargetId, reason: appealReason }),
                         });
@@ -945,7 +949,7 @@ export default function FilesExamsSection({
                               />
                               <button
                                 onClick={async () => {
-                                  await apiFetch(`/api/exams/appeals/${ap.id}/resolve`, {
+                                  await apiFetch(`/api/platform/exams/appeals/${ap.id}/resolve`, {
                                     method: 'POST',
                                     body: JSON.stringify(regradeInputs[ap.id] || { newScore: 10, note: 'تم التعديل' }),
                                   });
@@ -1058,7 +1062,7 @@ export default function FilesExamsSection({
                     setStatusMsg('أدخل عنوان الامتحان وأضف سؤالاً واحداً على الأقل.');
                     return;
                   }
-                  await apiFetch('/api/exams', {
+                  await apiFetch('/api/platform/exams', {
                     method: 'POST',
                     body: JSON.stringify({
                       ...builderForm,

@@ -34,7 +34,12 @@ export default function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModa
       onAuthenticated(res.user, res.permissions, Boolean(res.ownerPinConfigured));
       onClose();
     } catch (err: any) {
-      setError(err?.message || 'تعذر تسجيل الدخول عبر Google.');
+      const msg = String(err?.message || '');
+      if (msg.includes('unauthorized-domain')) {
+        setError('هذا النطاق غير مضاف في النطاقات المصرح بها في Firebase Auth حالياً. يمكنك الدخول فوراً عبر تبويب «دخول بـ AI ID» (معرّف المالك الافتراضي: MNR-OWNER1 والرمز: 1234 على النسخة الساكنة) أو إنشاء حساب مستقل.');
+      } else {
+        setError(msg || 'تعذر تسجيل الدخول عبر Google.');
+      }
     } finally {
       setLoading(false);
     }

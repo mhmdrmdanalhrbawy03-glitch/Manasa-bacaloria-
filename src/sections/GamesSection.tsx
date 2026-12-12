@@ -18,6 +18,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
+import { resolveAssetUrl } from '../lib/assets';
 import type { UserProfile } from '../types';
 
 interface GamesSectionProps {
@@ -124,7 +125,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
   const [statusMsg, setStatusMsg] = useState('');
 
   const loadGamesData = () => {
-    apiFetch('/api/games/overview')
+    apiFetch('/api/platform/games/overview')
       .then((res) => {
         setLeaderboard(res.leaderboard || []);
         setTournaments(res.tournaments || []);
@@ -162,7 +163,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
   const recordScoreToServer = async (gameType: string, scoreEarned: number, won: boolean) => {
     if (!user) return;
     try {
-      const res = await apiFetch('/api/games/score', {
+      const res = await apiFetch('/api/platform/games/score', {
         method: 'POST',
         body: JSON.stringify({ gameType, scoreEarned, won }),
       });
@@ -177,9 +178,11 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
     const current = activeQuestions[quizIndex];
     if (!current) return;
     const isCorrect = choice === current.answer;
+    const earned = isCorrect ? (blitzMode ? 20 : 10) : 0;
+    const nextScore = quizScore + earned;
     if (isCorrect) {
       playTone(660, 120);
-      setQuizScore((s) => s + (blitzMode ? 20 : 10));
+      setQuizScore(nextScore);
       setQuizFeedback('إجابة صحيحة! أحسنت');
     } else {
       playTone(220, 160);
@@ -193,9 +196,8 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
         setQuizIndex((i) => i + 1);
       } else {
         setQuizState('SUMMARY');
-        const finalScore = quizScore + (isCorrect ? (blitzMode ? 20 : 10) : 0);
-        if (finalScore >= 30) setStageLevel((lv) => lv + 1);
-        recordScoreToServer(selectedCategory, finalScore, finalScore >= 20);
+        if (nextScore >= 30) setStageLevel((lv) => lv + 1);
+        recordScoreToServer(selectedCategory, nextScore, nextScore >= 20);
       }
     }, 650);
   };
@@ -277,7 +279,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
       {/* Vibrant Harmonious Hero Banner */}
       <div className="relative overflow-hidden border-b border-amber-400/25">
         <img
-          src="/src/assets/images/games_section_banner_1797110255759.jpg"
+          src={resolveAssetUrl('/src/assets/images/games_section_banner_1797110255759.jpg')}
           alt="الألعاب والمسابقات"
           loading="lazy"
           referrerPolicy="no-referrer"
@@ -720,7 +722,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                         <button
                           onClick={async () => {
                             if (!user) return onRequireAuth();
-                            await apiFetch(`/api/games/tournaments/${t.id}/join`, { method: 'POST' });
+                            await apiFetch(`/api/platform/games/tournaments/${t.id}/join`, { method: 'POST' });
                             setStatusMsg(`تم تسجيلك وتوزيعك تلقائياً في بطولة: ${t.title}`);
                             loadGamesData();
                           }}
@@ -764,7 +766,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                     onClick={async () => {
                       if (!user) return onRequireAuth();
                       if (!newTournTitle.trim()) return;
-                      await apiFetch('/api/games/tournaments', {
+                      await apiFetch('/api/platform/games/tournaments', {
                         method: 'POST',
                         body: JSON.stringify({ title: newTournTitle, mode: newTournMode }),
                       });
@@ -820,7 +822,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                         onClick={async () => {
                           if (!user) return onRequireAuth();
                           try {
-                            const res = await apiFetch('/api/games/shop/buy', {
+                            const res = await apiFetch('/api/platform/games/shop/buy', {
                               method: 'POST',
                               body: JSON.stringify({ rewardId: rw.id }),
                             });

@@ -16,7 +16,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { apiFetch, getSessionToken } from '../lib/api';
+import { apiFetch, getSessionToken, isStaticHostMode } from '../lib/api';
 import type { UserProfile } from '../types';
 
 interface Props {
@@ -116,9 +116,9 @@ export default function CommunityModal({
     searchPeople('');
   }, [open, user?.uid]);
 
-  // Real-time WebSocket connection
+  // Real-time WebSocket connection (active when Express backend is present)
   useEffect(() => {
-    if (!open) return;
+    if (!open || isStaticHostMode()) return;
     const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
     const ws = new WebSocket(`${proto}://${window.location.host}/ws`);
     wsRef.current = ws;
@@ -188,6 +188,23 @@ export default function CommunityModal({
           attachmentTitle: attached?.title || null,
         })
       );
+      setChatText('');
+      setSelectedFileId('');
+    } else if (isStaticHostMode()) {
+      const localMsg = {
+        id: `msg_${Date.now()}`,
+        senderUid: user.uid,
+        senderName: user.displayName,
+        senderAiId: user.aiId,
+        text,
+        attachmentFileId: attached?.id || null,
+        attachmentTitle: attached?.title || null,
+        createdAt: new Date().toISOString(),
+      };
+      setRoomMessages((prev) => ({
+        ...prev,
+        [selectedRoomId]: [...(prev[selectedRoomId] || []), localMsg],
+      }));
       setChatText('');
       setSelectedFileId('');
     } else {

@@ -1,4 +1,5 @@
 // In-memory session token (never stored in localStorage) + request cache & deduplication
+import { handleStaticFallback } from './staticAdapter';
 
 let sessionTokenInMemory = '';
 
@@ -8,6 +9,12 @@ export function setSessionToken(token: string) {
 
 export function getSessionToken(): string {
   return sessionTokenInMemory;
+}
+
+export function isStaticHostMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (import.meta.env.VITE_API_BASE_URL) return false;
+  return window.location.hostname.endsWith('github.io');
 }
 
 interface CacheEntry {
@@ -52,6 +59,18 @@ export async function apiFetch<T = any>(
       throw new Error('لا يوجد اتصال بالإنترنت حالياً. يرجى التحقق من الشبكة والمحاولة مجدداً.');
     }
 
+    // If running on static GitHub Pages without external API base URL, use staticAdapter directly
+    if (isStaticHostMode() && url.startsWith('/api/')) {
+      const staticRes = await handleStaticFallback(url, fetchOpts, sessionTokenInMemory);
+      if (method === 'GET' && cacheTtlMs > 0) {
+        clientCache.set(url, { data: staticRes, expiresAt: Date.now() + cacheTtlMs });
+      }
+      return staticRes as T;
+    }
+
+    const base = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+    const fullUrl = base && url.startsWith('/api/') ? `${base}${url}` : url;
+
     const headers: Record<string, string> = {
       ...(fetchOpts.headers as Record<string, string>),
     };
@@ -62,8 +81,19 @@ export async function apiFetch<T = any>(
       headers['Authorization'] = `Bearer ${sessionTokenInMemory}`;
     }
 
-    const resp = await fetch(url, { ...fetchOpts, headers });
+    const resp = await fetch(fullUrl, { ...fetchOpts, headers });
+    const contentType = resp.headers.get('content-type') || '';
     const text = await resp.text();
+
+    // If static server returned 404 HTML for /api/*, route transparently to staticAdapter
+    if (resp.status === 404 && !contentType.includes('application/json') && url.startsWith('/api/')) {
+      const staticRes = await handleStaticFallback(url, fetchOpts, sessionTokenInMemory);
+      if (method === 'GET' && cacheTtlMs > 0) {
+        clientCache.set(url, { data: staticRes, expiresAt: Date.now() + cacheTtlMs });
+      }
+      return staticRes as T;
+    }
+
     let json: any = {};
     try {
       json = text ? JSON.parse(text) : {};

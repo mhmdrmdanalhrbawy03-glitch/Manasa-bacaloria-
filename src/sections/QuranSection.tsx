@@ -23,6 +23,7 @@ import {
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { apiFetch } from '../lib/api';
+import { resolveAssetUrl } from '../lib/assets';
 import type { UserProfile } from '../types';
 
 interface QuranSectionProps {
@@ -394,8 +395,9 @@ export default function QuranSection({
       setCompleteGuess('');
       setCompleteFeedback('');
     }
-    const sliceStart = Math.max(0, Math.min(ayahs.length - 4, Math.floor(Math.random() * (ayahs.length - 3))));
-    const subset = ayahs.slice(sliceStart, sliceStart + 4);
+    const maxStart = Math.max(0, ayahs.length - 4);
+    const sliceStart = Math.floor(Math.random() * (maxStart + 1));
+    const subset = ayahs.slice(sliceStart, sliceStart + Math.min(4, ayahs.length));
     const shuffled = [...subset].sort(() => Math.random() - 0.5);
     setOrderShuffledAyahs(shuffled);
     setOrderSelectedIds([]);
@@ -499,7 +501,7 @@ export default function QuranSection({
       {/* Section Hero Banner */}
       <div className="relative overflow-hidden border-b border-[#D4AF37]/25">
         <img
-          src="/src/assets/images/quran_section_banner_1797110256802.jpg"
+          src={resolveAssetUrl('/src/assets/images/quran_section_banner_1797110256802.jpg')}
           alt="القرآن الكريم"
           loading="lazy"
           referrerPolicy="no-referrer"

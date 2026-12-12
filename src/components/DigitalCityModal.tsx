@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { Award, CheckCircle2, FileText, Globe, Lock, QrCode, Search, UserPlus, X } from 'lucide-react';
 import { apiFetch } from '../lib/api';
+import { resolveAssetUrl } from '../lib/assets';
 import type { UserProfile } from '../types';
 
 interface DigitalCityModalProps {
@@ -66,7 +67,7 @@ export default function DigitalCityModal({
         {/* Cover Image */}
         <div className="relative h-44 bg-slate-900">
           <img
-            src={cityData?.profile?.coverUrl || '/src/assets/images/digital_city_cover_1797110255819.jpg'}
+            src={resolveAssetUrl(cityData?.profile?.coverUrl || '/src/assets/images/digital_city_cover_1797110255819.jpg')}
             alt="غلاف المدينة الرقمية"
             referrerPolicy="no-referrer"
             className="w-full h-full object-cover opacity-75"
@@ -296,7 +297,8 @@ export default function DigitalCityModal({
                     {(cityData.files || []).map((f: any) => (
                       <a
                         key={f.id}
-                        href={`${f.downloadUrl}?download=1`}
+                        href={String(f.downloadUrl || '').startsWith('data:') ? f.downloadUrl : `${f.downloadUrl}?download=1`}
+                        download={f.fileName || f.title}
                         className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-amber-500 flex items-center justify-between"
                       >
                         <span className="font-semibold truncate">{f.title}</span>

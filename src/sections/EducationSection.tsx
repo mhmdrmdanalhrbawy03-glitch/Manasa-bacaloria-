@@ -19,6 +19,7 @@ import {
   Video,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
+import { resolveAssetUrl } from '../lib/assets';
 import type { RolePermissions, UserProfile } from '../types';
 
 interface EducationSectionProps {
@@ -105,7 +106,7 @@ export default function EducationSection({
   const [statusMsg, setStatusMsg] = useState('');
 
   const loadOverview = () => {
-    apiFetch('/api/education/overview')
+    apiFetch('/api/platform/education/overview')
       .then((res) => {
         setCourses(res.courses || []);
         setAssignments(res.assignments || []);
@@ -138,6 +139,13 @@ export default function EducationSection({
     videoRef.current.playbackRate = videoSpeed;
   }, [selectedLesson?.id]);
 
+  // Keep video playback speed synced live
+  useEffect(() => {
+    if (videoRef.current) {
+      videoRef.current.playbackRate = videoSpeed;
+    }
+  }, [videoSpeed]);
+
   // Focus Timer loop
   useEffect(() => {
     if (!timerRunning) return;
@@ -147,7 +155,7 @@ export default function EducationSection({
           clearInterval(id);
           setTimerRunning(false);
           if (user) {
-            apiFetch('/api/education/study-sessions', {
+            apiFetch('/api/platform/education/study-sessions', {
               method: 'POST',
               body: JSON.stringify({ subject: focusSubject, minutes: focusMinutes, mode: 'focus' }),
             })
@@ -242,7 +250,7 @@ export default function EducationSection({
   const handleCreateCourse = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await apiFetch('/api/education/courses', {
+      await apiFetch('/api/platform/education/courses', {
         method: 'POST',
         body: JSON.stringify(newCourseForm),
       });
@@ -257,7 +265,7 @@ export default function EducationSection({
   const handleCreateAssignment = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await apiFetch('/api/education/assignments', {
+      await apiFetch('/api/platform/education/assignments', {
         method: 'POST',
         body: JSON.stringify({ ...newAssignForm, courseId: selectedCourse?.id || 'general' }),
       });
@@ -274,7 +282,7 @@ export default function EducationSection({
       {/* Navy & Crisp White Hero Banner */}
       <div className="relative bg-[#0B1F3A] text-white overflow-hidden">
         <img
-          src="/src/assets/images/education_section_banner_1797110256589.jpg"
+          src={resolveAssetUrl('/src/assets/images/education_section_banner_1797110256589.jpg')}
           alt="التعليم والأكاديمية الذكية"
           loading="lazy"
           referrerPolicy="no-referrer"
@@ -625,7 +633,7 @@ export default function EducationSection({
                             onClick={async () => {
                               if (!user) return onRequireAuth();
                               try {
-                                await apiFetch('/api/education/rate-lesson', {
+                                await apiFetch('/api/platform/education/rate-lesson', {
                                   method: 'POST',
                                   body: JSON.stringify({ courseId: selectedCourse.id, rating: ratingScore, comment: ratingComment }),
                                 });
@@ -738,7 +746,7 @@ export default function EducationSection({
                       onClick={async () => {
                         if (!user) return onRequireAuth();
                         try {
-                          await apiFetch('/api/education/submissions', {
+                          await apiFetch('/api/platform/education/submissions', {
                             method: 'POST',
                             body: JSON.stringify({ assignmentId: activeAssignmentId, answerText: submissionText }),
                           });
@@ -821,7 +829,7 @@ export default function EducationSection({
                           />
                           <button
                             onClick={async () => {
-                              await apiFetch(`/api/education/submissions/${s.id}/grade`, {
+                              await apiFetch(`/api/platform/education/submissions/${s.id}/grade`, {
                                 method: 'POST',
                                 body: JSON.stringify(gradeInputs[s.id] || { score: 20, feedback: 'ممتاز' }),
                               });
@@ -1025,7 +1033,7 @@ export default function EducationSection({
                       <button
                         onClick={async () => {
                           if (!user) return onRequireAuth();
-                          await apiFetch('/api/education/attendance', {
+                          await apiFetch('/api/platform/education/attendance', {
                             method: 'POST',
                             body: JSON.stringify({ liveClassId: cls.id }),
                           });
