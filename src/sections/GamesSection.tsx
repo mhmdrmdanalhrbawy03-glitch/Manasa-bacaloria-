@@ -853,20 +853,24 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
             <div className="lg:col-span-6 bg-[#2A266A] border border-white/10 rounded-2xl p-5 space-y-4">
               <h2 className="font-bold text-lg text-amber-300">لوحة المتصدرين</h2>
               <div className="space-y-2">
-                {leaderboard.map((u, idx) => (
-                  <div key={u.uid} className="p-3 rounded-xl bg-[#1E1B4B] flex items-center justify-between text-sm">
-                    <div className="flex items-center gap-3">
-                      <span className="w-7 h-7 rounded-lg bg-amber-400 text-slate-950 font-mono-num font-bold flex items-center justify-center text-xs">
-                        {idx + 1}
-                      </span>
-                      <div>
-                        <div className="font-bold">{u.displayName}</div>
-                        <div className="text-xs text-indigo-300 font-mono-num">{u.aiId} · مستوى {u.level}</div>
+                {leaderboard.length === 0 ? (
+                  <p className="text-xs text-indigo-300/80 py-4 text-center">لا توجد نتائج متصدرين مسجلة بعد.</p>
+                ) : (
+                  leaderboard.map((u, idx) => (
+                    <div key={u.uid} className="p-3 rounded-xl bg-[#1E1B4B] flex items-center justify-between text-sm">
+                      <div className="flex items-center gap-3">
+                        <span className="w-7 h-7 rounded-lg bg-amber-400 text-slate-950 font-mono-num font-bold flex items-center justify-center text-xs">
+                          {idx + 1}
+                        </span>
+                        <div>
+                          <div dir="auto" className="font-bold bidi-safe">{u.displayName}</div>
+                          <div className="text-xs text-indigo-300 font-mono-num">{u.aiId} · مستوى {u.level}</div>
+                        </div>
                       </div>
+                      <span className="font-mono-num font-bold text-amber-300">{u.points} نقطة</span>
                     </div>
-                    <span className="font-mono-num font-bold text-amber-300">{u.points} نقطة</span>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
             </div>
           </div>

@@ -205,6 +205,33 @@ router.get('/:id/content', optionalAuth, (req: AuthenticatedRequest, res) => {
   }
 });
 
+// Update file metadata (title / visibility / category)
+router.patch('/:id', requireAuth, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const file = db.files.find((f) => f.id === req.params.id);
+  if (!file) {
+    res.status(404).json({ error: 'الملف غير موجود.' });
+    return;
+  }
+  const canEdit = file.ownerUid === req.user!.uid || req.user!.tier === 1 || req.permissions?.canEditFiles;
+  if (!canEdit) {
+    res.status(403).json({ error: 'ليس لديك صلاحية تعديل هذا الملف.' });
+    return;
+  }
+  const { title, visibility, category } = req.body || {};
+  if (typeof title === 'string' && title.trim().length > 0) {
+    file.title = title.trim().slice(0, 180);
+  }
+  if (visibility === 'public' || visibility === 'private') {
+    file.visibility = visibility;
+  }
+  if (typeof category === 'string' && category.trim().length > 0) {
+    file.category = category.trim().slice(0, 64);
+  }
+  saveDB(db);
+  res.json({ file });
+});
+
 // Delete file
 router.delete('/:id', requireAuth, (req: AuthenticatedRequest, res) => {
   const db = getDB();

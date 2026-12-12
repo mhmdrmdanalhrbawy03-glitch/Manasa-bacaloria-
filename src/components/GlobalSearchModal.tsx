@@ -218,7 +218,7 @@ export default function GlobalSearchModal({
                     }}
                     className="rounded-lg border border-slate-200 p-2.5 text-right hover:bg-emerald-50 dark:border-slate-800 dark:hover:bg-emerald-950/30"
                   >
-                    <div className="text-sm font-bold">{u.displayName}</div>
+                    <div dir="auto" className="text-sm font-bold bidi-safe">{u.displayName}</div>
                     <div className="text-xs text-slate-500 font-mono">{u.aiId} · {u.roleName}</div>
                   </button>
                 ))}

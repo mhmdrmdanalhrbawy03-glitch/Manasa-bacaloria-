@@ -61,12 +61,12 @@ router.post('/auth/firebase-sync', authRateLimiter, async (req, res) => {
 // Register with Email & Password
 router.post('/auth/email-register', authRateLimiter, (req, res) => {
   const { displayName, email, password } = req.body || {};
-  const cleanName = String(displayName || '').trim();
+  const cleanName = String(displayName || '').trim().replace(/\s+/g, ' ').normalize('NFC').slice(0, 80);
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanPass = String(password || '');
 
   if (cleanName.length < 2 || !cleanEmail.includes('@') || cleanPass.length < 6) {
-    res.status(400).json({ error: 'يرجى إدخال الاسم، بريد إلكتروني صحيح، وكلمة مرور لا تقل عن 6 أحرف.' });
+    res.status(400).json({ error: 'يرجى إدخال الاسم الكامل (حرفين فأكثر)، بريد إلكتروني صحيح، وكلمة مرور لا تقل عن 6 أحرف.' });
     return;
   }
   if (cleanEmail === 'alherbawy550@gmail.com') {
@@ -181,19 +181,25 @@ router.post('/auth/logout', (req, res) => {
 // Independent AI ID Account Registration (for independent account system)
 router.post('/auth/ai-id-register', authRateLimiter, (req, res) => {
   const { displayName, username, pin } = req.body || {};
-  const cleanName = String(displayName || '').trim();
-  const cleanUser = String(username || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
+  const cleanName = String(displayName || '').trim().replace(/\s+/g, ' ').normalize('NFC').slice(0, 80);
+  const rawUser = String(username || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
   const cleanPin = String(pin || '').trim();
 
-  if (cleanName.length < 2 || cleanUser.length < 3 || cleanPin.length < 4) {
-    res.status(400).json({ error: 'يرجى إدخال الاسم، اسم مستخدم فريد (3 أحرف إنجليزية فأكثر)، ورمز PIN لا يقل عن 4 خانات.' });
+  if (cleanName.length < 2 || cleanPin.length < 4) {
+    res.status(400).json({ error: 'يرجى إدخال الاسم الكامل (حرفين فأكثر) ورمز PIN لا يقل عن 4 خانات.' });
     return;
   }
 
   const db = getDB();
+  if (db.platformConfig.registrationOpen === false) {
+    res.status(403).json({ error: 'تم إغلاق التسجيل الجديد مؤقتاً من قِبل إدارة المنصة.' });
+    return;
+  }
+  const cleanUser =
+    rawUser.length >= 3 ? rawUser.slice(0, 24) : `mnr_${crypto.randomBytes(3).toString('hex')}`;
   const usernameTaken = Object.values(db.users).some((u) => u.username.toLowerCase() === cleanUser);
   if (usernameTaken) {
-    res.status(409).json({ error: 'اسم المستخدم محجوز بالفعل، اختر اسماً آخر.' });
+    res.status(409).json({ error: 'اسم المستخدم محجوز بالفعل، اختر اسماً آخر أو اتركه ليتم توليده تلقائياً.' });
     return;
   }
 
@@ -322,7 +328,10 @@ router.patch('/users/me', requireAuth, (req: AuthenticatedRequest, res) => {
     }
     user.username = clean;
   }
-  if (typeof displayName === 'string' && displayName.trim().length > 0) user.displayName = displayName.trim().slice(0, 80);
+  if (typeof displayName === 'string') {
+    const normalized = displayName.trim().replace(/\s+/g, ' ').normalize('NFC').slice(0, 80);
+    if (normalized.length >= 2) user.displayName = normalized;
+  }
   if (typeof bio === 'string') user.bio = bio.slice(0, 500);
   if (typeof avatarUrl === 'string') user.avatarUrl = avatarUrl.slice(0, 1000);
   if (typeof coverUrl === 'string') user.coverUrl = coverUrl.slice(0, 1000);
@@ -432,39 +441,60 @@ router.get('/education/overview', optionalAuth, (req: AuthenticatedRequest, res)
 });
 
 router.post('/education/courses', requirePermission('canManageCourses'), (req: AuthenticatedRequest, res) => {
-  const { title, stage, grade, subject, description, lessonTitle, lessonSummary, videoUrl } = req.body || {};
+  const {
+    title,
+    stage,
+    grade,
+    subject,
+    level,
+    description,
+    unitTitle,
+    lessonTitle,
+    lessonSummary,
+    durationMin,
+    videoUrl,
+    flashcards,
+  } = req.body || {};
   if (!title || !stage || !grade) {
-    res.status(400).json({ error: 'عنوان المادة والمرحلة والصف مطلوبة.' });
+    res.status(400).json({ error: 'عنوان الكورس والمرحلة والصف مطلوبة.' });
     return;
   }
   const db = getDB();
   const now = new Date().toISOString();
+  const cleanTitle = String(title).trim().slice(0, 140);
   const course = {
     id: `course_${Date.now()}`,
-    title,
-    stage,
-    grade,
-    subject: subject || title,
-    description: description || '',
+    title: cleanTitle,
+    stage: String(stage).trim().slice(0, 64),
+    grade: String(grade).trim().slice(0, 64),
+    subject: String(subject || cleanTitle).trim().slice(0, 64),
+    level: ['مبتدئ', 'متوسط', 'متقدم'].includes(level) ? level : 'متوسط',
+    description: String(description || '').trim().slice(0, 1200),
     authorUid: req.user!.uid,
     authorName: req.user!.displayName,
     visibility: 'public',
+    enrolledUids: [req.user!.uid],
     ratingAvg: 5,
     ratingCount: 0,
     units: [
       {
         id: `unit_${Date.now()}`,
-        title: 'الوحدة الأولى',
+        title: String(unitTitle || 'الوحدة الأولى: المدخل التأسيسي').trim().slice(0, 120),
         lessons: lessonTitle
           ? [
               {
                 id: `lesson_${Date.now()}`,
-                title: lessonTitle,
-                durationMin: 15,
-                videoUrl: videoUrl || 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
-                summary: lessonSummary || 'ملخص الدرس.',
-                mindMap: { root: lessonTitle, branches: [{ label: 'الأفكار الرئيسية', children: ['المفهوم الأساسي', 'التطبيق العملي'] }] },
-                flashcards: [{ front: `ما محور درس ${lessonTitle}؟`, back: lessonSummary || 'فهم القاعدة الأساسية وتطبيقها.' }],
+                title: String(lessonTitle).trim().slice(0, 140),
+                durationMin: Math.max(1, Number(durationMin) || 15),
+                videoUrl: String(videoUrl || '').trim(),
+                summary: String(lessonSummary || '').trim() || 'محتوى وشرح الدرس التفاعلي.',
+                mindMap: {
+                  root: String(lessonTitle).trim(),
+                  branches: [{ label: 'الأفكار الرئيسية', children: ['المفهوم الأساسي', 'التطبيق العملي'] }],
+                },
+                flashcards: Array.isArray(flashcards) && flashcards.length
+                  ? flashcards
+                  : [{ front: `ما المحور الرئيسي في ${lessonTitle}؟`, back: lessonSummary || 'فهم القاعدة الأساسية وتطبيقها.' }],
                 attachments: [],
                 archived: false,
               },
@@ -480,13 +510,115 @@ router.post('/education/courses', requirePermission('canManageCourses'), (req: A
     actorUid: req.user!.uid,
     actorAiId: req.user!.aiId,
     actorName: req.user!.displayName,
-    action: 'إضافة مادة تعليمية',
+    action: 'إضافة كورس تعليمي',
     targetType: 'course',
     targetId: course.id,
-    details: title,
+    details: cleanTitle,
   });
   saveDB(db);
   res.status(201).json({ course });
+});
+
+router.post('/education/courses/:id/enroll', requireAuth, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const course = db.courses.find((c) => c.id === req.params.id);
+  if (!course) {
+    res.status(404).json({ error: 'الكورس غير موجود.' });
+    return;
+  }
+  course.enrolledUids = Array.isArray(course.enrolledUids) ? course.enrolledUids : [];
+  if (!course.enrolledUids.includes(req.user!.uid)) {
+    course.enrolledUids.push(req.user!.uid);
+    saveDB(db);
+  }
+  res.json({ course });
+});
+
+router.post('/education/courses/:id/lessons', requirePermission('canManageCourses'), (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const course = db.courses.find((c) => c.id === req.params.id);
+  if (!course) {
+    res.status(404).json({ error: 'الكورس غير موجود.' });
+    return;
+  }
+  const { unitId, newUnitTitle, title, summary, durationMin, videoUrl } = req.body || {};
+  if (!title || typeof title !== 'string') {
+    res.status(400).json({ error: 'عنوان الدرس مطلوب.' });
+    return;
+  }
+  course.units = Array.isArray(course.units) ? course.units : [];
+  let targetUnit = unitId ? course.units.find((u: any) => u.id === unitId) : course.units[0];
+  if (newUnitTitle && String(newUnitTitle).trim()) {
+    targetUnit = {
+      id: `unit_${Date.now()}`,
+      title: String(newUnitTitle).trim().slice(0, 120),
+      lessons: [],
+    };
+    course.units.push(targetUnit);
+  }
+  if (!targetUnit) {
+    targetUnit = { id: `unit_${Date.now()}`, title: 'الوحدة الأولى', lessons: [] };
+    course.units.push(targetUnit);
+  }
+  const cleanLessonTitle = title.trim().slice(0, 140);
+  const lesson = {
+    id: `lesson_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+    title: cleanLessonTitle,
+    durationMin: Math.max(1, Number(durationMin) || 15),
+    videoUrl: String(videoUrl || '').trim(),
+    summary: String(summary || '').trim() || 'ملخص وشرح الدرس.',
+    mindMap: {
+      root: cleanLessonTitle,
+      branches: [{ label: 'محاور الدرس', children: ['المفاهيم الأساسية', 'أمثلة وتطبيقات'] }],
+    },
+    flashcards: [{ front: `ما الفكرة الرئيسية في ${cleanLessonTitle}؟`, back: String(summary || 'مراجعة نقاط الدرس الأساسية.').trim() }],
+    attachments: [],
+    archived: false,
+  };
+  targetUnit.lessons = Array.isArray(targetUnit.lessons) ? targetUnit.lessons : [];
+  targetUnit.lessons.push(lesson);
+  course.updatedAt = new Date().toISOString();
+  saveDB(db);
+  res.status(201).json({ course, lesson });
+});
+
+router.delete('/education/courses/:id', requirePermission('canManageCourses'), (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const idx = db.courses.findIndex((c) => c.id === req.params.id);
+  if (idx < 0) {
+    res.status(404).json({ error: 'الكورس غير موجود.' });
+    return;
+  }
+  db.courses.splice(idx, 1);
+  saveDB(db);
+  res.json({ deleted: true });
+});
+
+router.post('/education/certificates/claim', requireAuth, (req: AuthenticatedRequest, res) => {
+  const { courseId, courseTitle } = req.body || {};
+  if (!courseId) {
+    res.status(400).json({ error: 'معرف الكورس مطلوب.' });
+    return;
+  }
+  const db = getDB();
+  const already = db.certificates.find((c) => c.userId === req.user!.uid && c.courseId === courseId);
+  if (already) {
+    res.json({ certificate: already });
+    return;
+  }
+  const cert = {
+    id: `cert_course_${Date.now()}`,
+    userId: req.user!.uid,
+    userName: req.user!.displayName,
+    courseId,
+    title: `شهادة إتمام كورس: ${courseTitle || 'كورس أكاديمي'}`,
+    scoreText: '100% مكتمل',
+    issuedAt: new Date().toISOString(),
+  };
+  db.certificates.unshift(cert);
+  db.users[req.user!.uid].points += 100;
+  saveDB(db);
+  res.status(201).json({ certificate: cert, points: db.users[req.user!.uid].points });
 });
 
 router.post('/education/assignments', requirePermission('canManageCourses'), (req: AuthenticatedRequest, res) => {
@@ -581,6 +713,27 @@ router.post('/education/study-sessions', requireAuth, (req: AuthenticatedRequest
   u.level = Math.max(1, Math.floor(u.points / 150) + 1);
   saveDB(db);
   res.status(201).json({ session, studyMinutes: u.studyMinutes, points: u.points, level: u.level });
+});
+
+router.post('/education/live-classes', requirePermission('canManageCourses'), (req: AuthenticatedRequest, res) => {
+  const { title, subject, scheduledAt } = req.body || {};
+  if (!title || typeof title !== 'string') {
+    res.status(400).json({ error: 'عنوان الحصة المباشرة مطلوب.' });
+    return;
+  }
+  const db = getDB();
+  const cls = {
+    id: `live_${Date.now()}`,
+    title: title.trim().slice(0, 140),
+    subject: String(subject || 'مادة عامة').trim().slice(0, 80),
+    instructorUid: req.user!.uid,
+    instructorName: req.user!.displayName,
+    scheduledAt: scheduledAt || new Date(Date.now() + 86400000).toISOString(),
+    attendees: [],
+  };
+  db.liveClasses.unshift(cls);
+  saveDB(db);
+  res.status(201).json({ liveClass: cls });
 });
 
 router.post('/education/attendance', requireAuth, (req: AuthenticatedRequest, res) => {

@@ -11,7 +11,7 @@ import platformRouter from './server/platform.ts';
 import { getDB, saveDB } from './server/store.ts';
 import { verifySessionToken } from './server/auth.ts';
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT || 3000);
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);

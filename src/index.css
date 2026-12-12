@@ -35,6 +35,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+.bidi-safe {
+  unicode-bidi: plaintext;
+}
+
 /* Refined Executive Scrollbar */
 ::-webkit-scrollbar {
   width: 7px;

@@ -2,15 +2,25 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   BookOpenCheck,
+  Check,
   CheckCircle2,
   Clock,
   Download,
+  Edit3,
   Eye,
+  File,
   FileText,
+  Film,
   Flag,
   FolderPlus,
+  Globe,
+  Headphones,
   Heart,
+  Image as ImageIcon,
   Layers,
+  LayoutGrid,
+  List,
+  Lock,
   Plus,
   Printer,
   Search,
@@ -19,6 +29,7 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { resolveAssetUrl } from '../lib/assets';
@@ -74,6 +85,11 @@ export default function FilesExamsSection({
   });
   const [selectedUploadFile, setSelectedUploadFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const [filesViewMode, setFilesViewMode] = useState<'grid' | 'list'>('grid');
+  const [editingFileId, setEditingFileId] = useState<string | null>(null);
+  const [editingFileTitle, setEditingFileTitle] = useState('');
+  const [aiFileStyle, setAiFileStyle] = useState<'summary' | 'flashcards'>('summary');
 
   // ==================== EXAMS STATE ====================
   const [exams, setExams] = useState<any[]>([]);
@@ -175,11 +191,29 @@ export default function FilesExamsSection({
     }
   }, [answers, runningExam?.id]);
 
+  const pickUploadFile = (file: File | null) => {
+    setSelectedUploadFile(file);
+    if (!file) return;
+    const autoCategory = file.type.startsWith('video/')
+      ? 'فيديوهات تعليمية'
+      : file.type.startsWith('audio/')
+      ? 'صوتيات'
+      : file.type.startsWith('image/')
+      ? 'صور ورسوم'
+      : uploadForm.category;
+    const baseName = file.name.replace(/\.[^.]+$/, '');
+    setUploadForm((prev) => ({
+      ...prev,
+      title: prev.title.trim() ? prev.title : baseName,
+      category: autoCategory,
+    }));
+  };
+
   const handleFileUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return onRequireAuth();
     if (!selectedUploadFile) {
-      setStatusMsg('يرجى اختيار ملف للرفع.');
+      setStatusMsg('يرجى اختيار ملف أو سحبه إلى منطقة الرفع.');
       return;
     }
     setUploading(true);
@@ -410,18 +444,62 @@ export default function FilesExamsSection({
                 </div>
               </div>
 
-              {/* Upload File Form */}
+              {/* Upload File Form with Drag & Drop */}
               <form onSubmit={handleFileUpload} className="bg-[#1C2028] border border-white/10 rounded-2xl p-5 space-y-3">
-                <h3 className="font-bold text-white flex items-center gap-2 text-sm">
-                  <Upload className="w-4 h-4 text-[#D4AF37]" />
-                  رفع ملف جديد (PDF, Word, PPT, فيديو محمي, صور, صوت)
-                </h3>
+                <div className="flex items-center justify-between">
+                  <h3 className="font-bold text-white flex items-center gap-2 text-sm">
+                    <Upload className="w-4 h-4 text-[#D4AF37]" />
+                    مركز رفع الملفات
+                  </h3>
+                  <span className="text-[11px] font-mono-num text-slate-400">حد أقصى 15MB</span>
+                </div>
+
+                <label
+                  onDragOver={(e) => { e.preventDefault(); setIsDraggingFile(true); }}
+                  onDragLeave={() => setIsDraggingFile(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setIsDraggingFile(false);
+                    const f = e.dataTransfer.files?.[0] || null;
+                    pickUploadFile(f);
+                  }}
+                  className={`block cursor-pointer rounded-xl border-2 border-dashed p-4 text-center transition ${
+                    isDraggingFile
+                      ? 'border-[#D4AF37] bg-[#D4AF37]/10'
+                      : 'border-white/15 bg-[#0F1115]/70 hover:border-[#D4AF37]/50'
+                  }`}
+                >
+                  <input
+                    type="file"
+                    accept=".pdf,.doc,.docx,.ppt,.pptx,.png,.jpg,.jpeg,.webp,.mp3,.wav,.ogg,.mp4,.webm,.txt,.md"
+                    onChange={(e) => pickUploadFile(e.target.files?.[0] || null)}
+                    className="hidden"
+                  />
+                  {selectedUploadFile ? (
+                    <div className="space-y-1">
+                      <div className="text-xs font-bold text-[#D4AF37] truncate">{selectedUploadFile.name}</div>
+                      <div className="text-[11px] text-slate-400 font-mono-num">
+                        {(selectedUploadFile.size / (1024 * 1024) >= 1
+                          ? `${(selectedUploadFile.size / (1024 * 1024)).toFixed(2)} MB`
+                          : `${(selectedUploadFile.size / 1024).toFixed(1)} KB`)}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-1 text-xs text-slate-400">
+                      <Upload className="w-5 h-5 mx-auto text-[#D4AF37]" />
+                      <div className="font-semibold text-slate-200">اسحب الملف هنا أو اضغط للاختيار</div>
+                      <div className="text-[11px]">PDF, Word, PPT, فيديو محمي MP4/WebM, صوت, صور</div>
+                    </div>
+                  )}
+                </label>
+
                 <input
                   type="text"
+                  dir="auto"
                   value={uploadForm.title}
                   onChange={(e) => setUploadForm({ ...uploadForm, title: e.target.value })}
                   placeholder="عنوان الملف"
-                  className="w-full px-3 py-2 rounded-xl bg-[#0F1115] border border-white/10 text-xs"
+                  className="w-full px-3 py-2 rounded-xl bg-[#0F1115] border border-white/10 text-xs bidi-safe"
                 />
                 <div className="grid grid-cols-2 gap-2">
                   <select
@@ -437,97 +515,198 @@ export default function FilesExamsSection({
                     <option value="صور ورسوم">صور ورسوم</option>
                   </select>
                   <select
-                    value={uploadForm.visibility}
-                    onChange={(e) => setUploadForm({ ...uploadForm, visibility: e.target.value })}
+                    value={uploadForm.stage}
+                    onChange={(e) => setUploadForm({ ...uploadForm, stage: e.target.value })}
                     className="px-2.5 py-2 rounded-xl bg-[#0F1115] border border-white/10 text-xs"
                   >
-                    <option value="public">صلاحية: عام للجميع</option>
-                    <option value="private">صلاحية: خاص بي</option>
+                    <option value="المرحلة الثانوية">المرحلة الثانوية</option>
+                    <option value="المرحلة المتوسطة">المرحلة المتوسطة</option>
+                    <option value="المرحلة الابتدائية">المرحلة الابتدائية</option>
+                    <option value="الجامعة والتخصص">الجامعة والتخصص</option>
+                    <option value="عام">عام</option>
                   </select>
                 </div>
+                <select
+                  value={uploadForm.visibility}
+                  onChange={(e) => setUploadForm({ ...uploadForm, visibility: e.target.value })}
+                  className="w-full px-2.5 py-2 rounded-xl bg-[#0F1115] border border-white/10 text-xs"
+                >
+                  <option value="public">صلاحية الوصول: عام لجميع الأعضاء</option>
+                  <option value="private">صلاحية الوصول: خاص بحسابي فقط</option>
+                </select>
                 <textarea
                   rows={2}
+                  dir="auto"
                   value={uploadForm.textContent}
                   onChange={(e) => setUploadForm({ ...uploadForm, textContent: e.target.value })}
-                  placeholder="محتوى نصي مفهرس (لتسهيل البحث داخل الملفات والتلخيص)..."
-                  className="w-full px-3 py-2 rounded-xl bg-[#0F1115] border border-white/10 text-xs"
-                />
-                <input
-                  type="file"
-                  accept=".pdf,.doc,.docx,.ppt,.pptx,.png,.jpg,.jpeg,.webp,.mp3,.wav,.ogg,.mp4,.webm,.txt,.md"
-                  onChange={(e) => setSelectedUploadFile(e.target.files?.[0] || null)}
-                  className="w-full text-xs text-slate-300 file:ml-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-[#D4AF37] file:text-[#0F1115] file:font-bold"
+                  placeholder="وصف أو محتوى نصي مفهرس (لتسهيل البحث والتلخيص بالذكاء الاصطناعي)..."
+                  className="w-full px-3 py-2 rounded-xl bg-[#0F1115] border border-white/10 text-xs bidi-safe"
                 />
                 <button
                   type="submit"
                   disabled={uploading}
-                  className="w-full py-2.5 rounded-xl bg-[#D4AF37] text-[#0F1115] text-xs font-bold"
+                  className="w-full py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#e3bf49] text-[#0F1115] text-xs font-extrabold transition disabled:opacity-50"
                 >
-                  {uploading ? 'جاري الرفع...' : 'رفع وحفظ الملف'}
+                  {uploading ? 'جاري الرفع والحفظ...' : 'رفع وحفظ في المكتبة'}
                 </button>
               </form>
             </div>
 
             {/* Files Grid + In-Content Search + Preview */}
             <div className="lg:col-span-8 space-y-4">
-              <div className="bg-[#1C2028] border border-white/10 rounded-2xl p-4 flex flex-wrap gap-3 items-center">
-                <div className="flex-1 min-w-[200px] flex items-center gap-2 bg-[#0F1115] border border-white/10 rounded-xl px-3 py-2">
-                  <Search className="w-4 h-4 text-[#D4AF37]" />
-                  <input
-                    type="text"
-                    value={filesSearch}
-                    onChange={(e) => { setFilesSearch(e.target.value); setFilesPage(1); }}
-                    placeholder="ابحث باسم الملف أو داخل محتواه النصي..."
-                    className="flex-1 bg-transparent text-xs outline-none"
-                  />
+              <div className="bg-[#1C2028] border border-white/10 rounded-2xl p-4 space-y-3">
+                <div className="flex flex-wrap gap-2.5 items-center">
+                  <div className="flex-1 min-w-[200px] flex items-center gap-2 bg-[#0F1115] border border-white/10 rounded-xl px-3 py-2">
+                    <Search className="w-4 h-4 text-[#D4AF37]" />
+                    <input
+                      type="text"
+                      dir="auto"
+                      value={filesSearch}
+                      onChange={(e) => { setFilesSearch(e.target.value); setFilesPage(1); }}
+                      placeholder="ابحث باسم الملف أو داخل محتواه النصي..."
+                      className="flex-1 bg-transparent text-xs outline-none bidi-safe"
+                    />
+                  </div>
+                  <select
+                    value={fileStage}
+                    onChange={(e) => { setFileStage(e.target.value); setFilesPage(1); }}
+                    className="px-3 py-2 rounded-xl bg-[#0F1115] border border-white/10 text-xs"
+                  >
+                    <option value="الكل">كل المراحل</option>
+                    <option value="المرحلة الثانوية">المرحلة الثانوية</option>
+                    <option value="المرحلة المتوسطة">المرحلة المتوسطة</option>
+                    <option value="المرحلة الابتدائية">المرحلة الابتدائية</option>
+                    <option value="الجامعة والتخصص">الجامعة والتخصص</option>
+                    <option value="عام">عام</option>
+                  </select>
+                  <div className="flex items-center rounded-xl border border-white/10 bg-[#0F1115] p-1">
+                    <button
+                      type="button"
+                      onClick={() => setFilesViewMode('grid')}
+                      className={`p-1.5 rounded-lg ${filesViewMode === 'grid' ? 'bg-[#D4AF37] text-[#0F1115]' : 'text-slate-400'}`}
+                      title="عرض شبكي"
+                    >
+                      <LayoutGrid className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFilesViewMode('list')}
+                      className={`p-1.5 rounded-lg ${filesViewMode === 'list' ? 'bg-[#D4AF37] text-[#0F1115]' : 'text-slate-400'}`}
+                      title="عرض قائمة"
+                    >
+                      <List className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
-                <select
-                  value={fileCategory}
-                  onChange={(e) => setFileCategory(e.target.value)}
-                  className="px-3 py-2 rounded-xl bg-[#0F1115] border border-white/10 text-xs"
-                >
-                  <option value="الكل">كل التصنيفات</option>
-                  <option value="ملفات تعليمية">ملفات تعليمية</option>
-                  <option value="فيديوهات تعليمية">فيديوهات تعليمية</option>
-                  <option value="ملخصات">ملخصات</option>
-                  <option value="قرآن وتجويد">قرآن وتجويد</option>
-                  <option value="صوتيات">صوتيات</option>
-                  <option value="صور ورسوم">صور ورسوم</option>
-                </select>
-                <select
-                  value={fileStage}
-                  onChange={(e) => setFileStage(e.target.value)}
-                  className="px-3 py-2 rounded-xl bg-[#0F1115] border border-white/10 text-xs"
-                >
-                  <option value="الكل">كل المراحل</option>
-                  <option value="المرحلة الثانوية">المرحلة الثانوية</option>
-                  <option value="عام">عام</option>
-                </select>
+
+                {/* Quick Category Tabs */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {['الكل', 'فيديوهات تعليمية', 'ملفات تعليمية', 'ملخصات', 'قرآن وتجويد', 'صوتيات', 'صور ورسوم'].map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => { setFileCategory(cat); setFilesPage(1); }}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition ${
+                        fileCategory === cat
+                          ? 'bg-[#D4AF37] text-[#0F1115]'
+                          : 'bg-[#0F1115] text-slate-300 border border-white/10 hover:border-[#D4AF37]/40'
+                      }`}
+                    >
+                      {cat === 'الكل' ? 'جميع التصنيفات' : cat}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {files.length === 0 ? (
-                <div className="bg-[#1C2028] border border-white/10 rounded-2xl p-10 text-center text-sm text-slate-400">
-                  لا توجد ملفات مطابقة. ارفع أول ملف من النموذج الجانبي لمعاينته ومشاركته.
+                <div className="bg-[#1C2028] border border-white/10 rounded-2xl p-12 text-center space-y-2">
+                  <FileText className="w-10 h-10 mx-auto text-[#D4AF37]/70" />
+                  <div className="font-bold text-white">المكتبة فارغة حالياً</div>
+                  <p className="text-xs text-slate-400">
+                    ارفع أول ملف تعليمي أو فيديو محمي من مركز الرفع الجانبي لمعاينته، تنظيمه في مجلدات، وتلخيصه بالذكاء الاصطناعي.
+                  </p>
                 </div>
               ) : (
-                <div className="grid sm:grid-cols-2 gap-4">
+                <div className={filesViewMode === 'grid' ? 'grid sm:grid-cols-2 gap-4' : 'space-y-3'}>
                   {files.map((f) => {
                     const isFav = user && (f.favoritedBy || []).includes(user.uid);
-                    const isVideo = String(f.mimeType || '').startsWith('video/');
+                    const mime = String(f.mimeType || '');
+                    const isVideo = mime.startsWith('video/');
+                    const isAudio = mime.startsWith('audio/');
+                    const isImage = mime.startsWith('image/');
+                    const canModify = Boolean(user && (user.uid === f.ownerUid || user.tier === 1 || permissions?.canEditFiles));
+                    const canRemove = Boolean(user && (user.uid === f.ownerUid || user.tier === 1 || permissions?.canDeleteContent || permissions?.canEditFiles));
+                    const TypeIcon = isVideo ? Film : isAudio ? Headphones : isImage ? ImageIcon : mime === 'application/pdf' ? FileText : File;
+                    const sizeText = f.sizeBytes >= 1024 * 1024
+                      ? `${(f.sizeBytes / (1024 * 1024)).toFixed(2)} MB`
+                      : `${(f.sizeBytes / 1024).toFixed(1)} KB`;
+
                     return (
-                      <div key={f.id} className="bg-[#1C2028] border border-white/10 hover:border-[#D4AF37]/40 transition-colors rounded-2xl p-4 space-y-3">
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <div className="font-bold text-white text-sm flex items-center gap-2">
-                              <span>{f.title}</span>
-                              {isVideo && (
-                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-950/90 text-emerald-300 border border-emerald-500/30 whitespace-nowrap shrink-0">
-                                  فيديو محمي
-                                </span>
-                              )}
+                      <div key={f.id} className="bg-[#1C2028] border border-white/10 hover:border-[#D4AF37]/45 transition-colors rounded-2xl p-4 space-y-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-start gap-3 min-w-0 flex-1">
+                            <div className={`w-10 h-10 rounded-xl shrink-0 flex items-center justify-center border ${
+                              isVideo
+                                ? 'bg-emerald-950/80 border-emerald-500/40 text-emerald-300'
+                                : 'bg-[#0F1115] border-white/10 text-[#D4AF37]'
+                            }`}>
+                              <TypeIcon className="w-5 h-5" />
                             </div>
-                            <div className="text-xs text-slate-400 mt-0.5">
-                              {f.category} · {(f.sizeBytes / 1024).toFixed(1)} KB · {f.visibility === 'private' ? 'خاص' : 'عام'}
+                            <div className="min-w-0 flex-1">
+                              {editingFileId === f.id ? (
+                                <div className="flex items-center gap-1.5">
+                                  <input
+                                    type="text"
+                                    dir="auto"
+                                    value={editingFileTitle}
+                                    onChange={(e) => setEditingFileTitle(e.target.value)}
+                                    className="flex-1 px-2 py-1 rounded-lg bg-[#0F1115] border border-[#D4AF37] text-xs text-white bidi-safe"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      if (!editingFileTitle.trim()) return;
+                                      await apiFetch(`/api/files/${f.id}`, {
+                                        method: 'PATCH',
+                                        body: JSON.stringify({ title: editingFileTitle.trim() }),
+                                      });
+                                      setEditingFileId(null);
+                                      loadFiles();
+                                    }}
+                                    className="p-1 rounded bg-emerald-700 text-white"
+                                  >
+                                    <Check className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button type="button" onClick={() => setEditingFileId(null)} className="p-1 rounded bg-slate-700 text-white">
+                                    <X className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              ) : (
+                                <div className="font-bold text-white text-sm flex items-center gap-2 flex-wrap">
+                                  <span dir="auto" className="truncate bidi-safe">{f.title}</span>
+                                  {isVideo && (
+                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-950/90 text-emerald-300 border border-emerald-500/30 whitespace-nowrap shrink-0">
+                                      فيديو محمي
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                              <div className="text-[11px] text-slate-400 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                <span>{f.category}</span>
+                                <span>·</span>
+                                <span className="font-mono-num">{sizeText}</span>
+                                <span>·</span>
+                                <span className="inline-flex items-center gap-1">
+                                  {f.visibility === 'private' ? <Lock className="w-3 h-3 text-amber-400" /> : <Globe className="w-3 h-3 text-sky-400" />}
+                                  {f.visibility === 'private' ? 'خاص' : 'عام'}
+                                </span>
+                                {f.ownerName && (
+                                  <>
+                                    <span>·</span>
+                                    <span dir="auto" className="bidi-safe">{f.ownerName}</span>
+                                  </>
+                                )}
+                              </div>
                             </div>
                           </div>
                           <button
@@ -536,45 +715,80 @@ export default function FilesExamsSection({
                               await apiFetch(`/api/files/${f.id}/favorite`, { method: 'POST' });
                               loadFiles();
                             }}
-                            className={`p-1.5 rounded-lg ${isFav ? 'text-rose-400' : 'text-slate-500 hover:text-white'}`}
+                            className={`p-1.5 rounded-lg shrink-0 ${isFav ? 'text-rose-400' : 'text-slate-500 hover:text-white'}`}
+                            title="مفضلة"
                           >
                             <Heart className="w-4 h-4" fill={isFav ? 'currentColor' : 'none'} />
                           </button>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/10 text-xs">
+                        <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-white/10 text-xs">
                           <button
                             onClick={() => openFilePreview(f)}
-                            className="px-3 py-1.5 rounded-lg bg-[#D4AF37] text-[#0F1115] font-bold flex items-center gap-1"
+                            className="px-3 py-1.5 rounded-lg bg-[#D4AF37] hover:bg-[#e3bf49] text-[#0F1115] font-bold flex items-center gap-1 whitespace-nowrap"
                           >
                             <Eye className="w-3.5 h-3.5" />
                             معاينة وتلخيص AI
                           </button>
-                          <a
-                            href={String(f.downloadUrl || '').startsWith('data:') ? f.downloadUrl : `${f.downloadUrl}?download=1`}
-                            download={f.fileName || f.title}
-                            className="px-3 py-1.5 rounded-lg bg-[#0F1115] border border-white/15 hover:border-[#D4AF37] flex items-center gap-1"
-                          >
-                            <Download className="w-3.5 h-3.5" />
-                            تنزيل
-                          </a>
+                          {!isVideo && (
+                            <a
+                              href={String(f.downloadUrl || '').startsWith('data:') ? f.downloadUrl : `${f.downloadUrl}?download=1`}
+                              download={f.fileName || f.title}
+                              className="px-3 py-1.5 rounded-lg bg-[#0F1115] border border-white/15 hover:border-[#D4AF37] flex items-center gap-1 whitespace-nowrap"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              تنزيل
+                            </a>
+                          )}
                           <button
                             onClick={() => {
                               onShareToCommunity(`مشاركة ملف من المكتبة: ${f.title}`);
                               setStatusMsg('تمت مشاركة الملف في المجتمع.');
                             }}
-                            className="p-1.5 rounded-lg bg-[#0F1115] text-slate-300"
+                            className="p-1.5 rounded-lg bg-[#0F1115] border border-white/10 text-slate-300 hover:text-white"
                             title="مشاركة"
                           >
                             <Share2 className="w-3.5 h-3.5" />
                           </button>
-                          {(user?.uid === f.ownerUid || user?.tier === 1 || permissions?.canDeleteContent) && (
+
+                          {canModify && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingFileId(f.id);
+                                  setEditingFileTitle(f.title);
+                                }}
+                                className="p-1.5 rounded-lg bg-[#0F1115] border border-white/10 text-slate-300 hover:text-[#D4AF37]"
+                                title="تعديل الاسم"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await apiFetch(`/api/files/${f.id}`, {
+                                    method: 'PATCH',
+                                    body: JSON.stringify({ visibility: f.visibility === 'private' ? 'public' : 'private' }),
+                                  });
+                                  loadFiles();
+                                }}
+                                className="p-1.5 rounded-lg bg-[#0F1115] border border-white/10 text-slate-300 hover:text-amber-300"
+                                title="تبديل الصلاحية (عام/خاص)"
+                              >
+                                {f.visibility === 'private' ? <Lock className="w-3.5 h-3.5" /> : <Globe className="w-3.5 h-3.5" />}
+                              </button>
+                            </>
+                          )}
+
+                          {canRemove && (
                             <button
                               onClick={async () => {
                                 await apiFetch(`/api/files/${f.id}`, { method: 'DELETE' });
+                                if (previewFile?.id === f.id) setPreviewFile(null);
                                 loadFiles();
                               }}
-                              className="p-1.5 rounded-lg bg-rose-950/60 text-rose-300 mr-auto"
+                              className="p-1.5 rounded-lg bg-rose-950/60 text-rose-300 hover:bg-rose-900 mr-auto"
                               title="حذف"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -592,35 +806,43 @@ export default function FilesExamsSection({
                 <div className="bg-[#1C2028] border-2 border-[#D4AF37]/60 rounded-2xl p-5 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <h3 className="font-bold text-white">{previewFile.title}</h3>
-                      <div className="text-xs text-slate-400">{previewFile.mimeType}</div>
+                      <h3 dir="auto" className="font-bold text-white bidi-safe">{previewFile.title}</h3>
+                      <div className="text-xs text-slate-400">{previewFile.mimeType} · {previewFile.category}</div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={async () => {
-                          if (!user) return onRequireAuth();
-                          setLoadingFileSummary(true);
-                          try {
-                            const res = await apiFetch('/api/ai/summarize', {
-                              method: 'POST',
-                              body: JSON.stringify({
-                                content: previewFile.textPreview || `عنوان الملف: ${previewFile.title}، التصنيف: ${previewFile.category}`,
-                                outputType: 'summary',
-                              }),
-                            });
-                            setAiFileSummary(res.result || '');
-                          } catch (err: any) {
-                            setAiFileSummary(err.message);
-                          } finally {
-                            setLoadingFileSummary(false);
-                          }
-                        }}
-                        className="px-3 py-1.5 rounded-lg bg-[#D4AF37] text-[#0F1115] text-xs font-bold flex items-center gap-1"
-                      >
-                        <Sparkles className="w-3.5 h-3.5" />
-                        {loadingFileSummary ? 'جاري التلخيص...' : 'تلخيص بالذكاء الاصطناعي'}
-                      </button>
-                      <button onClick={() => setPreviewFile(null)} className="text-xs text-slate-400 underline">إغلاق</button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {(['summary', 'flashcards'] as const).map((styleKind) => (
+                        <button
+                          key={styleKind}
+                          onClick={async () => {
+                            if (!user) return onRequireAuth();
+                            setAiFileStyle(styleKind);
+                            setLoadingFileSummary(true);
+                            try {
+                              const res = await apiFetch('/api/ai/summarize', {
+                                method: 'POST',
+                                body: JSON.stringify({
+                                  content: previewFile.textPreview || `عنوان الملف: ${previewFile.title}، التصنيف: ${previewFile.category}`,
+                                  outputType: styleKind,
+                                }),
+                              });
+                              setAiFileSummary(res.result || '');
+                            } catch (err: any) {
+                              setAiFileSummary(err.message);
+                            } finally {
+                              setLoadingFileSummary(false);
+                            }
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-[#D4AF37] text-[#0F1115] text-xs font-bold flex items-center gap-1 whitespace-nowrap"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          {loadingFileSummary && aiFileStyle === styleKind
+                            ? 'جاري المعالجة...'
+                            : styleKind === 'summary'
+                            ? 'تلخيص بالذكاء الاصطناعي'
+                            : 'بطاقات مراجعة AI'}
+                        </button>
+                      ))}
+                      <button onClick={() => setPreviewFile(null)} className="text-xs text-slate-400 hover:text-white underline">إغلاق</button>
                     </div>
                   </div>
 
@@ -643,12 +865,12 @@ export default function FilesExamsSection({
                     <iframe src={previewFile.downloadUrl} title={previewFile.title} className="w-full h-96 rounded-xl bg-white" />
                   )}
                   {previewFile.textPreview && (
-                    <div className="p-3.5 rounded-xl bg-[#0F1115] text-xs text-slate-200 whitespace-pre-wrap max-h-48 overflow-y-auto">
+                    <div dir="auto" className="p-3.5 rounded-xl bg-[#0F1115] text-xs text-slate-200 whitespace-pre-wrap max-h-48 overflow-y-auto bidi-safe">
                       {previewFile.textPreview}
                     </div>
                   )}
                   {aiFileSummary && (
-                    <div className="p-4 rounded-xl bg-[#0F1115] border border-[#D4AF37]/40 text-sm text-amber-100 whitespace-pre-wrap">
+                    <div dir="auto" className="p-4 rounded-xl bg-[#0F1115] border border-[#D4AF37]/40 text-sm text-amber-100 whitespace-pre-wrap bidi-safe">
                       {aiFileSummary}
                     </div>
                   )}
@@ -660,30 +882,50 @@ export default function FilesExamsSection({
 
         {/* TAB 2: EXAMS LIBRARY & VARIANTS */}
         {activeTab === 'exams_list' && (
-          <div className="grid md:grid-cols-2 gap-5">
-            {exams.map((ex) => (
-              <div key={ex.id} className="bg-[#1C2028] border border-white/10 rounded-2xl p-5 space-y-4">
-                <div>
-                  <div className="text-xs text-[#D4AF37] font-semibold">{ex.subject} · {ex.category || 'امتحان'} · {ex.durationMinutes} دقيقة</div>
-                  <h3 className="text-lg font-bold text-white mt-1">{ex.title}</h3>
-                  <div className="text-xs text-slate-400 mt-1">
-                    الأقسام: {ex.sections?.length || 1} · {ex.randomizeQuestions ? 'ترتيب عشوائي للأسئلة' : 'ترتيب ثابت'}
+          exams.length === 0 ? (
+            <div className="bg-[#1C2028] border border-white/10 rounded-2xl p-12 text-center space-y-3">
+              <BookOpenCheck className="w-10 h-10 mx-auto text-[#D4AF37]/75" />
+              <div className="font-bold text-white text-base">لا توجد امتحانات منشورة حالياً</div>
+              <p className="text-xs text-slate-400 max-w-md mx-auto">
+                تم تنظيف المكتبة من الامتحانات التجريبية. يمكن للمعلمين والمشرفين إنشاء امتحانات ذكية مخصصة بنماذج (أ/ب/ج) من منشئ الامتحانات.
+              </p>
+              {canManageExamsOrAppeals && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('exam_builder')}
+                  className="px-4 py-2.5 rounded-xl bg-[#D4AF37] text-[#0F1115] text-xs font-extrabold inline-flex items-center gap-1.5"
+                >
+                  <Plus className="w-4 h-4" />
+                  إنشاء أول امتحان الآن
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="grid md:grid-cols-2 gap-5">
+              {exams.map((ex) => (
+                <div key={ex.id} className="bg-[#1C2028] border border-white/10 rounded-2xl p-5 space-y-4">
+                  <div>
+                    <div className="text-xs text-[#D4AF37] font-semibold">{ex.subject} · {ex.category || 'امتحان'} · {ex.durationMinutes} دقيقة</div>
+                    <h3 className="text-lg font-bold text-white mt-1">{ex.title}</h3>
+                    <div className="text-xs text-slate-400 mt-1">
+                      الأقسام: {ex.sections?.length || 1} · {ex.randomizeQuestions ? 'ترتيب عشوائي للأسئلة' : 'ترتيب ثابت'}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {(['نموذج أ', 'نموذج ب', 'نموذج ج'] as const).map((mdl) => (
+                      <button
+                        key={mdl}
+                        onClick={() => startExam(ex, mdl)}
+                        className="px-3.5 py-2 rounded-xl bg-[#D4AF37] hover:bg-[#e5c14f] text-[#0F1115] text-xs font-bold"
+                      >
+                        بدء ({mdl})
+                      </button>
+                    ))}
                   </div>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  {(['نموذج أ', 'نموذج ب', 'نموذج ج'] as const).map((mdl) => (
-                    <button
-                      key={mdl}
-                      onClick={() => startExam(ex, mdl)}
-                      className="px-3.5 py-2 rounded-xl bg-[#D4AF37] hover:bg-[#e5c14f] text-[#0F1115] text-xs font-bold"
-                    >
-                      بدء ({mdl})
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )
         )}
 
         {/* TAB 3: EXAM RUNNER (TIMER, AUTO-SAVE, QUESTION MAP, REVIEW FLAG, AI ASSISTANT) */}

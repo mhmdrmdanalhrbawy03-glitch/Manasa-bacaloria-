@@ -81,7 +81,7 @@ export default function DigitalCityModal({
           <div className="absolute bottom-3 right-5 text-white">
             <div className="text-xs text-amber-300 font-semibold">المدينة الرقمية · المساحة الشخصية</div>
             <div className="text-xl font-bold flex items-center gap-2">
-              {cityData?.profile?.displayName || 'مستكشف المدينة الرقمية'}
+              <span dir="auto" className="bidi-safe">{cityData?.profile?.displayName || 'مستكشف المدينة الرقمية'}</span>
               {cityData?.profile?.isVerified && <CheckCircle2 className="w-4 h-4 text-sky-400" />}
             </div>
           </div>
@@ -180,17 +180,19 @@ export default function DigitalCityModal({
                   <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs">
                     <input
                       type="text"
+                      dir="auto"
                       value={editForm.displayName}
                       onChange={(e) => setEditForm({ ...editForm, displayName: e.target.value })}
                       placeholder="الاسم الظاهر"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent text-right bidi-safe"
                     />
                     <input
                       type="text"
+                      dir="ltr"
                       value={editForm.username}
                       onChange={(e) => setEditForm({ ...editForm, username: e.target.value })}
-                      placeholder="اسم المستخدم"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent font-mono-num"
+                      placeholder="username"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent text-left font-mono-num"
                     />
                     <textarea
                       rows={2}

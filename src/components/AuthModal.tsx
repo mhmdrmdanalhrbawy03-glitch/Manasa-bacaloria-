@@ -32,7 +32,8 @@ export default function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModa
 
   const [aiId, setAiId] = useState('');
   const [pin, setPin] = useState('');
-  const [displayName, setDisplayName] = useState('');
+  const [emailDisplayName, setEmailDisplayName] = useState('');
+  const [aiDisplayName, setAiDisplayName] = useState('');
   const [username, setUsername] = useState('');
 
   const [loading, setLoading] = useState(false);
@@ -87,7 +88,7 @@ export default function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModa
 
       const payload =
         emailAction === 'register'
-          ? { displayName: displayName.trim(), email: email.trim(), password }
+          ? { displayName: emailDisplayName.trim().replace(/\s+/g, ' '), email: email.trim(), password }
           : { email: email.trim(), password };
 
       const res = await apiFetch(endpoint, {
@@ -128,7 +129,11 @@ export default function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModa
     try {
       const res = await apiFetch('/api/platform/auth/ai-id-register', {
         method: 'POST',
-        body: JSON.stringify({ displayName: displayName.trim(), username: username.trim(), pin: pin.trim() }),
+        body: JSON.stringify({
+          displayName: aiDisplayName.trim().replace(/\s+/g, ' '),
+          username: username.trim(),
+          pin: pin.trim(),
+        }),
       });
       setSuccessInfo(`تم إصدار هويتك الرقمية بنجاح: ${res.user.aiId}`);
       setTimeout(() => finishAuth(res), 600);
@@ -253,10 +258,12 @@ export default function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModa
                     <input
                       type="text"
                       required
-                      value={displayName}
-                      onChange={(e) => setDisplayName(e.target.value)}
+                      minLength={2}
+                      dir="auto"
+                      value={emailDisplayName}
+                      onChange={(e) => setEmailDisplayName(e.target.value)}
                       placeholder="الاسم الكامل (مثل: محمد رمضان)"
-                      className="w-full pr-10 pl-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 text-sm focus:border-amber-500 focus:outline-none"
+                      className="w-full pr-10 pl-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 text-sm text-right bidi-safe focus:border-amber-500 focus:outline-none"
                     />
                   </div>
                 )}
@@ -268,9 +275,9 @@ export default function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModa
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="البريد الإلكتروني"
+                    placeholder="name@example.com"
                     dir="ltr"
-                    className="w-full pr-10 pl-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 text-sm text-right focus:border-amber-500 focus:outline-none"
+                    className="w-full pr-10 pl-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 text-sm text-left focus:border-amber-500 focus:outline-none"
                   />
                 </div>
 
@@ -340,9 +347,9 @@ export default function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModa
                 required
                 value={aiId}
                 onChange={(e) => setAiId(e.target.value)}
-                placeholder="معرف AI ID (مثال: MNR-OWNER1)"
+                placeholder="MNR-123456"
                 dir="ltr"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 text-sm text-right font-mono-num focus:border-amber-500 focus:outline-none"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 text-sm text-left font-mono-num focus:border-amber-500 focus:outline-none"
               />
               <input
                 type="password"
@@ -372,19 +379,20 @@ export default function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModa
               <input
                 type="text"
                 required
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="الاسم الكامل"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 text-sm focus:border-emerald-500 focus:outline-none"
+                minLength={2}
+                dir="auto"
+                value={aiDisplayName}
+                onChange={(e) => setAiDisplayName(e.target.value)}
+                placeholder="الاسم الكامل (مثل: محمد رمضان)"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 text-sm text-right bidi-safe focus:border-emerald-500 focus:outline-none"
               />
               <input
                 type="text"
-                required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="اسم المستخدم الفريد (بالإنجليزية مثل ahmad_99)"
+                placeholder="اسم المستخدم بالإنجليزية (اختياري، مثال: ahmad_99)"
                 dir="ltr"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 text-sm text-right font-mono-num focus:border-emerald-500 focus:outline-none"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 text-sm text-left font-mono-num focus:border-emerald-500 focus:outline-none"
               />
               <input
                 type="password"

@@ -504,7 +504,7 @@ export default function CommunityModal({
                             }`}
                           >
                             <div className="mb-1 flex items-center gap-2 text-xs opacity-80">
-                              <span className="font-bold">{m.senderName}</span>
+                              <span dir="auto" className="font-bold bidi-safe">{m.senderName}</span>
                               {m.senderAiId && <span className="font-mono">{m.senderAiId}</span>}
                             </div>
                             <p className="whitespace-pre-wrap leading-relaxed">{m.text}</p>
@@ -593,7 +593,7 @@ export default function CommunityModal({
                           onClick={() => onOpenDigitalCity(post.authorAiId || post.authorUid)}
                           className="text-right hover:underline"
                         >
-                          <div className="font-bold">{post.authorName}</div>
+                          <div dir="auto" className="font-bold bidi-safe">{post.authorName}</div>
                           <div className="text-xs text-slate-500 font-mono">
                             {post.authorAiId} · {new Date(post.createdAt).toLocaleDateString('ar-EG')}
                           </div>
@@ -616,7 +616,7 @@ export default function CommunityModal({
                       <div className="mt-4 space-y-2 border-t border-slate-100 pt-3 dark:border-slate-800">
                         {(post.comments || []).map((c: any) => (
                           <div key={c.id} className="rounded-lg bg-slate-50 px-3 py-2 text-xs dark:bg-slate-900">
-                            <span className="font-bold">{c.authorName}: </span>
+                            <span dir="auto" className="font-bold bidi-safe">{c.authorName}: </span>
                             <span>{c.text}</span>
                           </div>
                         ))}
@@ -708,7 +708,7 @@ export default function CommunityModal({
                     .map((p) => (
                       <div key={p.uid} className="flex flex-col justify-between rounded-xl border border-slate-200 p-3.5 dark:border-slate-800">
                         <div>
-                          <div className="font-bold">{p.displayName}</div>
+                          <div dir="auto" className="font-bold bidi-safe">{p.displayName}</div>
                           <div className="text-xs text-slate-500 font-mono">
                             {p.aiId} · {p.roleName} · {p.points} نقطة
                           </div>

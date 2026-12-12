@@ -649,7 +649,7 @@ export default function OwnerAdminConsole({
                       <div key={u.uid} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-800 bg-[#121622] p-4">
                         <div>
                           <div className="flex items-center gap-2 font-bold">
-                            <span>{u.displayName}</span>
+                            <span dir="auto" className="bidi-safe">{u.displayName}</span>
                             {isTargetOwner && <Crown className="h-4 w-4 text-amber-400" />}
                             {u.isVerified && <Check className="h-4 w-4 text-emerald-400" />}
                           </div>

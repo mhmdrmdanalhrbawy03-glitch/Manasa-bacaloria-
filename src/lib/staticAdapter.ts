@@ -1,7 +1,8 @@
 // Browser-side fallback adapter so the entire platform also works on static hosting (e.g. GitHub Pages)
 // when no Express backend is attached. Full-stack Express (/api/*) is always preferred when reachable.
 
-const STATIC_DB_KEY = 'almanara_static_db_v1';
+const STATIC_DB_KEY = 'almanara_static_db_v2';
+const LEGACY_STATIC_DB_KEY = 'almanara_static_db_v1';
 const OWNER_EMAIL = 'alherbawy550@gmail.com';
 
 const RECITERS_CATALOG = [
@@ -109,193 +110,50 @@ function createSeededState() {
     canViewAuditLogs: true, canManageBackups: true,
   };
   return {
-    users: {
-      owner_static: {
-        uid: 'owner_static',
-        email: OWNER_EMAIL,
-        aiId: 'MNR-OWNER1',
-        username: 'alherbawy',
-        displayName: 'المالك الرئيسي',
-        avatarUrl: '',
-        coverUrl: '/src/assets/images/digital_city_cover_1797110255819.jpg',
-        bio: 'المالك الرئيسي والمشرف الأعلى لمنصة المنارة الشاملة',
-        tier: 1,
-        isTeacher: true,
-        roleName: 'المالك الرئيسي (OWNER)',
-        isVerified: true,
-        isSuspended: false,
-        points: 1000,
-        level: 8,
-        studyMinutes: 120,
-        quranHifzCount: 15,
-        privacyLevel: 'public',
-        badges: ['المالك الرئيسي', 'عضو مؤسس'],
-        ownedRewards: ['rew_gold_frame'],
-        pin: '1234',
-        storageUsedBytes: 0,
-        storageQuotaBytes: 500 * 1024 * 1024,
-        createdAt: '2026-12-01T00:00:00.000Z',
-        updatedAt: '2026-12-01T00:00:00.000Z',
-      },
-    },
+    users: {},
     roles: {
       tier_1_owner: { id: 'tier_1_owner', tier: 1, name: 'المالك الرئيسي (OWNER)', description: 'السلطة المطلقة', isCustom: false, permissions: fullPerms },
     },
     platformConfig: {
       sections: [
         { id: 'sec_quran', key: 'quran', title: 'القرآن الكريم', subtitle: 'المصحف الشريف، التلاوات، التفاسير، الحفظ والتدبر', enabled: true, order: 1, primaryColor: '#063B28', accentColor: '#D4AF37' },
-        { id: 'sec_education', key: 'education', title: 'التعليم والأكاديمية', subtitle: 'المناهج، الدروس، الواجبات، المجموعات والأكاديمية الذكية', enabled: true, order: 2, primaryColor: '#0B1F3A', accentColor: '#2563EB' },
+        { id: 'sec_education', key: 'education', title: 'التعليم والأكاديمية', subtitle: 'المناهج، الكورسات، الواجبات، والأكاديمية الذكية', enabled: true, order: 2, primaryColor: '#0B1F3A', accentColor: '#2563EB' },
         { id: 'sec_games', key: 'games', title: 'الألعاب والمسابقات', subtitle: 'تحديات المعرفة، الألغاز، البطولات ولوحة المتصدرين', enabled: true, order: 3, primaryColor: '#312E81', accentColor: '#F59E0B' },
         { id: 'sec_files', key: 'files', title: 'الملفات والامتحانات', subtitle: 'المكتبة الرقمية، رفع ومعاينة الملفات، وبوابة الاختبارات', enabled: true, order: 4, primaryColor: '#0F1115', accentColor: '#D4AF37' },
       ],
       customPages: [],
-      externalLinks: [{ id: 'link_mushaf', title: 'مجمع الملك فهد لطباعة المصحف', url: 'https://qurancomplex.gov.sa', category: 'قرآن' }],
+      externalLinks: [],
       theme: { platformName: 'منصة المنارة الشاملة', fontFamily: 'Cairo', quranBg: '#063B28', quranGold: '#D4AF37', eduBlue: '#0B1F3A', eduBg: '#FFFFFF', gamesAccent: '#F59E0B', filesDark: '#0F1115' },
       aiSettings: { enabled: true, dailyLimitPerUser: 50, allowInExams: true, allowVoiceTTS: true, allowTranscription: true, systemDirective: 'أنت المساعد العلمي لمنصة المنارة.' },
-      announcements: [
-        { id: 'ann_1', title: 'أهلاً بكم في منصة المنارة الشاملة', body: 'استكشف المصحف الشريف كاملًا، والأكاديمية التعليمية، وساحة الألعاب، وبوابة الامتحانات.', targetSection: 'all', authorName: 'إدارة المنصة', createdAt: '2026-12-01T08:00:00.000Z' },
-      ],
+      announcements: [],
       events: [],
+      maintenanceMode: false,
+      registrationOpen: true,
     },
-    courses: [
-      {
-        id: 'course_arabic_grammar',
-        title: 'النحو العربي التطبيقي',
-        stage: 'المرحلة الثانوية',
-        grade: 'الصف الثالث الثانوي',
-        subject: 'اللغة العربية',
-        description: 'دراسة شاملة للإعراب والجملة الاسمية والفعلية والممنوع من الصرف.',
-        authorName: 'هيئة التدريس',
-        ratingAvg: 4.9,
-        ratingCount: 24,
-        units: [
-          {
-            id: 'unit_1',
-            title: 'الوحدة الأولى: بناء الجملة والإعراب',
-            lessons: [
-              {
-                id: 'lesson_1_1',
-                title: 'المبتدأ والخبر وأحوالهما',
-                durationMin: 18,
-                videoUrl: 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
-                summary: 'المبتدأ اسم مرفوع يبدأ به الكلام غالباً، والخبر هو الجزء المتمم للفائدة ويأتي مفرداً أو جملة أو شبه جملة.',
-                mindMap: { root: 'الجملة الاسمية', branches: [{ label: 'المبتدأ', children: ['صريح', 'مؤوّل'] }, { label: 'الخبر', children: ['مفرد', 'جملة', 'شبه جملة'] }] },
-                flashcards: [
-                  { front: 'ما أنواع الخبر في اللغة العربية؟', back: 'مفرد، وجملة (اسمية أو فعلية)، وشبه جملة (جار ومجرور أو ظرف).' },
-                  { front: 'متى يتقدم الخبر وجوباً؟', back: 'إذا كان المبتدأ نكرة والخبر شبه جملة.' },
-                ],
-                attachments: [],
-                archived: false,
-              },
-            ],
-          },
-        ],
-      },
-      {
-        id: 'course_physics_mechanics',
-        title: 'الفيزياء: الميكانيكا والحركة',
-        stage: 'المرحلة الثانوية',
-        grade: 'الصف الثاني الثانوي',
-        subject: 'العلوم والفيزياء',
-        description: 'قوانين نيوتن للحركة، الشغل والطاقة، وحفظ الزخم الخطي.',
-        authorName: 'قسم العلوم',
-        ratingAvg: 4.8,
-        ratingCount: 19,
-        units: [
-          {
-            id: 'unit_phys_1',
-            title: 'الوحدة الأولى: قوانين نيوتن',
-            lessons: [
-              {
-                id: 'lesson_phys_1_1',
-                title: 'القانون الأول والثاني لنيوتن',
-                durationMin: 22,
-                videoUrl: 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
-                summary: 'القانون الأول يصف القصور الذاتي، والقانون الثاني يربط القوة المحصلة بالكتلة والتسارع: F = m × a.',
-                mindMap: { root: 'قوانين نيوتن', branches: [{ label: 'الأول: القصور الذاتي', children: ['ΣF = 0'] }, { label: 'الثاني: الديناميكا', children: ['F = m·a'] }] },
-                flashcards: [{ front: 'ما وحدة قياس القوة في النظام الدولي؟', back: 'النيوتن (N) = كجم · م / ث²' }],
-                attachments: [],
-                archived: false,
-              },
-            ],
-          },
-        ],
-      },
-    ],
-    assignments: [
-      { id: 'assign_1', courseId: 'course_arabic_grammar', title: 'تدريب عملي: تحديد نوع الخبر وإعرابه', description: 'أعرب الجمل الآتية وحدد نوع الخبر: (العلم نور)، (القرآن يهدي للتي هي أقوم).', dueAt: '2026-12-30T23:59:00.000Z', maxScore: 20 },
-    ],
+    courses: [],
+    assignments: [],
     submissions: [],
-    questionBank: [
-      { id: 'qb_1', subject: 'اللغة العربية', difficulty: 'سهل', type: 'mcq', prompt: 'في جملة "السماءُ صافيةٌ"، ما نوع الخبر؟', choices: ['خبر مفرد', 'خبر جملة فعلية', 'خبر شبه جملة'], correctAnswer: 'خبر مفرد', points: 2 },
-      { id: 'qb_2', subject: 'العلوم والفيزياء', difficulty: 'متوسط', type: 'mcq', prompt: 'إذا أثرت قوة 20 نيوتن على جسم كتلته 4 كجم، فما تسارعه؟', choices: ['5 م/ث²', '80 م/ث²', '16 م/ث²'], correctAnswer: '5 م/ث²', points: 3 },
-    ],
-    exams: [
-      {
-        id: 'exam_placement_general',
-        title: 'اختبار تحديد المستوى الشامل — اللغة والعلوم والقرآن',
-        subject: 'عام',
-        stage: 'جميع المراحل',
-        category: 'تحديد مستوى',
-        durationMinutes: 15,
-        randomizeQuestions: true,
-        randomizeChoices: true,
-        showCorrectAnswers: true,
-        sections: [
-          {
-            id: 'sec_1',
-            title: 'القسم الأول: الاختيار من متعدد والصح والخطأ',
-            questions: [
-              { id: 'q1', type: 'mcq', prompt: 'في جملة "العلمُ في الصدور"، ما نوع الخبر؟', choices: ['شبه جملة', 'مفرد', 'جملة فعلية', 'جملة اسمية'], correctAnswer: 'شبه جملة', points: 5 },
-              { id: 'q2', type: 'tf', prompt: 'مجموع قياسات زوايا المثلث الداخلية يساوي 180 درجة.', choices: ['صح', 'خطأ'], correctAnswer: 'صح', points: 5 },
-              { id: 'q3', type: 'fill', prompt: 'أول سورة نزلت على النبي ﷺ هي سورة ______.', correctAnswer: 'العلق', points: 5 },
-            ],
-          },
-        ],
-      },
-    ],
+    questionBank: [],
+    exams: [],
     examAttempts: [],
     examAppeals: [],
     files: [],
     folders: [{ id: 'folder_root', name: 'المكتبة الرئيسية', ownerUid: 'SYSTEM' }],
-    tournaments: [
-      {
-        id: 'tourn_1',
-        title: 'بطولة النخبة في المعلومات العامة والقرآن',
-        gameType: 'quiz_blitz',
-        mode: 'teams',
-        status: 'open',
-        participants: [],
-        teams: [{ name: 'فريق الفرسان', members: [], score: 0 }, { name: 'فريق الرواد', members: [], score: 0 }],
-      },
-    ],
+    tournaments: [],
     gameMatches: [],
-    rewardShop: [
-      { id: 'rew_gold_frame', name: 'إطار المنارة الذهبي', cost: 150, category: 'أوسمة', description: 'إطار مميز يظهر حول صورتك في المدينة الرقمية.' },
-      { id: 'rew_scholar_badge', name: 'وسام الباحث المتفوق', cost: 300, category: 'شارات', description: 'شارة شرفية للمتفوقين.' },
-      { id: 'rew_quran_crown', name: 'تاج أهل القرآن', cost: 500, category: 'شارات', description: 'وسام خاص لحفاظ ومراجعي كتاب الله.' },
-    ],
+    rewardShop: [],
     posts: [],
-    conversations: [
-      { id: 'conv_public_study', type: 'group', name: 'مجموعة المذاكرة الجماعية العامة', subject: 'عام' },
-      { id: 'chan_announcements', type: 'channel', name: 'قناة الإعلانات الرسمية', subject: 'إعلانات' },
-    ],
-    messages: {
-      conv_public_study: [{ id: 'm1', senderUid: 'SYSTEM', senderName: 'منصة المنارة', senderAiId: 'SYSTEM', text: 'مرحباً بكم في غرفة المذاكرة الجماعية.', createdAt: '2026-12-01T08:00:00.000Z' }],
-    },
+    conversations: [],
+    messages: {},
     friendships: [],
     notifications: [],
     reports: [],
     suggestions: [],
     calendarEvents: [],
-    liveClasses: [
-      { id: 'live_1', title: 'جلسة مباشرة: مراجعة أحكام التجويد', subject: 'القرآن الكريم', instructorName: 'الشيخ عبد الرحمن المنصوري', scheduledAt: '2026-12-15T18:00:00.000Z', status: 'scheduled', attendees: [] },
-    ],
+    liveClasses: [],
     attendance: [],
     studySessions: [],
-    dailyChallenges: [
-      { id: 'ch_daily_1', title: 'تحدي اليوم: أتمم 25 دقيقة تركيز + 10 آيات تلاوة', type: 'daily', rewardPoints: 50 },
-    ],
+    dailyChallenges: [],
     certificates: [],
     auditLogs: [],
     quranCustomContent: { customReciters: [], customSurahNotes: [] },
@@ -304,6 +162,7 @@ function createSeededState() {
 
 function loadStaticDB(): any {
   try {
+    localStorage.removeItem(LEGACY_STATIC_DB_KEY);
     const raw = localStorage.getItem(STATIC_DB_KEY);
     if (raw) {
       return { ...createSeededState(), ...JSON.parse(raw) };
@@ -453,19 +312,19 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
       const payload = JSON.parse(atob(idToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
       if (payload.user_id || payload.sub) fbUid = String(payload.user_id || payload.sub);
       if (payload.email) email = String(payload.email);
-      if (payload.name) displayName = String(payload.name);
+      if (payload.name) displayName = String(payload.name).trim().replace(/\s+/g, ' ').normalize('NFC');
     } catch {
       // ignore non-JWT
     }
     const isOwner = email.toLowerCase() === OWNER_EMAIL;
-    let user = db.users[fbUid] || (isOwner ? db.users.owner_static : null);
+    let user = db.users[fbUid] || Object.values(db.users).find((u: any) => email && u.email?.toLowerCase() === email.toLowerCase());
     if (!user) {
-      const aiId = `MNR-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+      const aiId = `MNR-${Math.floor(100000 + Math.random() * 899999)}`;
       user = {
         uid: fbUid,
         email,
         aiId,
-        username: (email.split('@')[0] || 'member').slice(0, 16),
+        username: (email.split('@')[0] || 'member').replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 16) || 'member',
         displayName,
         avatarUrl: '',
         coverUrl: '/src/assets/images/digital_city_cover_1797110255819.jpg',
@@ -483,7 +342,7 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
         badges: isOwner ? ['المالك الرئيسي'] : ['عضو جديد'],
         ownedRewards: [],
         storageUsedBytes: 0,
-        storageQuotaBytes: 50 * 1024 * 1024,
+        storageQuotaBytes: isOwner ? 500 * 1024 * 1024 : 50 * 1024 * 1024,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
@@ -496,46 +355,49 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
 
   if (path === '/platform/auth/email-register') {
     const email = String(body.email || '').trim().toLowerCase();
-    const displayName = String(body.displayName || '').trim();
+    const displayName = String(body.displayName || '').trim().replace(/\s+/g, ' ').normalize('NFC').slice(0, 80);
     const password = String(body.password || '');
     if (!email.includes('@') || displayName.length < 2 || password.length < 6) {
-      throw new Error('يرجى إدخال الاسم، بريد صحيح، وكلمة مرور لا تقل عن 6 أحرف.');
+      throw new Error('يرجى إدخال الاسم الكامل (حرفين فأكثر)، بريد إلكتروني صحيح، وكلمة مرور لا تقل عن 6 أحرف.');
     }
     if (Object.values(db.users).some((u: any) => (u.email || '').toLowerCase() === email)) {
       throw new Error('هذا البريد الإلكتروني مسجل مسبقاً.');
     }
+    const isOwner = email === OWNER_EMAIL;
     const uid = `usr_${Date.now()}`;
-    const aiId = `MNR-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+    const aiId = `MNR-${Math.floor(100000 + Math.random() * 899999)}`;
+    const baseSlug = email.split('@')[0].replace(/[^a-z0-9_.-]/g, '').slice(0, 16) || 'user';
     const user = {
       uid,
       email,
       aiId,
-      username: email.split('@')[0],
+      username: `${baseSlug}_${Math.floor(100 + Math.random() * 899)}`,
       displayName,
       avatarUrl: '',
       coverUrl: '/src/assets/images/digital_city_cover_1797110255819.jpg',
-      bio: 'عضو في منصة المنارة الشاملة',
-      tier: 0,
-      isTeacher: false,
-      roleName: 'طالب / عضو',
-      isVerified: false,
+      bio: isOwner ? 'المالك الرئيسي لمنصة المنارة' : 'عضو في منصة المنارة الشاملة',
+      tier: isOwner ? 1 : 0,
+      isTeacher: isOwner,
+      roleName: isOwner ? 'المالك الرئيسي (OWNER)' : 'طالب / عضو',
+      isVerified: isOwner,
       isSuspended: false,
-      points: 50,
-      level: 1,
+      points: isOwner ? 1000 : 50,
+      level: isOwner ? 8 : 1,
       studyMinutes: 0,
       quranHifzCount: 0,
       privacyLevel: 'public',
-      badges: ['عضو جديد'],
+      badges: isOwner ? ['المالك الرئيسي'] : ['عضو جديد'],
       ownedRewards: [],
       password,
       storageUsedBytes: 0,
-      storageQuotaBytes: 50 * 1024 * 1024,
+      storageQuotaBytes: isOwner ? 500 * 1024 * 1024 : 50 * 1024 * 1024,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
     db.users[uid] = user;
     saveStaticDB(db);
-    return { user, permissions: {}, sessionToken: `static:${uid}`, ownerPinConfigured: false };
+    const perms = isOwner ? db.roles.tier_1_owner.permissions : {};
+    return { user, permissions: perms, sessionToken: `static:${uid}`, ownerPinConfigured: false };
   }
 
   if (path === '/platform/auth/email-login') {
@@ -562,14 +424,24 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
   }
 
   if (path === '/platform/auth/ai-id-register') {
-    const aiId = `MNR-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+    const displayName = String(body.displayName || '').trim().replace(/\s+/g, ' ').normalize('NFC').slice(0, 80);
+    const rawUser = String(body.username || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
+    const pin = String(body.pin || '').trim();
+    if (displayName.length < 2 || pin.length < 4) {
+      throw new Error('يرجى إدخال الاسم الكامل (حرفين فأكثر) ورمز PIN لا يقل عن 4 خانات.');
+    }
+    const cleanUser = rawUser.length >= 3 ? rawUser.slice(0, 24) : `mnr_${Math.floor(1000 + Math.random() * 8999)}`;
+    if (Object.values(db.users).some((u: any) => u.username?.toLowerCase() === cleanUser)) {
+      throw new Error('اسم المستخدم محجوز بالفعل، اختر اسماً آخر.');
+    }
+    const aiId = `MNR-${Math.floor(100000 + Math.random() * 899999)}`;
     const uid = `usr_${Date.now()}`;
     const user = {
       uid,
-      email: `${body.username}@aiid.almanara.local`,
+      email: `${cleanUser}@aiid.almanara.local`,
       aiId,
-      username: body.username,
-      displayName: body.displayName,
+      username: cleanUser,
+      displayName,
       avatarUrl: '',
       coverUrl: '/src/assets/images/digital_city_cover_1797110255819.jpg',
       bio: 'عضو مسجل عبر نظام AI ID المستقل',
@@ -585,7 +457,7 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
       privacyLevel: 'public',
       badges: ['عضو AI ID'],
       ownedRewards: [],
-      pin: body.pin,
+      pin,
       storageUsedBytes: 0,
       storageQuotaBytes: 50 * 1024 * 1024,
       createdAt: new Date().toISOString(),
@@ -614,7 +486,11 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
   }
 
   if (path === '/platform/users/me' && method === 'PATCH' && currentUser) {
-    Object.assign(currentUser, body, { updatedAt: new Date().toISOString() });
+    const patch = { ...body };
+    if (typeof patch.displayName === 'string') {
+      patch.displayName = patch.displayName.trim().replace(/\s+/g, ' ').normalize('NFC').slice(0, 80);
+    }
+    Object.assign(currentUser, patch, { updatedAt: new Date().toISOString() });
     saveStaticDB(db);
     return { user: currentUser };
   }
@@ -629,7 +505,10 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
 
   if (path.startsWith('/platform/digital-city/')) {
     const id = decodeURIComponent(path.split('/').pop() || '');
-    const target = Object.values(db.users).find((u: any) => u.uid === id || u.aiId === id.toUpperCase()) || db.users.owner_static;
+    const target = Object.values(db.users).find((u: any) => u.uid === id || u.aiId === id.toUpperCase()) as any;
+    if (!target) {
+      throw new Error('المستخدم غير موجود في المدينة الرقمية.');
+    }
     return {
       profile: target,
       files: db.files.filter((f: any) => f.ownerUid === target.uid),
@@ -665,15 +544,104 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
   if (path === '/platform/education/courses' && method === 'POST') {
     const course = {
       id: `course_${Date.now()}`,
-      ...body,
+      title: String(body.title || '').trim(),
+      stage: String(body.stage || 'عام'),
+      grade: String(body.grade || 'عام'),
+      subject: String(body.subject || body.title || 'عام'),
+      level: body.level || 'متوسط',
+      description: String(body.description || ''),
+      authorUid: currentUid,
       authorName: currentUser?.displayName || 'معلم',
+      enrolledUids: currentUid ? [currentUid] : [],
       ratingAvg: 5,
-      ratingCount: 1,
-      units: [{ id: `unit_${Date.now()}`, title: 'الوحدة الأولى', lessons: body.lessonTitle ? [{ id: `les_${Date.now()}`, title: body.lessonTitle, durationMin: 15, summary: body.lessonSummary || '', mindMap: { root: body.lessonTitle, branches: [] }, flashcards: [], attachments: [] }] : [] }],
+      ratingCount: 0,
+      units: [
+        {
+          id: `unit_${Date.now()}`,
+          title: body.unitTitle || 'الوحدة الأولى: المدخل التأسيسي',
+          lessons: body.lessonTitle
+            ? [
+                {
+                  id: `les_${Date.now()}`,
+                  title: body.lessonTitle,
+                  durationMin: Number(body.durationMin) || 15,
+                  videoUrl: body.videoUrl || '',
+                  summary: body.lessonSummary || 'ملخص وشرح الدرس.',
+                  mindMap: { root: body.lessonTitle, branches: [{ label: 'الأفكار الرئيسية', children: ['المفهوم الأساسي', 'التطبيق العملي'] }] },
+                  flashcards: [{ front: `ما محور درس ${body.lessonTitle}؟`, back: body.lessonSummary || 'فهم القاعدة الأساسية.' }],
+                  attachments: [],
+                  archived: false,
+                },
+              ]
+            : [],
+        },
+      ],
     };
     db.courses.unshift(course);
     saveStaticDB(db);
     return { course };
+  }
+  if (path.startsWith('/platform/education/courses/') && path.endsWith('/enroll') && method === 'POST') {
+    const cid = path.split('/')[4];
+    const course = db.courses.find((c: any) => c.id === cid);
+    if (course && currentUid) {
+      course.enrolledUids = course.enrolledUids || [];
+      if (!course.enrolledUids.includes(currentUid)) course.enrolledUids.push(currentUid);
+      saveStaticDB(db);
+    }
+    return { course };
+  }
+  if (path.startsWith('/platform/education/courses/') && path.endsWith('/lessons') && method === 'POST') {
+    const cid = path.split('/')[4];
+    const course = db.courses.find((c: any) => c.id === cid);
+    if (!course) throw new Error('الكورس غير موجود.');
+    course.units = course.units || [];
+    let unit = body.unitId ? course.units.find((u: any) => u.id === body.unitId) : course.units[0];
+    if (body.newUnitTitle) {
+      unit = { id: `unit_${Date.now()}`, title: body.newUnitTitle, lessons: [] };
+      course.units.push(unit);
+    }
+    if (!unit) {
+      unit = { id: `unit_${Date.now()}`, title: 'الوحدة الأولى', lessons: [] };
+      course.units.push(unit);
+    }
+    const lesson = {
+      id: `les_${Date.now()}`,
+      title: body.title,
+      durationMin: Number(body.durationMin) || 15,
+      videoUrl: body.videoUrl || '',
+      summary: body.summary || 'شرح الدرس.',
+      mindMap: { root: body.title, branches: [{ label: 'محاور الدرس', children: ['الفكرة الأساسية', 'أمثلة'] }] },
+      flashcards: [{ front: `ما أهم نقطة في ${body.title}؟`, back: body.summary || 'تطبيق القاعدة.' }],
+      attachments: [],
+      archived: false,
+    };
+    unit.lessons.push(lesson);
+    saveStaticDB(db);
+    return { course, lesson };
+  }
+  if (path.startsWith('/platform/education/courses/') && method === 'DELETE') {
+    const cid = path.split('/')[4];
+    db.courses = db.courses.filter((c: any) => c.id !== cid);
+    saveStaticDB(db);
+    return { deleted: true };
+  }
+  if (path === '/platform/education/certificates/claim' && method === 'POST') {
+    const already = db.certificates.find((c: any) => c.userId === currentUid && c.courseId === body.courseId);
+    if (already) return { certificate: already };
+    const cert = {
+      id: `cert_${Date.now()}`,
+      userId: currentUid,
+      userName: currentUser?.displayName || 'طالب',
+      courseId: body.courseId,
+      title: `شهادة إتمام كورس: ${body.courseTitle || 'كورس أكاديمي'}`,
+      scoreText: '100% مكتمل',
+      issuedAt: new Date().toISOString(),
+    };
+    db.certificates.unshift(cert);
+    if (currentUser) currentUser.points += 100;
+    saveStaticDB(db);
+    return { certificate: cert, points: currentUser?.points || 100 };
   }
   if (path === '/platform/education/assignments' && method === 'POST') {
     const assignment = { id: `assign_${Date.now()}`, ...body, dueAt: new Date(Date.now() + 7 * 86400000).toISOString() };
@@ -694,6 +662,28 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     db.studySessions.unshift({ id: `sess_${Date.now()}`, userId: currentUid, ...body, createdAt: new Date().toISOString() });
     saveStaticDB(db);
     return { studyMinutes: currentUser.studyMinutes, points: currentUser.points, level: currentUser.level };
+  }
+
+  if (path === '/platform/education/live-classes' && method === 'POST') {
+    const cls = {
+      id: `live_${Date.now()}`,
+      title: String(body.title || 'حصة مباشرة').trim(),
+      subject: String(body.subject || 'عام').trim(),
+      instructorName: currentUser?.displayName || 'المعلم',
+      scheduledAt: body.scheduledAt || new Date().toISOString(),
+      attendees: [],
+    };
+    db.liveClasses.unshift(cls);
+    saveStaticDB(db);
+    return { liveClass: cls };
+  }
+  if (path === '/platform/education/attendance' && method === 'POST') {
+    const cls = db.liveClasses.find((c: any) => c.id === body.liveClassId);
+    if (!cls) throw new Error('الحصة المباشرة غير موجودة.');
+    const record = { id: `att_${Date.now()}`, liveClassId: cls.id, classTitle: cls.title, userId: currentUid, userName: currentUser?.displayName || 'طالب', status: 'حاضر', createdAt: new Date().toISOString() };
+    db.attendance.unshift(record);
+    saveStaticDB(db);
+    return { record };
   }
 
   // ==================== EXAMS & FILES ====================
@@ -754,6 +744,7 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
       ownerName: currentUser?.displayName || 'مستخدم',
       visibility: body.visibility || 'public',
       favoritedBy: [],
+      downloadsCount: 0,
       downloadUrl: dataUrl,
       createdAt: new Date().toISOString(),
     };
@@ -772,6 +763,17 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
       saveStaticDB(db);
     }
     return { ok: true };
+  }
+  if (path.startsWith('/files/') && method === 'PATCH') {
+    const fileId = path.split('/')[2];
+    const f = db.files.find((x: any) => x.id === fileId);
+    if (f) {
+      if (typeof body.title === 'string' && body.title.trim()) f.title = body.title.trim();
+      if (body.visibility === 'public' || body.visibility === 'private') f.visibility = body.visibility;
+      if (typeof body.category === 'string' && body.category.trim()) f.category = body.category.trim();
+      saveStaticDB(db);
+    }
+    return { file: f };
   }
   if (path.startsWith('/files/') && method === 'DELETE') {
     const fileId = path.split('/')[2];

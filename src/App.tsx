@@ -458,10 +458,10 @@ export default function App() {
                     title="المدينة الرقمية وملفي الشخصي"
                   >
                     <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-gradient-to-br from-amber-300 to-amber-500 text-xs font-extrabold text-slate-950">
-                      {user.displayName.slice(0, 1)}
+                      {Array.from(user.displayName || 'م')[0] || 'م'}
                     </div>
                     <div className="hidden sm:block leading-tight">
-                      <div className="text-xs font-bold">{user.displayName}</div>
+                      <div dir="auto" className="text-xs font-bold bidi-safe">{user.displayName}</div>
                       <div className="font-mono text-[10px] text-amber-200/90">{user.aiId}</div>
                     </div>
                   </button>

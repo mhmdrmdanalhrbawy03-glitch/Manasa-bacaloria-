@@ -224,6 +224,10 @@ export function ensureFirebaseUserInDB(info: {
   const isOwnerEmail = info.email.toLowerCase() === OWNER_EMAIL && info.emailVerified;
   const now = new Date().toISOString();
 
+  const cleanDisplayName = info.displayName
+    ? String(info.displayName).trim().replace(/\s+/g, ' ').normalize('NFC').slice(0, 80)
+    : '';
+
   if (existing) {
     let changed = false;
     if (isOwnerEmail && existing.tier !== 1) {
@@ -233,8 +237,8 @@ export function ensureFirebaseUserInDB(info: {
       existing.isSuspended = false;
       changed = true;
     }
-    if (info.displayName && !existing.displayName) {
-      existing.displayName = info.displayName;
+    if (cleanDisplayName && (!existing.displayName || existing.displayName === existing.username.split('_')[0])) {
+      existing.displayName = cleanDisplayName;
       changed = true;
     }
     if (changed) {
@@ -253,7 +257,7 @@ export function ensureFirebaseUserInDB(info: {
     email: info.email,
     aiId,
     username,
-    displayName: info.displayName || baseSlug,
+    displayName: cleanDisplayName || baseSlug,
     avatarUrl: info.photoUrl || '',
     coverUrl: '/src/assets/images/digital_city_cover_1797110255819.jpg',
     bio: isOwnerEmail ? 'المالك المؤسس لمنصة المنارة الشاملة' : 'عضو في منصة المنارة الشاملة',
