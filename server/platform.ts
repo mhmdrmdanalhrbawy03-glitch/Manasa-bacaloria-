@@ -1,0 +1,1325 @@
+import crypto from 'node:crypto';
+import { Router } from 'express';
+import {
+  ensureFirebaseUserInDB,
+  generateAiId,
+  hashSecret,
+  isOwnerSecondaryPinConfigured,
+  optionalAuth,
+  requireAuth,
+  requireOwner,
+  requirePermission,
+  resolveUserPermissions,
+  sanitizeUserForClient,
+  signSessionToken,
+  verifyFirebaseIdToken,
+  verifyOwnerSecondaryPin,
+  verifySecret,
+  type AuthenticatedRequest,
+} from './auth.ts';
+import {
+  DEFAULT_ROLES,
+  EMPTY_PERMISSIONS,
+  appendAuditLog,
+  getDB,
+  saveDB,
+  type ServerUser,
+} from './store.ts';
+
+const router = Router();
+
+// ==================== AUTH & AI ID & PROFILE ====================
+
+// Sync Firebase Auth user into server DB & get permissions + AI ID
+router.post('/auth/firebase-sync', async (req, res) => {
+  const { idToken } = req.body || {};
+  const fb = await verifyFirebaseIdToken(String(idToken || ''));
+  if (!fb) {
+    res.status(401).json({ error: 'تعذر التحقق من جلسة المصادقة.' });
+    return;
+  }
+  const user = ensureFirebaseUserInDB(fb);
+  if (user.isSuspended) {
+    res.status(403).json({ error: 'تم إيقاف هذا الحساب من قِبل الإدارة.' });
+    return;
+  }
+  const sessionToken = signSessionToken(user.uid);
+  const permissions = resolveUserPermissions(user);
+  res.json({
+    user: sanitizeUserForClient(user, true),
+    permissions,
+    sessionToken,
+    ownerPinConfigured: isOwnerSecondaryPinConfigured(),
+  });
+});
+
+// Independent AI ID Account Registration (for independent account system)
+router.post('/auth/ai-id-register', (req, res) => {
+  const { displayName, username, pin } = req.body || {};
+  const cleanName = String(displayName || '').trim();
+  const cleanUser = String(username || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
+  const cleanPin = String(pin || '').trim();
+
+  if (cleanName.length < 2 || cleanUser.length < 3 || cleanPin.length < 4) {
+    res.status(400).json({ error: 'يرجى إدخال الاسم، اسم مستخدم فريد (3 أحرف إنجليزية فأكثر)، ورمز PIN لا يقل عن 4 خانات.' });
+    return;
+  }
+
+  const db = getDB();
+  const usernameTaken = Object.values(db.users).some((u) => u.username.toLowerCase() === cleanUser);
+  if (usernameTaken) {
+    res.status(409).json({ error: 'اسم المستخدم محجوز بالفعل، اختر اسماً آخر.' });
+    return;
+  }
+
+  const uid = `usr_${crypto.randomBytes(8).toString('hex')}`;
+  const aiId = generateAiId();
+  const { hash, salt } = hashSecret(cleanPin);
+  const now = new Date().toISOString();
+
+  const user: ServerUser = {
+    uid,
+    email: `${cleanUser}@aiid.almanara.local`,
+    aiId,
+    username: cleanUser,
+    displayName: cleanName,
+    avatarUrl: '',
+    coverUrl: '/src/assets/images/digital_city_cover_1797110255819.jpg',
+    bio: 'عضو مسجل عبر نظام AI ID المستقل',
+    tier: 0,
+    isTeacher: false,
+    roleName: 'طالب / عضو',
+    isVerified: false,
+    isSuspended: false,
+    points: 50,
+    level: 1,
+    studyMinutes: 0,
+    quranHifzCount: 0,
+    privacyLevel: 'public',
+    badges: ['عضو AI ID'],
+    ownedRewards: [],
+    pinHash: hash,
+    pinSalt: salt,
+    storageUsedBytes: 0,
+    storageQuotaBytes: 50 * 1024 * 1024,
+    wirdReminderTime: '06:00',
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  db.users[uid] = user;
+  db.aiIdToUid[aiId] = uid;
+  saveDB(db);
+
+  const sessionToken = signSessionToken(uid);
+  res.status(201).json({
+    user: sanitizeUserForClient(user, true),
+    permissions: resolveUserPermissions(user),
+    sessionToken,
+  });
+});
+
+// Login via AI ID + PIN
+router.post('/auth/ai-id-login', (req, res) => {
+  const { aiId, pin } = req.body || {};
+  const cleanId = String(aiId || '').trim().toUpperCase();
+  const cleanPin = String(pin || '').trim();
+  const db = getDB();
+  const uid = db.aiIdToUid[cleanId];
+  if (!uid || !db.users[uid]) {
+    res.status(401).json({ error: 'معرّف AI ID غير موجود.' });
+    return;
+  }
+  const user = db.users[uid];
+  if (user.isSuspended) {
+    res.status(403).json({ error: 'تم إيقاف هذا الحساب من قِبل الإدارة.' });
+    return;
+  }
+  if (!user.pinHash || !user.pinSalt || !verifySecret(cleanPin, user.pinHash, user.pinSalt)) {
+    res.status(401).json({ error: 'رمز الدخول (PIN) غير صحيح أو لم يتم تعيينه لهذا الحساب.' });
+    return;
+  }
+  const sessionToken = signSessionToken(user.uid);
+  res.json({
+    user: sanitizeUserForClient(user, true),
+    permissions: resolveUserPermissions(user),
+    sessionToken,
+    ownerPinConfigured: isOwnerSecondaryPinConfigured(),
+  });
+});
+
+// Set/Update personal AI ID PIN
+router.post('/auth/set-pin', requireAuth, (req: AuthenticatedRequest, res) => {
+  const cleanPin = String(req.body?.pin || '').trim();
+  if (cleanPin.length < 4 || cleanPin.length > 32) {
+    res.status(400).json({ error: 'يجب أن يكون الرمز بين 4 و 32 خانة.' });
+    return;
+  }
+  const db = getDB();
+  const user = db.users[req.user!.uid];
+  const { hash, salt } = hashSecret(cleanPin);
+  user.pinHash = hash;
+  user.pinSalt = salt;
+  user.updatedAt = new Date().toISOString();
+  saveDB(db);
+  res.json({ ok: true });
+});
+
+router.get('/auth/me', requireAuth, (req: AuthenticatedRequest, res) => {
+  res.json({
+    user: sanitizeUserForClient(req.user!, true),
+    permissions: req.permissions,
+    ownerPinConfigured: isOwnerSecondaryPinConfigured(),
+  });
+});
+
+// Update profile (Digital City & Privacy Settings)
+router.patch('/users/me', requireAuth, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const user = db.users[req.user!.uid];
+  const { displayName, username, bio, avatarUrl, coverUrl, privacyLevel, wirdReminderTime } = req.body || {};
+
+  if (username && username !== user.username) {
+    const clean = String(username).trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
+    if (clean.length < 2) {
+      res.status(400).json({ error: 'اسم المستخدم قصير جداً.' });
+      return;
+    }
+    const taken = Object.values(db.users).some((u) => u.uid !== user.uid && u.username.toLowerCase() === clean);
+    if (taken) {
+      res.status(409).json({ error: 'اسم المستخدم مستخدم من قبل عضو آخر.' });
+      return;
+    }
+    user.username = clean;
+  }
+  if (typeof displayName === 'string' && displayName.trim().length > 0) user.displayName = displayName.trim().slice(0, 80);
+  if (typeof bio === 'string') user.bio = bio.slice(0, 500);
+  if (typeof avatarUrl === 'string') user.avatarUrl = avatarUrl.slice(0, 1000);
+  if (typeof coverUrl === 'string') user.coverUrl = coverUrl.slice(0, 1000);
+  if (privacyLevel === 'public' || privacyLevel === 'friends' || privacyLevel === 'private') {
+    user.privacyLevel = privacyLevel;
+  }
+  if (typeof wirdReminderTime === 'string') user.wirdReminderTime = wirdReminderTime.slice(0, 16);
+  user.updatedAt = new Date().toISOString();
+  saveDB(db);
+  res.json({ user: sanitizeUserForClient(user, true) });
+});
+
+// Search users / Digital City Directory
+router.get('/users/search', optionalAuth, (req: AuthenticatedRequest, res) => {
+  const q = String(req.query.q || '').trim().toLowerCase();
+  const db = getDB();
+  const isMod = Boolean(req.user && req.user.tier >= 1 && req.user.tier <= 10);
+  const users = Object.values(db.users)
+    .filter((u) => {
+      if (u.uid === req.user?.uid) return true;
+      if (!isMod && u.privacyLevel === 'private') return false;
+      if (!q) return true;
+      return (
+        u.displayName.toLowerCase().includes(q) ||
+        u.username.toLowerCase().includes(q) ||
+        u.aiId.toLowerCase().includes(q)
+      );
+    })
+    .slice(0, 40)
+    .map((u) => sanitizeUserForClient(u, isMod && req.user?.tier === 1));
+  res.json({ users });
+});
+
+// Public Digital City Showcase for a specific user (by uid or aiId)
+router.get('/digital-city/:identifier', optionalAuth, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const id = String(req.params.identifier);
+  const uid = db.aiIdToUid[id.toUpperCase()] || id;
+  const target = db.users[uid];
+  if (!target) {
+    res.status(404).json({ error: 'المستخدم غير موجود في المدينة الرقمية.' });
+    return;
+  }
+  const isSelfOrOwner = req.user?.uid === target.uid || req.user?.tier === 1;
+  if (target.privacyLevel === 'private' && !isSelfOrOwner) {
+    res.status(403).json({ error: 'هذه المساحة الشخصية مضبوطة على الوضع الخاص.' });
+    return;
+  }
+  const publicFiles = db.files.filter((f) => f.ownerUid === target.uid && (f.visibility === 'public' || isSelfOrOwner)).slice(0, 20);
+  const publicPosts = db.posts.filter((p) => p.authorUid === target.uid).slice(0, 20);
+  const certificates = db.certificates.filter((c) => c.userId === target.uid);
+  res.json({
+    profile: sanitizeUserForClient(target, isSelfOrOwner),
+    files: publicFiles,
+    posts: publicPosts,
+    certificates,
+  });
+});
+
+// ==================== GLOBAL CONFIG & UNIFIED SEARCH ====================
+
+router.get('/config', (_req, res) => {
+  const db = getDB();
+  res.json({
+    config: db.platformConfig,
+    roles: Object.values(db.roles).sort((a, b) => a.tier - b.tier),
+  });
+});
+
+router.get('/search', optionalAuth, (req: AuthenticatedRequest, res) => {
+  const q = String(req.query.q || '').trim().toLowerCase();
+  if (!q) {
+    res.json({ courses: [], exams: [], files: [], users: [], tournaments: [] });
+    return;
+  }
+  const db = getDB();
+  const uid = req.user?.uid || '';
+  res.json({
+    courses: db.courses.filter((c) => `${c.title} ${c.subject} ${c.stage}`.toLowerCase().includes(q)).slice(0, 10),
+    exams: db.exams.filter((e) => `${e.title} ${e.subject}`.toLowerCase().includes(q)).slice(0, 10),
+    files: db.files
+      .filter((f) => (f.visibility === 'public' || f.ownerUid === uid) && `${f.title} ${f.textPreview || ''}`.toLowerCase().includes(q))
+      .slice(0, 10),
+    users: Object.values(db.users)
+      .filter((u) => u.privacyLevel !== 'private' && `${u.displayName} ${u.aiId} ${u.username}`.toLowerCase().includes(q))
+      .slice(0, 10)
+      .map((u) => sanitizeUserForClient(u, false)),
+    tournaments: db.tournaments.filter((t) => t.title.toLowerCase().includes(q)).slice(0, 10),
+  });
+});
+
+// ==================== EDUCATION & SMART ACADEMY ====================
+
+router.get('/education/overview', optionalAuth, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const uid = req.user?.uid || '';
+  res.json({
+    courses: db.courses,
+    assignments: db.assignments,
+    submissions: uid ? db.submissions.filter((s) => s.studentUid === uid || req.permissions?.canManageCourses) : [],
+    liveClasses: db.liveClasses,
+    dailyChallenges: db.dailyChallenges,
+    studySessions: uid ? db.studySessions.filter((s) => s.userId === uid) : [],
+    certificates: uid ? db.certificates.filter((c) => c.userId === uid) : [],
+    attendance: uid ? db.attendance.filter((a) => a.userId === uid || req.permissions?.canManageCourses) : [],
+  });
+});
+
+router.post('/education/courses', requirePermission('canManageCourses'), (req: AuthenticatedRequest, res) => {
+  const { title, stage, grade, subject, description, lessonTitle, lessonSummary, videoUrl } = req.body || {};
+  if (!title || !stage || !grade) {
+    res.status(400).json({ error: 'عنوان المادة والمرحلة والصف مطلوبة.' });
+    return;
+  }
+  const db = getDB();
+  const now = new Date().toISOString();
+  const course = {
+    id: `course_${Date.now()}`,
+    title,
+    stage,
+    grade,
+    subject: subject || title,
+    description: description || '',
+    authorUid: req.user!.uid,
+    authorName: req.user!.displayName,
+    visibility: 'public',
+    ratingAvg: 5,
+    ratingCount: 0,
+    units: [
+      {
+        id: `unit_${Date.now()}`,
+        title: 'الوحدة الأولى',
+        lessons: lessonTitle
+          ? [
+              {
+                id: `lesson_${Date.now()}`,
+                title: lessonTitle,
+                durationMin: 15,
+                videoUrl: videoUrl || 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
+                summary: lessonSummary || 'ملخص الدرس.',
+                mindMap: { root: lessonTitle, branches: [{ label: 'الأفكار الرئيسية', children: ['المفهوم الأساسي', 'التطبيق العملي'] }] },
+                flashcards: [{ front: `ما محور درس ${lessonTitle}؟`, back: lessonSummary || 'فهم القاعدة الأساسية وتطبيقها.' }],
+                attachments: [],
+                archived: false,
+              },
+            ]
+          : [],
+      },
+    ],
+    createdAt: now,
+    updatedAt: now,
+  };
+  db.courses.unshift(course);
+  appendAuditLog({
+    actorUid: req.user!.uid,
+    actorAiId: req.user!.aiId,
+    actorName: req.user!.displayName,
+    action: 'إضافة مادة تعليمية',
+    targetType: 'course',
+    targetId: course.id,
+    details: title,
+  });
+  saveDB(db);
+  res.status(201).json({ course });
+});
+
+router.post('/education/assignments', requirePermission('canManageCourses'), (req: AuthenticatedRequest, res) => {
+  const { courseId, title, description, dueAt, maxScore } = req.body || {};
+  if (!title) {
+    res.status(400).json({ error: 'عنوان الواجب مطلوب.' });
+    return;
+  }
+  const db = getDB();
+  const assignment = {
+    id: `assign_${Date.now()}`,
+    courseId: courseId || 'general',
+    title,
+    description: description || '',
+    authorUid: req.user!.uid,
+    dueAt: dueAt || new Date(Date.now() + 7 * 86400000).toISOString(),
+    maxScore: Number(maxScore) || 20,
+    createdAt: new Date().toISOString(),
+  };
+  db.assignments.unshift(assignment);
+  saveDB(db);
+  res.status(201).json({ assignment });
+});
+
+router.post('/education/submissions', requireAuth, (req: AuthenticatedRequest, res) => {
+  const { assignmentId, answerText, fileId } = req.body || {};
+  if (!assignmentId || (!answerText && !fileId)) {
+    res.status(400).json({ error: 'الإجابة أو الملف المرفق مطلوب.' });
+    return;
+  }
+  const db = getDB();
+  const sub = {
+    id: `sub_${Date.now()}`,
+    assignmentId,
+    studentUid: req.user!.uid,
+    studentName: req.user!.displayName,
+    studentAiId: req.user!.aiId,
+    answerText: String(answerText || '').slice(0, 5000),
+    fileId: fileId || null,
+    status: 'submitted',
+    score: null,
+    feedback: '',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  db.submissions.unshift(sub);
+  db.users[req.user!.uid].points += 15;
+  saveDB(db);
+  res.status(201).json({ submission: sub });
+});
+
+router.post('/education/submissions/:id/grade', requirePermission('canManageCourses'), (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const sub = db.submissions.find((s) => s.id === req.params.id);
+  if (!sub) {
+    res.status(404).json({ error: 'التسليم غير موجود.' });
+    return;
+  }
+  sub.status = 'graded';
+  sub.score = Number(req.body?.score) || 0;
+  sub.feedback = String(req.body?.feedback || '');
+  sub.updatedAt = new Date().toISOString();
+  db.notifications.unshift({
+    id: `notif_${Date.now()}`,
+    recipientUid: sub.studentUid,
+    title: 'تم تصحيح واجبك الدراسي',
+    body: `حصلت على ${sub.score} درجة. ${sub.feedback}`,
+    category: 'education',
+    isRead: false,
+    createdAt: new Date().toISOString(),
+  });
+  saveDB(db);
+  res.json({ submission: sub });
+});
+
+router.post('/education/study-sessions', requireAuth, (req: AuthenticatedRequest, res) => {
+  const { subject, minutes, mode } = req.body || {};
+  const mins = Math.min(240, Math.max(1, Number(minutes) || 25));
+  const db = getDB();
+  const session = {
+    id: `sess_${Date.now()}`,
+    userId: req.user!.uid,
+    subject: String(subject || 'مذاكرة عامة'),
+    minutes: mins,
+    mode: mode || 'focus',
+    createdAt: new Date().toISOString(),
+  };
+  db.studySessions.unshift(session);
+  const u = db.users[req.user!.uid];
+  u.studyMinutes += mins;
+  u.points += Math.round(mins / 5) * 2;
+  u.level = Math.max(1, Math.floor(u.points / 150) + 1);
+  saveDB(db);
+  res.status(201).json({ session, studyMinutes: u.studyMinutes, points: u.points, level: u.level });
+});
+
+router.post('/education/attendance', requireAuth, (req: AuthenticatedRequest, res) => {
+  const { liveClassId } = req.body || {};
+  const db = getDB();
+  const cls = db.liveClasses.find((c) => c.id === liveClassId);
+  if (!cls) {
+    res.status(404).json({ error: 'الحصة المباشرة غير موجودة.' });
+    return;
+  }
+  const record = {
+    id: `att_${Date.now()}`,
+    liveClassId,
+    classTitle: cls.title,
+    userId: req.user!.uid,
+    userName: req.user!.displayName,
+    status: 'حاضر',
+    createdAt: new Date().toISOString(),
+  };
+  db.attendance.unshift(record);
+  if (!cls.attendees.includes(req.user!.uid)) cls.attendees.push(req.user!.uid);
+  saveDB(db);
+  res.status(201).json({ record });
+});
+
+router.post('/education/rate-lesson', requireAuth, (req: AuthenticatedRequest, res) => {
+  const { courseId, rating, comment } = req.body || {};
+  const score = Math.min(5, Math.max(1, Number(rating) || 5));
+  const db = getDB();
+  const course = db.courses.find((c) => c.id === courseId);
+  if (course) {
+    const total = (course.ratingAvg || 5) * (course.ratingCount || 0) + score;
+    course.ratingCount = (course.ratingCount || 0) + 1;
+    course.ratingAvg = Number((total / course.ratingCount).toFixed(1));
+  }
+  db.lessonRatings.unshift({
+    id: `rat_${Date.now()}`,
+    courseId,
+    userId: req.user!.uid,
+    rating: score,
+    comment: String(comment || '').slice(0, 300),
+    createdAt: new Date().toISOString(),
+  });
+  saveDB(db);
+  res.json({ ok: true, course });
+});
+
+// ==================== EXAMS, QUESTION BANK & APPEALS ====================
+
+router.get('/exams', optionalAuth, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const uid = req.user?.uid || '';
+  res.json({
+    exams: db.exams,
+    questionBank: db.questionBank,
+    attempts: uid ? db.examAttempts.filter((a) => a.userId === uid || req.permissions?.canManageExams || req.permissions?.canGradeAppeals) : [],
+    appeals: uid ? db.examAppeals.filter((ap) => ap.userId === uid || req.permissions?.canGradeAppeals) : [],
+  });
+});
+
+router.post('/exams', requirePermission('canManageExams'), (req: AuthenticatedRequest, res) => {
+  const { title, subject, stage, category, durationMinutes, sections, randomizeQuestions, randomizeChoices, showCorrectAnswers } = req.body || {};
+  if (!title || !sections?.length) {
+    res.status(400).json({ error: 'عنوان الامتحان وأقسام الأسئلة مطلوبة.' });
+    return;
+  }
+  const db = getDB();
+  const exam = {
+    id: `exam_${Date.now()}`,
+    title,
+    subject: subject || 'عام',
+    stage: stage || 'عام',
+    category: category || 'اختبار تدريبي',
+    durationMinutes: Math.max(1, Number(durationMinutes) || 20),
+    randomizeQuestions: Boolean(randomizeQuestions),
+    randomizeChoices: Boolean(randomizeChoices),
+    showCorrectAnswers: showCorrectAnswers !== false,
+    visibility: 'public',
+    authorUid: req.user!.uid,
+    sections,
+    createdAt: new Date().toISOString(),
+  };
+  db.exams.unshift(exam);
+  appendAuditLog({
+    actorUid: req.user!.uid,
+    actorAiId: req.user!.aiId,
+    actorName: req.user!.displayName,
+    action: 'إنشاء امتحان جديد',
+    targetType: 'exam',
+    targetId: exam.id,
+    details: title,
+  });
+  saveDB(db);
+  res.status(201).json({ exam });
+});
+
+router.post('/question-bank', requirePermission('canManageExams'), (req: AuthenticatedRequest, res) => {
+  const { subject, lessonId, difficulty, type, prompt, choices, correctAnswer, points } = req.body || {};
+  if (!prompt) {
+    res.status(400).json({ error: 'نص السؤال مطلوب.' });
+    return;
+  }
+  const db = getDB();
+  const q = {
+    id: `qb_${Date.now()}`,
+    subject: subject || 'عام',
+    lessonId: lessonId || 'general',
+    difficulty: difficulty || 'متوسط',
+    type: type || 'mcq',
+    prompt,
+    choices: Array.isArray(choices) ? choices : [],
+    correctAnswer: String(correctAnswer || ''),
+    points: Number(points) || 2,
+  };
+  db.questionBank.unshift(q);
+  saveDB(db);
+  res.status(201).json({ question: q });
+});
+
+// Submit exam & auto-grade objective questions + issue certificate if >= 80%
+router.post('/exams/:id/submit', requireAuth, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const exam = db.exams.find((e) => e.id === req.params.id);
+  if (!exam) {
+    res.status(404).json({ error: 'الامتحان غير موجود.' });
+    return;
+  }
+  const answers: Record<string, string> = req.body?.answers || {};
+  let autoScore = 0;
+  let maxScore = 0;
+  let hasEssay = false;
+  const breakdown: any[] = [];
+
+  for (const sec of exam.sections || []) {
+    for (const q of sec.questions || []) {
+      const qPts = Number(q.points) || 1;
+      maxScore += qPts;
+      const userAns = String(answers[q.id] || '').trim();
+      if (q.type === 'essay') {
+        hasEssay = true;
+        breakdown.push({ questionId: q.id, prompt: q.prompt, type: q.type, userAns, correctAnswer: q.correctAnswer, earned: 0, max: qPts, pendingManual: true });
+      } else {
+        const isCorrect = userAns.toLowerCase() === String(q.correctAnswer || '').trim().toLowerCase();
+        const earned = isCorrect ? qPts : 0;
+        autoScore += earned;
+        breakdown.push({ questionId: q.id, prompt: q.prompt, type: q.type, userAns, correctAnswer: exam.showCorrectAnswers ? q.correctAnswer : 'مخفي', earned, max: qPts, isCorrect });
+      }
+    }
+  }
+
+  const attempt = {
+    id: `att_${Date.now()}`,
+    examId: exam.id,
+    examTitle: exam.title,
+    subject: exam.subject,
+    userId: req.user!.uid,
+    userName: req.user!.displayName,
+    userAiId: req.user!.aiId,
+    answers,
+    breakdown,
+    score: autoScore,
+    maxScore,
+    status: hasEssay ? 'submitted' : 'graded',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+
+  db.examAttempts.unshift(attempt);
+  const u = db.users[req.user!.uid];
+  u.points += autoScore * 2;
+  u.level = Math.max(1, Math.floor(u.points / 150) + 1);
+
+  if (maxScore > 0 && autoScore / maxScore >= 0.8) {
+    db.certificates.unshift({
+      id: `cert_${Date.now()}`,
+      userId: u.uid,
+      userName: u.displayName,
+      userAiId: u.aiId,
+      title: `شهادة تفوق في ${exam.title}`,
+      scoreText: `${autoScore} / ${maxScore}`,
+      issuedAt: new Date().toISOString(),
+    });
+  }
+  saveDB(db);
+  res.status(201).json({ attempt });
+});
+
+// Appeal exam grade
+router.post('/exams/appeals', requireAuth, (req: AuthenticatedRequest, res) => {
+  const { attemptId, reason } = req.body || {};
+  if (!attemptId || !reason) {
+    res.status(400).json({ error: 'بيانات التظلم مطلوبة.' });
+    return;
+  }
+  const db = getDB();
+  const attempt = db.examAttempts.find((a) => a.id === attemptId && a.userId === req.user!.uid);
+  if (!attempt) {
+    res.status(404).json({ error: 'المحاولة الاختبارية غير موجودة.' });
+    return;
+  }
+  attempt.status = 'appealed';
+  const appeal = {
+    id: `app_${Date.now()}`,
+    attemptId,
+    examTitle: attempt.examTitle,
+    userId: req.user!.uid,
+    userName: req.user!.displayName,
+    reason: String(reason).slice(0, 1000),
+    status: 'open',
+    newScore: null,
+    createdAt: new Date().toISOString(),
+  };
+  db.examAppeals.unshift(appeal);
+  saveDB(db);
+  res.status(201).json({ appeal });
+});
+
+// Re-grade attempt or resolve appeal by authorized admin/teacher
+router.post('/exams/appeals/:id/resolve', requirePermission('canGradeAppeals'), (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const appeal = db.examAppeals.find((ap) => ap.id === req.params.id);
+  if (!appeal) {
+    res.status(404).json({ error: 'التظلم غير موجود.' });
+    return;
+  }
+  const newScore = Number(req.body?.newScore);
+  const note = String(req.body?.note || '');
+  const attempt = db.examAttempts.find((a) => a.id === appeal.attemptId);
+  if (attempt && Number.isFinite(newScore)) {
+    attempt.score = Math.min(attempt.maxScore, Math.max(0, newScore));
+    attempt.status = 'graded';
+    attempt.updatedAt = new Date().toISOString();
+  }
+  appeal.status = 'resolved';
+  appeal.newScore = newScore;
+  appeal.resolutionNote = note;
+  db.notifications.unshift({
+    id: `notif_${Date.now()}`,
+    recipientUid: appeal.userId,
+    title: 'تمت مراجعة تظلمك في الامتحان',
+    body: `الدرجة المحدثة: ${newScore}. ${note}`,
+    category: 'exam',
+    isRead: false,
+    createdAt: new Date().toISOString(),
+  });
+  appendAuditLog({
+    actorUid: req.user!.uid,
+    actorAiId: req.user!.aiId,
+    actorName: req.user!.displayName,
+    action: 'إعادة تصحيح درجة تظلم',
+    targetType: 'exam_appeal',
+    targetId: appeal.id,
+    details: `الدرجة الجديدة: ${newScore}`,
+  });
+  saveDB(db);
+  res.json({ appeal, attempt });
+});
+
+// ==================== GAMES, REWARD SHOP & TOURNAMENTS ====================
+
+router.get('/games/overview', optionalAuth, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const leaderboard = Object.values(db.users)
+    .filter((u) => !u.isSuspended)
+    .sort((a, b) => b.points - a.points)
+    .slice(0, 20)
+    .map((u) => sanitizeUserForClient(u, false));
+  res.json({
+    leaderboard,
+    tournaments: db.tournaments,
+    matches: db.gameMatches.slice(0, 30),
+    rewardShop: db.rewardShop,
+  });
+});
+
+router.post('/games/score', requireAuth, (req: AuthenticatedRequest, res) => {
+  const { gameType, scoreEarned, won } = req.body || {};
+  const pts = Math.min(200, Math.max(0, Number(scoreEarned) || 10));
+  const db = getDB();
+  const u = db.users[req.user!.uid];
+  u.points += pts;
+  u.level = Math.max(1, Math.floor(u.points / 150) + 1);
+  if (won && !u.badges.includes('بطل المسابقات')) {
+    u.badges.push('بطل المسابقات');
+  }
+  const match = {
+    id: `match_${Date.now()}`,
+    gameType: String(gameType || 'general'),
+    playerUid: u.uid,
+    playerName: u.displayName,
+    playerAiId: u.aiId,
+    scoreEarned: pts,
+    won: Boolean(won),
+    createdAt: new Date().toISOString(),
+  };
+  db.gameMatches.unshift(match);
+  saveDB(db);
+  res.json({ points: u.points, level: u.level, badges: u.badges, match });
+});
+
+router.post('/games/shop/buy', requireAuth, (req: AuthenticatedRequest, res) => {
+  const { rewardId } = req.body || {};
+  const db = getDB();
+  const reward = db.rewardShop.find((r) => r.id === rewardId);
+  if (!reward) {
+    res.status(404).json({ error: 'المكافأة غير موجودة.' });
+    return;
+  }
+  const u = db.users[req.user!.uid];
+  if (u.ownedRewards.includes(reward.id)) {
+    res.status(400).json({ error: 'تمتلك هذه المكافأة بالفعل.' });
+    return;
+  }
+  if (u.points < reward.cost) {
+    res.status(400).json({ error: 'نقاطك غير كافية لشراء هذه المكافأة.' });
+    return;
+  }
+  u.points -= reward.cost;
+  u.ownedRewards.push(reward.id);
+  if (!u.badges.includes(reward.name)) u.badges.push(reward.name);
+  saveDB(db);
+  res.json({ points: u.points, ownedRewards: u.ownedRewards, badges: u.badges });
+});
+
+router.post('/games/tournaments', requireAuth, (req: AuthenticatedRequest, res) => {
+  const { title, gameType, mode } = req.body || {};
+  if (!title) {
+    res.status(400).json({ error: 'اسم البطولة مطلوب.' });
+    return;
+  }
+  const db = getDB();
+  const tournament = {
+    id: `tourn_${Date.now()}`,
+    title,
+    gameType: gameType || 'quiz_blitz',
+    mode: mode || 'teams',
+    status: 'open',
+    participants: [req.user!.displayName],
+    teams: [
+      { name: 'الفريق الأول', members: [req.user!.displayName], score: 0 },
+      { name: 'الفريق الثاني', members: [], score: 0 },
+    ],
+    bracket: [],
+    creatorUid: req.user!.uid,
+    createdAt: new Date().toISOString(),
+  };
+  db.tournaments.unshift(tournament);
+  saveDB(db);
+  res.status(201).json({ tournament });
+});
+
+router.post('/games/tournaments/:id/join', requireAuth, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const t = db.tournaments.find((x) => x.id === req.params.id);
+  if (!t) {
+    res.status(404).json({ error: 'البطولة غير موجودة.' });
+    return;
+  }
+  const name = req.user!.displayName;
+  if (!t.participants.includes(name)) {
+    t.participants.push(name);
+    // Automatic team balancing
+    const teamA = t.teams[0];
+    const teamB = t.teams[1];
+    if (teamA.members.length <= teamB.members.length) {
+      teamA.members.push(name);
+    } else {
+      teamB.members.push(name);
+    }
+    saveDB(db);
+  }
+  res.json({ tournament: t });
+});
+
+// ==================== COMMUNITY, CHATS, NOTIFICATIONS, REPORTS ====================
+
+router.get('/community/overview', optionalAuth, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const uid = req.user?.uid || '';
+  res.json({
+    posts: db.posts.slice(0, 40),
+    conversations: db.conversations,
+    messages: db.messages,
+    friendships: uid ? db.friendships.filter((f) => f.fromUid === uid || f.toUid === uid) : [],
+    notifications: uid ? db.notifications.filter((n) => n.recipientUid === uid).slice(0, 40) : [],
+    calendarEvents: uid ? db.calendarEvents.filter((e) => e.userId === uid) : [],
+  });
+});
+
+router.post('/community/posts', requireAuth, (req: AuthenticatedRequest, res) => {
+  const content = String(req.body?.content || '').trim();
+  if (!content) {
+    res.status(400).json({ error: 'محتوى المنشور مطلوب.' });
+    return;
+  }
+  const db = getDB();
+  const post = {
+    id: `post_${Date.now()}`,
+    authorUid: req.user!.uid,
+    authorName: req.user!.displayName,
+    authorAiId: req.user!.aiId,
+    content: content.slice(0, 2000),
+    likes: [] as string[],
+    comments: [] as any[],
+    createdAt: new Date().toISOString(),
+  };
+  db.posts.unshift(post);
+  saveDB(db);
+  res.status(201).json({ post });
+});
+
+router.post('/community/posts/:id/like', requireAuth, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const post = db.posts.find((p) => p.id === req.params.id);
+  if (!post) {
+    res.status(404).json({ error: 'المنشور غير موجود.' });
+    return;
+  }
+  const uid = req.user!.uid;
+  const idx = post.likes.indexOf(uid);
+  if (idx >= 0) post.likes.splice(idx, 1);
+  else post.likes.push(uid);
+  saveDB(db);
+  res.json({ post });
+});
+
+router.post('/community/posts/:id/comment', requireAuth, (req: AuthenticatedRequest, res) => {
+  const text = String(req.body?.text || '').trim();
+  if (!text) {
+    res.status(400).json({ error: 'نص التعليق مطلوب.' });
+    return;
+  }
+  const db = getDB();
+  const post = db.posts.find((p) => p.id === req.params.id);
+  if (!post) {
+    res.status(404).json({ error: 'المنشور غير موجود.' });
+    return;
+  }
+  post.comments.push({
+    id: `cmt_${Date.now()}`,
+    authorUid: req.user!.uid,
+    authorName: req.user!.displayName,
+    text: text.slice(0, 1000),
+    createdAt: new Date().toISOString(),
+  });
+  saveDB(db);
+  res.json({ post });
+});
+
+router.post('/community/friends/request', requireAuth, (req: AuthenticatedRequest, res) => {
+  const { targetUid, action } = req.body || {};
+  if (!targetUid || targetUid === req.user!.uid) {
+    res.status(400).json({ error: 'معرّف المستخدم غير صالح.' });
+    return;
+  }
+  const db = getDB();
+  const existing = db.friendships.find(
+    (f) => (f.fromUid === req.user!.uid && f.toUid === targetUid) || (f.fromUid === targetUid && f.toUid === req.user!.uid)
+  );
+  if (action === 'block') {
+    if (existing) existing.status = 'blocked';
+    else db.friendships.push({ id: `fr_${Date.now()}`, fromUid: req.user!.uid, toUid: targetUid, status: 'blocked' });
+    saveDB(db);
+    res.json({ ok: true });
+    return;
+  }
+  if (action === 'accept' && existing) {
+    existing.status = 'accepted';
+    saveDB(db);
+    res.json({ friendship: existing });
+    return;
+  }
+  if (!existing) {
+    const fr = {
+      id: `fr_${Date.now()}`,
+      fromUid: req.user!.uid,
+      fromName: req.user!.displayName,
+      toUid: targetUid,
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+    };
+    db.friendships.push(fr);
+    db.notifications.unshift({
+      id: `notif_${Date.now()}`,
+      recipientUid: targetUid,
+      title: 'طلب صداقة جديد',
+      body: `أرسل ${req.user!.displayName} (${req.user!.aiId}) طلب صداقة.`,
+      category: 'social',
+      isRead: false,
+      createdAt: new Date().toISOString(),
+    });
+    saveDB(db);
+    res.status(201).json({ friendship: fr });
+    return;
+  }
+  res.json({ friendship: existing });
+});
+
+router.post('/community/conversations', requireAuth, (req: AuthenticatedRequest, res) => {
+  const { name, type, subject } = req.body || {};
+  if (!name) {
+    res.status(400).json({ error: 'اسم المحادثة أو القناة مطلوب.' });
+    return;
+  }
+  if (type === 'channel' && req.user!.tier === 0) {
+    res.status(403).json({ error: 'إنشاء القنوات الإعلانية يتطلب صلاحية مشرف.' });
+    return;
+  }
+  const db = getDB();
+  const conv = {
+    id: `conv_${Date.now()}`,
+    type: type || 'group',
+    name,
+    subject: subject || 'عام',
+    participants: [req.user!.uid],
+    createdBy: req.user!.uid,
+    createdAt: new Date().toISOString(),
+  };
+  db.conversations.push(conv);
+  db.messages[conv.id] = [];
+  saveDB(db);
+  res.status(201).json({ conversation: conv });
+});
+
+router.post('/community/notifications/read-all', requireAuth, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  for (const n of db.notifications) {
+    if (n.recipientUid === req.user!.uid) n.isRead = true;
+  }
+  saveDB(db);
+  res.json({ ok: true });
+});
+
+router.post('/community/calendar', requireAuth, (req: AuthenticatedRequest, res) => {
+  const { title, date, category } = req.body || {};
+  if (!title || !date) {
+    res.status(400).json({ error: 'العنوان والتاريخ مطلوبان.' });
+    return;
+  }
+  const db = getDB();
+  const ev = {
+    id: `cal_${Date.now()}`,
+    userId: req.user!.uid,
+    title,
+    date,
+    category: category || 'شخصي',
+    createdAt: new Date().toISOString(),
+  };
+  db.calendarEvents.unshift(ev);
+  saveDB(db);
+  res.status(201).json({ event: ev });
+});
+
+router.post('/reports', requireAuth, (req: AuthenticatedRequest, res) => {
+  const { kind, targetId, reason } = req.body || {};
+  if (!reason) {
+    res.status(400).json({ error: 'تفاصيل البلاغ أو الاقتراح مطلوبة.' });
+    return;
+  }
+  const db = getDB();
+  const item = {
+    id: `rep_${Date.now()}`,
+    reporterUid: req.user!.uid,
+    reporterName: req.user!.displayName,
+    reporterAiId: req.user!.aiId,
+    kind: kind || 'report',
+    targetId: targetId || '',
+    reason: String(reason).slice(0, 1000),
+    status: 'open',
+    createdAt: new Date().toISOString(),
+  };
+  if (kind === 'suggestion') db.suggestions.unshift(item);
+  else db.reports.unshift(item);
+  saveDB(db);
+  res.status(201).json({ item });
+});
+
+// ==================== OWNER & HIERARCHICAL ADMIN CONSOLE ====================
+
+router.get('/admin/dashboard', requireAuth, (req: AuthenticatedRequest, res) => {
+  if (req.user!.tier === 0 && !req.user!.isTeacher) {
+    res.status(403).json({ error: 'هذه اللوحة مخصصة للإدارة والمشرفين.' });
+    return;
+  }
+  const db = getDB();
+  const usersList = Object.values(db.users);
+  const today = new Date().toISOString().slice(0, 10);
+  const todayAiMap = db.aiUsageDaily[today] || {};
+  const todayAiCalls = Object.values(todayAiMap).reduce((acc, v) => acc + v, 0);
+
+  res.json({
+    metrics: {
+      totalUsers: usersList.length,
+      activeUsers: usersList.filter((u) => !u.isSuspended).length,
+      teachersCount: usersList.filter((u) => u.isTeacher).length,
+      moderatorsCount: usersList.filter((u) => u.tier >= 1 && u.tier <= 10).length,
+      filesCount: db.files.length,
+      totalStorageBytes: usersList.reduce((acc, u) => acc + (u.storageUsedBytes || 0), 0),
+      examsCount: db.exams.length,
+      gamesMatchesCount: db.gameMatches.length,
+      todayAiCalls,
+    },
+    users: usersList.map((u) => sanitizeUserForClient(u, req.user!.tier === 1)),
+    roles: Object.values(db.roles).sort((a, b) => a.tier - b.tier),
+    reports: db.reports,
+    suggestions: db.suggestions,
+    auditLogs: req.permissions?.canViewAuditLogs || req.user!.tier === 1 ? db.auditLogs.slice(0, 100) : [],
+    ownerPinConfigured: isOwnerSecondaryPinConfigured(),
+  });
+});
+
+// OWNER First-Run / Secondary PIN Setup
+router.post('/admin/owner-pin/setup', requireOwner, (req: AuthenticatedRequest, res) => {
+  const { pin, currentPin } = req.body || {};
+  const cleanPin = String(pin || '').trim();
+  if (cleanPin.length < 4) {
+    res.status(400).json({ error: 'رمز حماية المالك يجب أن لا يقل عن 4 خانات.' });
+    return;
+  }
+  const db = getDB();
+  if (isOwnerSecondaryPinConfigured() && !verifyOwnerSecondaryPin(String(currentPin || ''))) {
+    res.status(403).json({ error: 'رمز حماية المالك الحالي غير صحيح.' });
+    return;
+  }
+  const { hash, salt } = hashSecret(cleanPin);
+  db.ownerPinHash = hash;
+  db.ownerPinSalt = salt;
+  appendAuditLog({
+    actorUid: req.user!.uid,
+    actorAiId: req.user!.aiId,
+    actorName: req.user!.displayName,
+    action: 'تحديث رمز المصادقة الإضافية للمالك',
+    targetType: 'security',
+    details: 'تم تأمين حساب المالك بمصادقة إضافية',
+  });
+  saveDB(db);
+  res.json({ ok: true });
+});
+
+// OWNER: Create or update custom moderator role (e.g., «مشرف القرآن»)
+router.post('/admin/roles', requireOwner, (req: AuthenticatedRequest, res) => {
+  const { id, name, tier, description, permissions } = req.body || {};
+  if (!name || typeof permissions !== 'object') {
+    res.status(400).json({ error: 'اسم الدور وصلاحياته مطلوبة.' });
+    return;
+  }
+  const numericTier = Math.min(10, Math.max(2, Number(tier) || 5)); // Never allow creating another Tier 1 OWNER
+  const db = getDB();
+  const roleId = id && db.roles[id] ? id : `custom_role_${Date.now()}`;
+  const role = {
+    id: roleId,
+    tier: numericTier,
+    name: String(name).slice(0, 80),
+    description: String(description || 'درجة إشراف مخصصة').slice(0, 200),
+    isCustom: true,
+    permissions: { ...EMPTY_PERMISSIONS, ...permissions },
+    createdBy: req.user!.uid,
+    createdAt: db.roles[roleId]?.createdAt || new Date().toISOString(),
+  };
+  db.roles[roleId] = role;
+  appendAuditLog({
+    actorUid: req.user!.uid,
+    actorAiId: req.user!.aiId,
+    actorName: req.user!.displayName,
+    action: 'إنشاء / تعديل درجة إشراف مخصصة',
+    targetType: 'role',
+    targetId: roleId,
+    details: `${role.name} (الدرجة ${role.tier})`,
+  });
+  saveDB(db);
+  res.status(201).json({ role });
+});
+
+// Manage user role, teacher flag, verification, or suspension (with strict OWNER protections)
+router.post('/admin/users/:uid/manage', requirePermission('canManageUsers'), (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const target = db.users[req.params.uid];
+  if (!target) {
+    res.status(404).json({ error: 'المستخدم غير موجود.' });
+    return;
+  }
+
+  // Protection #1: Nobody can modify/suspend/demote Tier 1 OWNER
+  if (target.tier === 1 && req.user!.uid !== target.uid) {
+    res.status(403).json({ error: 'حماية إدارية: لا يمكن لأي مشرف المساس بحساب المالك الرئيسي.' });
+    return;
+  }
+
+  const { action, tier, customRoleId, isTeacher, isVerified, isSuspended, ownerPin } = req.body || {};
+
+  // Protection #2: Only OWNER can assign/revoke moderators or create custom roles
+  if (typeof tier === 'number' || customRoleId !== undefined) {
+    if (req.user!.tier !== 1) {
+      res.status(403).json({ error: 'حماية إدارية: فقط المالك الرئيسي يمكنه تعيين أو تعديل درجات المشرفين.' });
+      return;
+    }
+    if (tier === 1 && target.tier !== 1) {
+      res.status(403).json({ error: 'حماية إدارية: لا يمكن إنشاء حساب مالك رئيسي ثانٍ.' });
+      return;
+    }
+    if (isOwnerSecondaryPinConfigured() && !verifyOwnerSecondaryPin(String(ownerPin || ''))) {
+      res.status(403).json({ error: 'يرجى إدخال رمز المصادقة الإضافية للمالك لتأكيد تعديل الصلاحيات.' });
+      return;
+    }
+    if (customRoleId && db.roles[customRoleId]) {
+      target.customRoleId = customRoleId;
+      target.tier = db.roles[customRoleId].tier;
+      target.roleName = db.roles[customRoleId].name;
+    } else if (typeof tier === 'number') {
+      target.customRoleId = undefined;
+      target.tier = tier === 0 ? 0 : Math.min(10, Math.max(2, tier));
+      const matched = Object.values(db.roles).find((r) => !r.isCustom && r.tier === target.tier);
+      target.roleName = matched ? matched.name : 'طالب / عضو';
+    }
+  }
+
+  if (typeof isTeacher === 'boolean') target.isTeacher = isTeacher;
+  if (typeof isVerified === 'boolean') target.isVerified = isVerified;
+  if (typeof isSuspended === 'boolean') {
+    if (target.tier === 1) {
+      res.status(403).json({ error: 'لا يمكن إيقاف حساب المالك الرئيسي.' });
+      return;
+    }
+    target.isSuspended = isSuspended;
+  }
+  if (action === 'revoke_mod' && req.user!.tier === 1 && target.tier !== 1) {
+    target.tier = 0;
+    target.customRoleId = undefined;
+    target.roleName = 'طالب / عضو';
+  }
+
+  target.updatedAt = new Date().toISOString();
+  appendAuditLog({
+    actorUid: req.user!.uid,
+    actorAiId: req.user!.aiId,
+    actorName: req.user!.displayName,
+    action: 'تحديث صلاحيات أو حالة مستخدم',
+    targetType: 'user',
+    targetId: target.uid,
+    details: `${target.displayName} (${target.aiId}) -> ${target.roleName} | موقوف: ${target.isSuspended}`,
+  });
+  saveDB(db);
+  res.json({ user: sanitizeUserForClient(target, req.user!.tier === 1) });
+});
+
+// OWNER: Update Platform Config (Sections, Pages, Theme, AI limits, External Links, Announcements)
+router.post('/admin/config', requireOwner, (req: AuthenticatedRequest, res) => {
+  const { platformConfig, ownerPin, dangerousOperation } = req.body || {};
+  if (dangerousOperation && isOwnerSecondaryPinConfigured() && !verifyOwnerSecondaryPin(String(ownerPin || ''))) {
+    res.status(403).json({ error: 'تتطلب هذه العملية الحساسة رمز المصادقة الإضافية للمالك.' });
+    return;
+  }
+  if (!platformConfig || typeof platformConfig !== 'object') {
+    res.status(400).json({ error: 'بيانات الإعدادات غير صالحة.' });
+    return;
+  }
+  const db = getDB();
+  db.platformConfig = {
+    ...db.platformConfig,
+    ...platformConfig,
+  };
+  appendAuditLog({
+    actorUid: req.user!.uid,
+    actorAiId: req.user!.aiId,
+    actorName: req.user!.displayName,
+    action: 'تحديث إعدادات وهيكلة المنصة',
+    targetType: 'platform_config',
+    details: 'تم تحديث الأقسام/التصميم/إعدادات الذكاء الاصطناعي',
+  });
+  saveDB(db);
+  res.json({ config: db.platformConfig });
+});
+
+// OWNER / Quran Mod: Add custom reciter or Surah note
+router.post('/admin/quran-content', requirePermission('canAddReciters'), (req: AuthenticatedRequest, res) => {
+  const { kind, payload } = req.body || {};
+  const db = getDB();
+  if (kind === 'reciter' && payload?.name) {
+    db.quranCustomContent.customReciters.push({
+      id: `custom_rec_${Date.now()}`,
+      name: String(payload.name),
+      riwayah: String(payload.riwayah || 'حفص عن عاصم'),
+      style: String(payload.style || 'مرتل'),
+      surahServerBase: String(payload.surahServerBase || ''),
+    });
+  } else if (kind === 'surah_note' && payload?.surah && payload?.note) {
+    db.quranCustomContent.customSurahNotes.push({
+      id: `snote_${Date.now()}`,
+      surah: Number(payload.surah),
+      note: String(payload.note),
+      authorName: req.user!.displayName,
+      createdAt: new Date().toISOString(),
+    });
+  }
+  appendAuditLog({
+    actorUid: req.user!.uid,
+    actorAiId: req.user!.aiId,
+    actorName: req.user!.displayName,
+    action: 'إضافة محتوى قرآني إداري',
+    targetType: 'quran',
+    details: kind || 'update',
+  });
+  saveDB(db);
+  res.json({ ok: true, quranCustomContent: db.quranCustomContent });
+});
+
+// Review Reports / Suggestions
+router.post('/admin/reports/:id/resolve', requirePermission('canReviewReports'), (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const item = db.reports.find((r) => r.id === req.params.id) || db.suggestions.find((s) => s.id === req.params.id);
+  if (!item) {
+    res.status(404).json({ error: 'السجل غير موجود.' });
+    return;
+  }
+  item.status = 'resolved';
+  item.resolutionNote = String(req.body?.note || 'تمت المراجعة والاعتماد');
+  appendAuditLog({
+    actorUid: req.user!.uid,
+    actorAiId: req.user!.aiId,
+    actorName: req.user!.displayName,
+    action: 'معالجة بلاغ أو اقتراح',
+    targetType: 'report',
+    targetId: item.id,
+    details: item.resolutionNote,
+  });
+  saveDB(db);
+  res.json({ item });
+});
+
+// OWNER: Full Platform Backup Export & Restore
+router.get('/admin/backup', requireOwner, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  appendAuditLog({
+    actorUid: req.user!.uid,
+    actorAiId: req.user!.aiId,
+    actorName: req.user!.displayName,
+    action: 'تصدير نسخة احتياطية كاملة',
+    targetType: 'backup',
+    details: 'تحميل أرشيف قاعدة بيانات المنصة',
+  });
+  res.json({ exportedAt: new Date().toISOString(), backup: db });
+});
+
+router.post('/admin/backup/restore', requireOwner, (req: AuthenticatedRequest, res) => {
+  const { ownerPin, backup } = req.body || {};
+  if (isOwnerSecondaryPinConfigured() && !verifyOwnerSecondaryPin(String(ownerPin || ''))) {
+    res.status(403).json({ error: 'يتطلب استعادة النسخة الاحتياطية رمز المصادقة الإضافية للمالك.' });
+    return;
+  }
+  if (!backup || !backup.platformConfig || !backup.users) {
+    res.status(400).json({ error: 'ملف النسخة الاحتياطية غير صالح.' });
+    return;
+  }
+  const current = getDB();
+  const restored = {
+    ...current,
+    ...backup,
+    roles: { ...DEFAULT_ROLES, ...(backup.roles || {}) },
+  };
+  saveDB(restored);
+  appendAuditLog({
+    actorUid: req.user!.uid,
+    actorAiId: req.user!.aiId,
+    actorName: req.user!.displayName,
+    action: 'استعادة نسخة احتياطية كاملة',
+    targetType: 'backup',
+    details: 'تمت استعادة البيانات بنجاح',
+  });
+  res.json({ ok: true });
+});
+
+export default router;

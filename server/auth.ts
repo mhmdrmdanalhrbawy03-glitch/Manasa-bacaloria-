@@ -1,0 +1,309 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { NextFunction, Request, Response } from 'express';
+import {
+  DEFAULT_ROLES,
+  EMPTY_PERMISSIONS,
+  FULL_PERMISSIONS,
+  getDB,
+  saveDB,
+  type RolePermissions,
+  type ServerUser,
+} from './store.ts';
+
+const OWNER_EMAIL = 'alherbawy550@gmail.com';
+const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+
+let firebaseApiKey = '';
+try {
+  const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+  if (fs.existsSync(cfgPath)) {
+    const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+    firebaseApiKey = cfg.apiKey || '';
+  }
+} catch {
+  firebaseApiKey = '';
+}
+
+export interface AuthenticatedRequest extends Request {
+  user?: ServerUser;
+  permissions?: RolePermissions;
+}
+
+export function hashSecret(secret: string, existingSalt?: string): { hash: string; salt: string } {
+  const salt = existingSalt || crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(secret, salt, 64).toString('hex');
+  return { hash: derived, salt };
+}
+
+export function verifySecret(secret: string, expectedHash: string, salt: string): boolean {
+  const derived = crypto.scryptSync(secret, salt, 64).toString('hex');
+  const a = Buffer.from(derived, 'hex');
+  const b = Buffer.from(expectedHash, 'hex');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+export function signSessionToken(uid: string): string {
+  const payload = Buffer.from(
+    JSON.stringify({ uid, iat: Date.now(), exp: Date.now() + 7 * 24 * 60 * 60 * 1000 })
+  ).toString('base64url');
+  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+export function verifySessionToken(token: string): { uid: string } | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 2) return null;
+    const [payload, sig] = parts;
+    const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+    const a = Buffer.from(sig);
+    const b = Buffer.from(expectedSig);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!parsed.uid || typeof parsed.exp !== 'number' || parsed.exp < Date.now()) return null;
+    return { uid: String(parsed.uid) };
+  } catch {
+    return null;
+  }
+}
+
+export async function verifyFirebaseIdToken(idToken: string): Promise<{
+  uid: string;
+  email: string;
+  emailVerified: boolean;
+  displayName?: string;
+  photoUrl?: string;
+} | null> {
+  if (!firebaseApiKey || !idToken) return null;
+  try {
+    const resp = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseApiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      }
+    );
+    if (!resp.ok) return null;
+    const json: any = await resp.json();
+    const u = json?.users?.[0];
+    if (!u || !u.localId) return null;
+    return {
+      uid: String(u.localId),
+      email: String(u.email || ''),
+      emailVerified: Boolean(u.emailVerified),
+      displayName: u.displayName ? String(u.displayName) : undefined,
+      photoUrl: u.photoUrl ? String(u.photoUrl) : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function generateAiId(): string {
+  const db = getDB();
+  for (let i = 0; i < 20; i++) {
+    const num = crypto.randomInt(100000, 999999);
+    const candidate = `MNR-${num}`;
+    if (!db.aiIdToUid[candidate]) return candidate;
+  }
+  return `MNR-${Date.now().toString().slice(-6)}`;
+}
+
+export function resolveUserPermissions(user: ServerUser): RolePermissions {
+  if (user.isSuspended) return { ...EMPTY_PERMISSIONS };
+  if (user.tier === 1 || user.email.toLowerCase() === OWNER_EMAIL) {
+    return { ...FULL_PERMISSIONS };
+  }
+  const db = getDB();
+  if (user.customRoleId && db.roles[user.customRoleId]) {
+    return { ...EMPTY_PERMISSIONS, ...db.roles[user.customRoleId].permissions };
+  }
+  const tierRole = Object.values(db.roles).find((r) => !r.isCustom && r.tier === user.tier);
+  if (tierRole) {
+    return { ...EMPTY_PERMISSIONS, ...tierRole.permissions };
+  }
+  if (user.isTeacher) {
+    return {
+      ...EMPTY_PERMISSIONS,
+      canManageCourses: true,
+      canManageExams: true,
+      canEditFiles: true,
+    };
+  }
+  return { ...EMPTY_PERMISSIONS };
+}
+
+export function sanitizeUserForClient(user: ServerUser, includePrivate = false): any {
+  const { pinHash, pinSalt, ...rest } = user;
+  if (!includePrivate) {
+    const { email, storageQuotaBytes, storageUsedBytes, wirdReminderTime, ...pub } = rest;
+    return { ...pub, hasPinConfigured: Boolean(pinHash) };
+  }
+  return { ...rest, hasPinConfigured: Boolean(pinHash) };
+}
+
+export function ensureFirebaseUserInDB(info: {
+  uid: string;
+  email: string;
+  emailVerified: boolean;
+  displayName?: string;
+  photoUrl?: string;
+}): ServerUser {
+  const db = getDB();
+  const existing = db.users[info.uid];
+  const isOwnerEmail = info.email.toLowerCase() === OWNER_EMAIL && info.emailVerified;
+  const now = new Date().toISOString();
+
+  if (existing) {
+    let changed = false;
+    if (isOwnerEmail && existing.tier !== 1) {
+      existing.tier = 1;
+      existing.roleName = DEFAULT_ROLES.tier_1_owner.name;
+      existing.isVerified = true;
+      existing.isSuspended = false;
+      changed = true;
+    }
+    if (info.displayName && !existing.displayName) {
+      existing.displayName = info.displayName;
+      changed = true;
+    }
+    if (changed) {
+      existing.updatedAt = now;
+      saveDB(db);
+    }
+    return existing;
+  }
+
+  const aiId = generateAiId();
+  const baseSlug = (info.email.split('@')[0] || 'member').replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 20) || 'user';
+  const username = `${baseSlug}_${crypto.randomInt(100, 999)}`;
+
+  const created: ServerUser = {
+    uid: info.uid,
+    email: info.email,
+    aiId,
+    username,
+    displayName: info.displayName || baseSlug,
+    avatarUrl: info.photoUrl || '',
+    coverUrl: '/src/assets/images/digital_city_cover_1797110255819.jpg',
+    bio: isOwnerEmail ? 'المالك المؤسس لمنصة المنارة الشاملة' : 'عضو في منصة المنارة الشاملة',
+    tier: isOwnerEmail ? 1 : 0,
+    isTeacher: false,
+    roleName: isOwnerEmail ? DEFAULT_ROLES.tier_1_owner.name : 'طالب / عضو',
+    isVerified: isOwnerEmail,
+    isSuspended: false,
+    points: isOwnerEmail ? 1000 : 50,
+    level: isOwnerEmail ? 10 : 1,
+    studyMinutes: 0,
+    quranHifzCount: 0,
+    privacyLevel: 'public',
+    badges: isOwnerEmail ? ['تاج المالك', 'مؤسس المنارة'] : ['عضو جديد'],
+    ownedRewards: [],
+    storageUsedBytes: 0,
+    storageQuotaBytes: isOwnerEmail ? 500 * 1024 * 1024 : 50 * 1024 * 1024,
+    wirdReminderTime: '06:00',
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  db.users[info.uid] = created;
+  db.aiIdToUid[aiId] = info.uid;
+  saveDB(db);
+  return created;
+}
+
+export async function authenticateRequest(req: AuthenticatedRequest): Promise<ServerUser | null> {
+  const authHeader = req.headers.authorization || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (!token) return null;
+
+  // 1. Try custom signed session token (from AI ID login or exchanged session)
+  const session = verifySessionToken(token);
+  if (session) {
+    const db = getDB();
+    return db.users[session.uid] || null;
+  }
+
+  // 2. Try Firebase ID token
+  const fbUser = await verifyFirebaseIdToken(token);
+  if (fbUser) {
+    return ensureFirebaseUserInDB(fbUser);
+  }
+  return null;
+}
+
+export async function optionalAuth(req: AuthenticatedRequest, _res: Response, next: NextFunction): Promise<void> {
+  try {
+    const user = await authenticateRequest(req);
+    if (user && !user.isSuspended) {
+      req.user = user;
+      req.permissions = resolveUserPermissions(user);
+    }
+  } catch {
+    // ignore optional auth failure
+  }
+  next();
+}
+
+export async function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+  const user = await authenticateRequest(req);
+  if (!user) {
+    res.status(401).json({ error: 'يرجى تسجيل الدخول للمتابعة.' });
+    return;
+  }
+  if (user.isSuspended) {
+    res.status(403).json({ error: 'تم إيقاف هذا الحساب من قِبل الإدارة.' });
+    return;
+  }
+  req.user = user;
+  req.permissions = resolveUserPermissions(user);
+  next();
+}
+
+export function requirePermission(perm: keyof RolePermissions) {
+  return async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+    await requireAuth(req, res, () => {
+      if (!req.user || !req.permissions) return;
+      if (req.user.tier === 1 || req.permissions[perm]) {
+        next();
+        return;
+      }
+      res.status(403).json({ error: 'ليس لديك الصلاحية الكافية لتنفيذ هذا الإجراء.' });
+    });
+  };
+}
+
+export async function requireOwner(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+  await requireAuth(req, res, () => {
+    if (!req.user) return;
+    if (req.user.tier !== 1 && req.user.email.toLowerCase() !== OWNER_EMAIL) {
+      res.status(403).json({ error: 'هذه العملية محصورة بالمالك الرئيسي (OWNER) فقط.' });
+      return;
+    }
+    next();
+  });
+}
+
+export function verifyOwnerSecondaryPin(pin: string): boolean {
+  const envPin = process.env.OWNER_SECURITY_PIN;
+  if (envPin && envPin.trim().length > 0) {
+    const a = Buffer.from(pin);
+    const b = Buffer.from(envPin.trim());
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  }
+  const db = getDB();
+  if (db.ownerPinHash && db.ownerPinSalt) {
+    return verifySecret(pin, db.ownerPinHash, db.ownerPinSalt);
+  }
+  return false;
+}
+
+export function isOwnerSecondaryPinConfigured(): boolean {
+  if (process.env.OWNER_SECURITY_PIN && process.env.OWNER_SECURITY_PIN.trim().length > 0) return true;
+  const db = getDB();
+  return Boolean(db.ownerPinHash && db.ownerPinSalt);
+}

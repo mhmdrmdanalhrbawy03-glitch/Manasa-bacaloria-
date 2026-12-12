@@ -1,6 +1,6 @@
 {
-  "name": "",
-  "description": "",
-  "requestFramePermissions": [],
+  "name": "منصة المنارة الشاملة",
+  "description": "منصة رقمية متكاملة تجمع بين القرآن الكريم، التعليم الذكي، الألعاب التنافسية، الملفات والامتحانات، الذكاء الاصطناعي، والمجتمع الرقمي.",
+  "requestFramePermissions": ["microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
