@@ -1,10 +1,30 @@
-// In-memory session token (never stored in localStorage) + request cache & deduplication
+// Persistent session token (synced with HttpOnly cookie + localStorage) + request cache & deduplication
 import { handleStaticFallback } from './staticAdapter';
 
+const SESSION_STORAGE_KEY = 'manara_session_token_v1';
+
 let sessionTokenInMemory = '';
+try {
+  if (typeof window !== 'undefined') {
+    sessionTokenInMemory = localStorage.getItem(SESSION_STORAGE_KEY) || '';
+  }
+} catch {
+  sessionTokenInMemory = '';
+}
 
 export function setSessionToken(token: string) {
-  sessionTokenInMemory = token;
+  sessionTokenInMemory = token || '';
+  try {
+    if (typeof window !== 'undefined') {
+      if (token) {
+        localStorage.setItem(SESSION_STORAGE_KEY, token);
+      } else {
+        localStorage.removeItem(SESSION_STORAGE_KEY);
+      }
+    }
+  } catch {
+    // ignore storage blocked
+  }
 }
 
 export function getSessionToken(): string {
@@ -59,7 +79,6 @@ export async function apiFetch<T = any>(
       throw new Error('لا يوجد اتصال بالإنترنت حالياً. يرجى التحقق من الشبكة والمحاولة مجدداً.');
     }
 
-    // If running on static GitHub Pages without external API base URL, use staticAdapter directly
     if (isStaticHostMode() && url.startsWith('/api/')) {
       const staticRes = await handleStaticFallback(url, fetchOpts, sessionTokenInMemory);
       if (method === 'GET' && cacheTtlMs > 0) {
@@ -81,11 +100,14 @@ export async function apiFetch<T = any>(
       headers['Authorization'] = `Bearer ${sessionTokenInMemory}`;
     }
 
-    const resp = await fetch(fullUrl, { ...fetchOpts, headers });
+    const resp = await fetch(fullUrl, {
+      credentials: 'include',
+      ...fetchOpts,
+      headers,
+    });
     const contentType = resp.headers.get('content-type') || '';
     const text = await resp.text();
 
-    // If static server returned 404 HTML for /api/*, route transparently to staticAdapter
     if (resp.status === 404 && !contentType.includes('application/json') && url.startsWith('/api/')) {
       const staticRes = await handleStaticFallback(url, fetchOpts, sessionTokenInMemory);
       if (method === 'GET' && cacheTtlMs > 0) {

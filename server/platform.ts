@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import {
+  clearSessionCookie,
   ensureFirebaseUserInDB,
   generateAiId,
   hashSecret,
@@ -11,6 +12,7 @@ import {
   requirePermission,
   resolveUserPermissions,
   sanitizeUserForClient,
+  setSessionCookie,
   signSessionToken,
   verifyFirebaseIdToken,
   verifyOwnerSecondaryPin,
@@ -45,12 +47,133 @@ router.post('/auth/firebase-sync', async (req, res) => {
   }
   const sessionToken = signSessionToken(user.uid);
   const permissions = resolveUserPermissions(user);
+  setSessionCookie(res, req, sessionToken);
   res.json({
     user: sanitizeUserForClient(user, true),
     permissions,
     sessionToken,
     ownerPinConfigured: isOwnerSecondaryPinConfigured(),
   });
+});
+
+// Register with Email & Password
+router.post('/auth/email-register', (req, res) => {
+  const { displayName, email, password } = req.body || {};
+  const cleanName = String(displayName || '').trim();
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanPass = String(password || '');
+
+  if (cleanName.length < 2 || !cleanEmail.includes('@') || cleanPass.length < 6) {
+    res.status(400).json({ error: 'يرجى إدخال الاسم، بريد إلكتروني صحيح، وكلمة مرور لا تقل عن 6 أحرف.' });
+    return;
+  }
+  if (cleanEmail === 'alherbawy550@gmail.com') {
+    res.status(403).json({ error: 'حساب المالك الرئيسي يُسجل عبر مصادقة Google الرسمية لضمان الأمان الكامل.' });
+    return;
+  }
+
+  const db = getDB();
+  if (db.platformConfig.registrationOpen === false) {
+    res.status(403).json({ error: 'تم إغلاق التسجيل الجديد مؤقتاً من قِبل إدارة المنصة.' });
+    return;
+  }
+  const emailTaken = Object.values(db.users).some((u) => (u.email || '').toLowerCase() === cleanEmail);
+  if (emailTaken) {
+    res.status(409).json({ error: 'البريد الإلكتروني مسجل مسبقاً، يرجى تسجيل الدخول.' });
+    return;
+  }
+
+  const uid = `usr_${crypto.randomBytes(8).toString('hex')}`;
+  const aiId = generateAiId();
+  const { hash, salt } = hashSecret(cleanPass);
+  const now = new Date().toISOString();
+  const baseSlug = cleanEmail.split('@')[0].replace(/[^a-z0-9_.-]/g, '').slice(0, 18) || 'user';
+  const username = `${baseSlug}_${crypto.randomInt(100, 999)}`;
+
+  const user: ServerUser = {
+    uid,
+    email: cleanEmail,
+    aiId,
+    username,
+    displayName: cleanName,
+    avatarUrl: '',
+    coverUrl: '/src/assets/images/digital_city_cover_1797110255819.jpg',
+    bio: 'عضو في منصة المنارة الشاملة',
+    tier: 0,
+    isTeacher: false,
+    roleName: 'طالب / عضو',
+    isVerified: false,
+    isSuspended: false,
+    points: 50,
+    level: 1,
+    studyMinutes: 0,
+    quranHifzCount: 0,
+    privacyLevel: 'public',
+    badges: ['عضو جديد'],
+    ownedRewards: [],
+    passwordHash: hash,
+    passwordSalt: salt,
+    storageUsedBytes: 0,
+    storageQuotaBytes: 50 * 1024 * 1024,
+    wirdReminderTime: '06:00',
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  db.users[uid] = user;
+  db.aiIdToUid[aiId] = uid;
+  saveDB(db);
+
+  const sessionToken = signSessionToken(uid);
+  setSessionCookie(res, req, sessionToken);
+  res.status(201).json({
+    user: sanitizeUserForClient(user, true),
+    permissions: resolveUserPermissions(user),
+    sessionToken,
+    ownerPinConfigured: isOwnerSecondaryPinConfigured(),
+  });
+});
+
+// Login with Email & Password (supports also username or AI ID if password set)
+router.post('/auth/email-login', (req, res) => {
+  const { email, password } = req.body || {};
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanPass = String(password || '');
+  if (!cleanEmail || !cleanPass) {
+    res.status(400).json({ error: 'البريد الإلكتروني وكلمة المرور مطلوبان.' });
+    return;
+  }
+
+  const db = getDB();
+  const user = Object.values(db.users).find(
+    (u) => (u.email || '').toLowerCase() === cleanEmail || u.username.toLowerCase() === cleanEmail
+  );
+  if (!user) {
+    res.status(401).json({ error: 'لا يوجد حساب مطابق لهذا البريد الإلكتروني.' });
+    return;
+  }
+  if (user.isSuspended) {
+    res.status(403).json({ error: 'تم إيقاف هذا الحساب من قِبل الإدارة.' });
+    return;
+  }
+  if (!user.passwordHash || !user.passwordSalt || !verifySecret(cleanPass, user.passwordHash, user.passwordSalt)) {
+    res.status(401).json({ error: 'كلمة المرور غير صحيحة أو أن الحساب مسجل عبر Google / AI ID.' });
+    return;
+  }
+
+  const sessionToken = signSessionToken(user.uid);
+  setSessionCookie(res, req, sessionToken);
+  res.json({
+    user: sanitizeUserForClient(user, true),
+    permissions: resolveUserPermissions(user),
+    sessionToken,
+    ownerPinConfigured: isOwnerSecondaryPinConfigured(),
+  });
+});
+
+router.post('/auth/logout', (req, res) => {
+  clearSessionCookie(res, req);
+  res.json({ ok: true });
 });
 
 // Independent AI ID Account Registration (for independent account system)
@@ -112,6 +235,7 @@ router.post('/auth/ai-id-register', (req, res) => {
   saveDB(db);
 
   const sessionToken = signSessionToken(uid);
+  setSessionCookie(res, req, sessionToken);
   res.status(201).json({
     user: sanitizeUserForClient(user, true),
     permissions: resolveUserPermissions(user),
@@ -140,6 +264,7 @@ router.post('/auth/ai-id-login', (req, res) => {
     return;
   }
   const sessionToken = signSessionToken(user.uid);
+  setSessionCookie(res, req, sessionToken);
   res.json({
     user: sanitizeUserForClient(user, true),
     permissions: resolveUserPermissions(user),
@@ -166,9 +291,12 @@ router.post('/auth/set-pin', requireAuth, (req: AuthenticatedRequest, res) => {
 });
 
 router.get('/auth/me', requireAuth, (req: AuthenticatedRequest, res) => {
+  const freshToken = signSessionToken(req.user!.uid);
+  setSessionCookie(res, req, freshToken);
   res.json({
     user: sanitizeUserForClient(req.user!, true),
     permissions: req.permissions,
+    sessionToken: freshToken,
     ownerPinConfigured: isOwnerSecondaryPinConfigured(),
   });
 });
@@ -1320,6 +1448,85 @@ router.post('/admin/backup/restore', requireOwner, (req: AuthenticatedRequest, r
     details: 'تمت استعادة البيانات بنجاح',
   });
   res.json({ ok: true });
+});
+
+// ADMIN / OWNER: Global Notification Broadcast
+router.post('/admin/notifications/broadcast', requirePermission('canSendGlobalNotifications'), (req: AuthenticatedRequest, res) => {
+  const { title, body, targetTier } = req.body || {};
+  if (!title || !body) {
+    res.status(400).json({ error: 'عنوان الإشعار ومحتواه مطلوبان.' });
+    return;
+  }
+  const db = getDB();
+  const usersList = Object.values(db.users);
+  let sentCount = 0;
+  const now = new Date().toISOString();
+  for (const u of usersList) {
+    if (targetTier === 'mods' && u.tier < 1) continue;
+    if (targetTier === 'teachers' && !u.isTeacher) continue;
+    db.notifications.unshift({
+      id: `notif_${Date.now()}_${sentCount}`,
+      recipientUid: u.uid,
+      title: String(title).slice(0, 120),
+      body: String(body).slice(0, 600),
+      category: 'broadcast',
+      isRead: false,
+      createdAt: now,
+    });
+    sentCount++;
+  }
+  appendAuditLog({
+    actorUid: req.user!.uid,
+    actorAiId: req.user!.aiId,
+    actorName: req.user!.displayName,
+    action: 'إرسال إشعار جماعي',
+    targetType: 'notification',
+    details: `${title} (إلى ${sentCount} مستخدم)`,
+  });
+  saveDB(db);
+  res.json({ sentCount });
+});
+
+// ADMIN / OWNER: Content Moderation Queue & Deletion
+router.get('/admin/moderation-queue', requirePermission('canDeleteContent'), (_req, res) => {
+  const db = getDB();
+  res.json({
+    posts: db.posts.slice(0, 30),
+    courses: db.courses.slice(0, 30),
+    exams: db.exams.slice(0, 30),
+    files: db.files.slice(0, 30),
+  });
+});
+
+router.delete('/admin/content/:kind/:id', requirePermission('canDeleteContent'), (req: AuthenticatedRequest, res) => {
+  const { kind, id } = req.params;
+  const db = getDB();
+  let removed = false;
+  if (kind === 'post') {
+    const idx = db.posts.findIndex((p) => p.id === id);
+    if (idx >= 0) { db.posts.splice(idx, 1); removed = true; }
+  } else if (kind === 'course') {
+    const idx = db.courses.findIndex((c) => c.id === id);
+    if (idx >= 0) { db.courses.splice(idx, 1); removed = true; }
+  } else if (kind === 'exam') {
+    const idx = db.exams.findIndex((e) => e.id === id);
+    if (idx >= 0) { db.exams.splice(idx, 1); removed = true; }
+  }
+  if (!removed) {
+    res.status(404).json({ error: 'العنصر غير موجود.' });
+    return;
+  }
+  appendAuditLog({
+    actorUid: req.user!.uid,
+    actorAiId: req.user!.aiId,
+    actorName: req.user!.displayName,
+    action: 'حذف محتوى إداري',
+    targetType: String(kind),
+    targetId: String(id),
+    details: `تم حذف ${kind} (${id})`,
+  });
+  saveDB(db);
+  res.json({ deleted: true });
 });
 
 export default router;

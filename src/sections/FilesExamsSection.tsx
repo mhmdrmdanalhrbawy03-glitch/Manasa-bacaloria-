@@ -280,23 +280,29 @@ export default function FilesExamsSection({
   return (
     <div className="min-h-screen bg-[#0F1115] text-slate-100 pb-24">
       {/* Obsidian Black, Gray & Gold Hero Banner */}
-      <div className="relative overflow-hidden border-b border-[#D4AF37]/25">
+      <div className="relative overflow-hidden border-b border-[#D4AF37]/25 bg-[#0A0C0F]">
         <img
           src={resolveAssetUrl('/src/assets/images/files_exams_banner_1797110257162.jpg')}
           alt="الملفات والامتحانات"
           loading="lazy"
           referrerPolicy="no-referrer"
-          className="w-full h-44 sm:h-56 object-cover opacity-40"
+          className="w-full h-48 sm:h-60 object-cover opacity-45"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0F1115] via-[#0F1115]/75 to-transparent" />
-        <div className="absolute inset-0 max-w-7xl mx-auto px-4 sm:px-6 flex flex-col justify-end pb-5">
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0F1115] via-[#0F1115]/70 to-[#0F1115]/20" />
+        <div className="absolute inset-0 max-w-7xl mx-auto px-4 sm:px-6 flex flex-col justify-end pb-6">
           <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <p className="text-xs text-[#D4AF37] font-semibold mb-1">القسم الرابع · 50 نظاماً للملفات وبوابة الاختبارات</p>
-              <h1 className="text-2xl sm:text-3xl font-bold text-white">المكتبة المركزية للملفات وبوابة الامتحانات</h1>
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-2 rounded-lg border border-[#D4AF37]/35 bg-[#0F1115]/80 px-2.5 py-1 text-[11px] font-bold text-[#D4AF37] backdrop-blur-sm">
+                <span>القسم الرابع</span>
+                <span>·</span>
+                <span>المكتبة المركزية للملفات وبوابة الامتحانات الذكية</span>
+              </div>
+              <h1 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
+                المكتبة الرقمية وبوابة الامتحانات
+              </h1>
             </div>
             {user && (
-              <div className="px-3.5 py-2 rounded-xl bg-[#1C2028] border border-[#D4AF37]/30 text-xs font-mono-num">
+              <div className="px-4 py-2.5 rounded-xl bg-[#1C2028]/90 border border-[#D4AF37]/35 text-xs font-mono-num backdrop-blur-sm shadow-lg">
                 المساحة التخزينية: <span className="text-[#D4AF37] font-bold">{usedMb}</span> / {quotaMb} MB
               </div>
             )}
@@ -305,7 +311,7 @@ export default function FilesExamsSection({
       </div>
 
       {/* Sub-navigation */}
-      <div className="sticky top-14 z-20 bg-[#15181E]/95 backdrop-blur border-b border-white/10">
+      <div className="sticky top-14 z-20 bg-[#14171D]/95 backdrop-blur-xl border-b border-white/10 shadow-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-2 overflow-x-auto py-2.5">
           {[
             { id: 'files', label: 'مكتبة الملفات والمجلدات', icon: FileText },
@@ -319,8 +325,8 @@ export default function FilesExamsSection({
               <button
                 key={t.id}
                 onClick={() => setActiveTab(t.id as PortalTab)}
-                className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors ${
-                  activeTab === t.id ? 'bg-[#D4AF37] text-[#0F1115]' : 'text-slate-300 hover:bg-[#1C2028]'
+                className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 whitespace-nowrap shrink-0 transition-all ${
+                  activeTab === t.id ? 'bg-[#D4AF37] text-[#0F1115] shadow-sm' : 'text-slate-300 hover:bg-[#1C2028]'
                 }`}
               >
                 <Icon className="w-4 h-4" />

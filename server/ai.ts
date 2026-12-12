@@ -1,12 +1,14 @@
 import { Router } from 'express';
 import { GoogleGenAI, Type } from '@google/genai';
-import { requireAuth, type AuthenticatedRequest } from './auth.ts';
+import { optionalAuth, requireAuth, type AuthenticatedRequest } from './auth.ts';
 import { getDB, saveDB } from './store.ts';
 
 const router = Router();
 
+const SERVER_AI_KEY = process.env.MANARA_AI_API_KEY || process.env.GEMINI_API_KEY;
+
 const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
+  apiKey: SERVER_AI_KEY,
   httpOptions: {
     headers: {
       'User-Agent': 'aistudio-build',
@@ -15,7 +17,7 @@ const ai = new GoogleGenAI({
 });
 
 const ttsAi = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
+  apiKey: SERVER_AI_KEY,
   apiVersion: 'v1beta',
   httpOptions: {
     headers: {
@@ -30,13 +32,13 @@ function checkAndIncrementAiQuota(req: AuthenticatedRequest): { ok: boolean; err
   if (!settings.enabled && req.user?.tier !== 1) {
     return { ok: false, error: 'تم تعطيل خدمات الذكاء الاصطناعي مؤقتاً من قِبل المالك.' };
   }
-  const uid = req.user?.uid || 'anon';
+  const uid = req.user?.uid || `guest_${req.ip || 'anon'}`;
   const today = new Date().toISOString().slice(0, 10);
   if (!db.aiUsageDaily[today]) db.aiUsageDaily[today] = {};
   const used = db.aiUsageDaily[today][uid] || 0;
-  const limit = req.user?.tier === 1 ? 10000 : (settings.dailyLimitPerUser || 50);
+  const limit = req.user?.tier === 1 ? 10000 : req.user ? (settings.dailyLimitPerUser || 50) : 15;
   if (used >= limit) {
-    return { ok: false, error: `تم استهلاك الحد اليومي لاستخدام الذكاء الاصطناعي (${limit} طلب).` };
+    return { ok: false, error: `تم استهلاك الحد اليومي لاستخدام الذكاء الاصطناعي (${limit} طلب). سجل الدخول للحصول على حد أعلى.` };
   }
   db.aiUsageDaily[today][uid] = used + 1;
   saveDB(db);
@@ -44,7 +46,7 @@ function checkAndIncrementAiQuota(req: AuthenticatedRequest): { ok: boolean; err
 }
 
 // Central AI Assistant, In-Lesson, In-Exam, Quran & Tafsir Scholar
-router.post('/chat', requireAuth, async (req: AuthenticatedRequest, res) => {
+router.post('/chat', optionalAuth, async (req: AuthenticatedRequest, res) => {
   const quota = checkAndIncrementAiQuota(req);
   if (!quota.ok) {
     res.status(429).json({ error: quota.error });
@@ -89,7 +91,7 @@ router.post('/chat', requireAuth, async (req: AuthenticatedRequest, res) => {
 });
 
 // Summarize text/file or generate mindmap / flashcards
-router.post('/summarize', requireAuth, async (req: AuthenticatedRequest, res) => {
+router.post('/summarize', optionalAuth, async (req: AuthenticatedRequest, res) => {
   const quota = checkAndIncrementAiQuota(req);
   if (!quota.ok) {
     res.status(429).json({ error: quota.error });
@@ -206,7 +208,7 @@ router.post('/generate-questions', requireAuth, async (req: AuthenticatedRequest
 });
 
 // Translate content
-router.post('/translate', requireAuth, async (req: AuthenticatedRequest, res) => {
+router.post('/translate', optionalAuth, async (req: AuthenticatedRequest, res) => {
   const quota = checkAndIncrementAiQuota(req);
   if (!quota.ok) {
     res.status(429).json({ error: quota.error });
@@ -230,7 +232,7 @@ router.post('/translate', requireAuth, async (req: AuthenticatedRequest, res) =>
 });
 
 // Text-to-Speech (TTS)
-router.post('/tts', requireAuth, async (req: AuthenticatedRequest, res) => {
+router.post('/tts', optionalAuth, async (req: AuthenticatedRequest, res) => {
   const db = getDB();
   if (!db.platformConfig.aiSettings.allowVoiceTTS && req.user?.tier !== 1) {
     res.status(403).json({ error: 'خدمة تحويل النص إلى صوت معطلة حالياً.' });

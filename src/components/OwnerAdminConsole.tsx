@@ -1,18 +1,23 @@
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Activity,
+  BellRing,
   BookOpen,
   Bot,
   Check,
   Crown,
   Database,
   Download,
+  FileSpreadsheet,
   Flag,
   KeyRound,
   LayoutGrid,
+  Megaphone,
   Plus,
   Shield,
+  ShieldAlert,
   Sliders,
+  Trash2,
   Upload,
   Users,
   X,
@@ -29,7 +34,16 @@ interface Props {
   onConfigUpdated: (cfg: PlatformConfig) => void;
 }
 
-type AdminTab = 'kpis' | 'roles' | 'users' | 'sections' | 'ai' | 'quran_admin' | 'reports' | 'security';
+type AdminTab =
+  | 'kpis'
+  | 'roles'
+  | 'users'
+  | 'sections'
+  | 'broadcast_mod'
+  | 'ai'
+  | 'quran_admin'
+  | 'reports'
+  | 'security';
 
 const PERMISSION_LABELS: Array<{ key: keyof RolePermissions; label: string }> = [
   { key: 'canManageSections', label: 'إدارة الأقسام الرئيسية والصفحات' },
@@ -72,6 +86,18 @@ export default function OwnerAdminConsole({
   const [suggestions, setSuggestions] = useState<any[]>([]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [ownerPinConfigured, setOwnerPinConfigured] = useState(false);
+
+  // Moderation queue
+  const [modQueue, setModQueue] = useState<{ posts: any[]; courses: any[]; exams: any[] }>({
+    posts: [],
+    courses: [],
+    exams: [],
+  });
+
+  // Global notification broadcaster
+  const [notifTitle, setNotifTitle] = useState('');
+  const [notifBody, setNotifBody] = useState('');
+  const [notifAudience, setNotifAudience] = useState<'all' | 'teachers' | 'moderators'>('all');
 
   // Secondary PIN input for sensitive OWNER actions
   const [ownerPinInput, setOwnerPinInput] = useState('');
@@ -135,7 +161,10 @@ export default function OwnerAdminConsole({
     setLoading(true);
     setError('');
     try {
-      const data = await apiFetch<any>('/api/platform/admin/dashboard');
+      const [data, queue] = await Promise.all([
+        apiFetch<any>('/api/platform/admin/dashboard'),
+        apiFetch<any>('/api/platform/admin/moderation-queue').catch(() => ({ posts: [], courses: [], exams: [] })),
+      ]);
       setMetrics(data.metrics || {});
       setUsersList(data.users || []);
       setRolesList(data.roles || []);
@@ -143,6 +172,11 @@ export default function OwnerAdminConsole({
       setSuggestions(data.suggestions || []);
       setAuditLogs(data.auditLogs || []);
       setOwnerPinConfigured(Boolean(data.ownerPinConfigured));
+      setModQueue({
+        posts: queue.posts || [],
+        courses: queue.courses || [],
+        exams: queue.exams || [],
+      });
     } catch (e: any) {
       setError(e.message || 'تعذر تحميل لوحة التحكم الإدارية.');
     } finally {
@@ -214,6 +248,38 @@ export default function OwnerAdminConsole({
     }
   };
 
+  const sendBroadcastNotification = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!notifTitle.trim() || !notifBody.trim()) return;
+    setError('');
+    try {
+      const res = await apiFetch<{ deliveredCount: number }>('/api/platform/admin/notifications/broadcast', {
+        method: 'POST',
+        body: JSON.stringify({ title: notifTitle.trim(), body: notifBody.trim(), audience: notifAudience }),
+      });
+      setNotifTitle('');
+      setNotifBody('');
+      setNotice(`تم إرسال الإشعار الإداري بنجاح إلى ${res.deliveredCount} حساب.`);
+    } catch (e: any) {
+      setError(e.message);
+    }
+  };
+
+  const deleteModeratedContent = async (kind: 'post' | 'course' | 'exam', id: string) => {
+    setError('');
+    try {
+      await apiFetch(`/api/platform/admin/content/${kind}/${id}`, { method: 'DELETE' });
+      setModQueue((prev) => ({
+        posts: kind === 'post' ? prev.posts.filter((p) => p.id !== id) : prev.posts,
+        courses: kind === 'course' ? prev.courses.filter((c) => c.id !== id) : prev.courses,
+        exams: kind === 'exam' ? prev.exams.filter((e) => e.id !== id) : prev.exams,
+      }));
+      setNotice('تم حذف العنصر من المنصة وتسجيل الإجراء في سجل التدقيق.');
+    } catch (e: any) {
+      setError(e.message);
+    }
+  };
+
   const setupOwnerPin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -266,6 +332,28 @@ export default function OwnerAdminConsole({
     }
   };
 
+  const exportUsersCsv = () => {
+    const header = ['AI_ID', 'DisplayName', 'Email', 'Role', 'Tier', 'Points', 'Status'];
+    const rows = usersList.map((u) => [
+      u.aiId,
+      `"${String(u.displayName).replace(/"/g, '""')}"`,
+      u.email || '',
+      `"${String(u.roleName).replace(/"/g, '""')}"`,
+      String(u.tier),
+      String(u.points),
+      u.isSuspended ? 'Suspended' : 'Active',
+    ]);
+    const csv = '\uFEFF' + [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `almanara-users-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setNotice('تم تصدير تقرير المستخدمين بصيغة CSV.');
+  };
+
   const downloadBackup = async () => {
     try {
       const data = await apiFetch<any>('/api/platform/admin/backup');
@@ -306,21 +394,37 @@ export default function OwnerAdminConsole({
     return `${u.displayName} ${u.aiId} ${u.email || ''} ${u.roleName}`.toLowerCase().includes(q);
   });
 
+  const navItems = [
+    { id: 'kpis', label: 'المؤشرات والتقارير', icon: Activity, show: true },
+    { id: 'users', label: 'المستخدمون والمشرفون', icon: Users, show: permissions.canManageUsers || isOwner },
+    { id: 'roles', label: 'الدرجات الـ10 والأدوار', icon: Shield, show: true },
+    { id: 'sections', label: 'النظام والأقسام والصفحات', icon: LayoutGrid, show: permissions.canManageSections || permissions.canEditUI || isOwner },
+    { id: 'broadcast_mod', label: 'الإشعارات والرقابة', icon: BellRing, show: permissions.canSendGlobalNotifications || permissions.canDeleteContent || isOwner },
+    { id: 'ai', label: 'الذكاء الاصطناعي', icon: Bot, show: permissions.canManageAI || isOwner },
+    { id: 'quran_admin', label: 'إضافات القرآن', icon: BookOpen, show: permissions.canAddReciters || permissions.canAddSurahs || isOwner },
+    { id: 'reports', label: 'البلاغات والاقتراحات', icon: Flag, show: permissions.canReviewReports || isOwner },
+    { id: 'security', label: 'الأمان والنسخ الاحتياطي', icon: KeyRound, show: permissions.canViewAuditLogs || permissions.canManageBackups || isOwner },
+  ].filter((t) => t.show);
+
+  const totalUsersSafe = Math.max(1, metrics.totalUsers || usersList.length || 1);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 sm:p-5 backdrop-blur-sm">
-      <div className="flex h-[92vh] w-full max-w-7xl flex-col overflow-hidden rounded-2xl border border-amber-500/40 bg-zinc-950 text-zinc-100 shadow-2xl">
-        {/* Top Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 bg-zinc-900 px-5 py-3.5">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2 sm:p-5 backdrop-blur-md">
+      <div className="flex h-[93vh] w-full max-w-7xl flex-col overflow-hidden rounded-3xl border border-amber-500/35 bg-[#0C0F16] text-zinc-100 shadow-2xl">
+        {/* Top Executive Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 bg-gradient-to-l from-[#121622] to-[#0C0F16] px-5 py-3.5">
           <div className="flex items-center gap-3">
-            <Crown className="h-6 w-6 text-amber-400" />
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-amber-400/40 bg-amber-500/15">
+              <Crown className="h-5 w-5 text-amber-400" />
+            </div>
             <div>
-              <h2 className="text-lg font-bold text-amber-300">
-                لوحة السيطرة العليا والإدارة ({user?.roleName})
+              <h2 className="text-base sm:text-lg font-bold text-amber-300">
+                مركز السيطرة الإداري ({user?.roleName})
               </h2>
-              <p className="text-xs text-zinc-400">
+              <p className="text-[11px] text-zinc-400">
                 {isOwner
-                  ? 'صلاحيات المالك الرئيسي المطلقة (Tier 1) — التحكم الكامل في المنصة والمشرفين والنسخ الاحتياطي'
-                  : 'لوحة الإدارة المحددة وفق درجة الإشراف المعتمدة'}
+                  ? 'صلاحيات المالك الرئيسي المطلقة (Tier 1) — إدارة فورية وشاملة للمنصة'
+                  : 'لوحة الإدارة وفق الصلاحيات المعتمدة'}
               </p>
             </div>
           </div>
@@ -332,12 +436,19 @@ export default function OwnerAdminConsole({
                 value={ownerPinInput}
                 onChange={(e) => setOwnerPinInput(e.target.value)}
                 placeholder="PIN المالك للعمليات الحساسة"
-                className="w-48 rounded-lg border border-amber-500/40 bg-zinc-950 px-3 py-1.5 text-xs text-amber-200 placeholder:text-zinc-500"
+                className="w-44 rounded-xl border border-amber-500/40 bg-zinc-950 px-3 py-1.5 text-xs text-amber-200 placeholder:text-zinc-500"
               />
             )}
             <button
+              onClick={exportUsersCsv}
+              className="hidden sm:flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-semibold hover:border-amber-400"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-400" />
+              <span>تصدير CSV</span>
+            </button>
+            <button
               onClick={onClose}
-              className="rounded-lg border border-zinc-700 p-2 text-zinc-300 hover:bg-zinc-800"
+              className="rounded-xl border border-zinc-700 p-2 text-zinc-300 hover:bg-zinc-800"
               aria-label="إغلاق لوحة الإدارة"
             >
               <X className="h-5 w-5" />
@@ -345,824 +456,968 @@ export default function OwnerAdminConsole({
           </div>
         </div>
 
-        {/* Navigation Tabs */}
-        <div className="flex items-center gap-2 overflow-x-auto border-b border-zinc-800 bg-zinc-900/60 px-5 py-2.5">
-          {[
-            { id: 'kpis', label: 'المؤشرات المباشرة', icon: Activity, show: true },
-            { id: 'roles', label: 'الدرجات الـ10 وبناء الأدوار', icon: Shield, show: true },
-            { id: 'users', label: 'إدارة المستخدمين والمشرفين', icon: Users, show: permissions.canManageUsers || isOwner },
-            { id: 'sections', label: 'الأقسام والصفحات والهوية', icon: LayoutGrid, show: permissions.canManageSections || permissions.canEditUI || isOwner },
-            { id: 'ai', label: 'التحكم في الذكاء الاصطناعي', icon: Bot, show: permissions.canManageAI || isOwner },
-            { id: 'quran_admin', label: 'إضافات القرآن الكريم', icon: BookOpen, show: permissions.canAddReciters || permissions.canAddSurahs || isOwner },
-            { id: 'reports', label: 'البلاغات والاقتراحات', icon: Flag, show: permissions.canReviewReports || isOwner },
-            { id: 'security', label: 'الأمان والسجلات والنسخ الاحتياطي', icon: KeyRound, show: permissions.canViewAuditLogs || permissions.canManageBackups || isOwner },
-          ]
-            .filter((t) => t.show)
-            .map((item) => {
+        <div className="flex flex-1 min-h-0 flex-col lg:flex-row">
+          {/* Executive Sidebar (Desktop) / Horizontal Scroll Strip (Mobile) */}
+          <aside className="flex lg:w-64 shrink-0 flex-row lg:flex-col gap-1.5 overflow-x-auto lg:overflow-y-auto border-b lg:border-b-0 lg:border-l border-zinc-800 bg-[#10141E] p-3">
+            {navItems.map((item) => {
               const Icon = item.icon;
               const active = tab === item.id;
               return (
                 <button
                   key={item.id}
                   onClick={() => setTab(item.id as AdminTab)}
-                  className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold whitespace-nowrap shrink-0 transition ${
+                  className={`flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-bold whitespace-nowrap shrink-0 transition-all text-right ${
                     active
-                      ? 'bg-amber-500 text-zinc-950'
-                      : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
+                      ? 'bg-gradient-to-l from-amber-500 to-amber-400 text-zinc-950 shadow-md'
+                      : 'text-zinc-300 hover:bg-zinc-800/80 hover:text-white'
                   }`}
                 >
-                  <Icon className="h-4 w-4" />
+                  <Icon className="h-4 w-4 shrink-0" />
                   <span>{item.label}</span>
                 </button>
               );
             })}
-        </div>
+          </aside>
 
-        {error && (
-          <div className="mx-5 mt-3 rounded-lg border border-rose-700 bg-rose-950/70 px-4 py-2 text-sm text-rose-200">
-            {error}
-          </div>
-        )}
-        {notice && (
-          <div className="mx-5 mt-3 flex items-center justify-between rounded-lg border border-emerald-700 bg-emerald-950/70 px-4 py-2 text-sm text-emerald-200">
-            <span>{notice}</span>
-            <button onClick={() => setNotice('')} className="text-xs underline">إخفاء</button>
-          </div>
-        )}
-
-        {/* Content */}
-        <div className="flex-1 overflow-y-auto p-5">
-          {loading && <div className="py-8 text-center text-sm text-zinc-400">جاري تحميل لوحة التحكم...</div>}
-
-          {/* TAB 1: KPIs */}
-          {tab === 'kpis' && (
-            <div className="space-y-6">
-              <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-                {[
-                  { label: 'إجمالي المستخدمين', value: metrics.totalUsers ?? 0 },
-                  { label: 'الحسابات النشطة', value: metrics.activeUsers ?? 0 },
-                  { label: 'المشرفون المعينون', value: metrics.moderatorsCount ?? 0 },
-                  { label: 'المعلمون المعتمدون', value: metrics.teachersCount ?? 0 },
-                  { label: 'الملفات المرفوعة', value: metrics.filesCount ?? 0 },
-                  { label: 'المساحة المستخدمة', value: `${Math.round((metrics.totalStorageBytes || 0) / 1024)} KB` },
-                  { label: 'الامتحانات المتاحة', value: metrics.examsCount ?? 0 },
-                  { label: 'طلبات AI اليوم', value: metrics.todayAiCalls ?? 0 },
-                ].map((kpi) => (
-                  <div key={kpi.label} className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">
-                    <div className="text-xs text-zinc-400">{kpi.label}</div>
-                    <div className="mt-2 font-mono text-2xl font-bold text-amber-400 tabular-nums">
-                      {kpi.value}
-                    </div>
-                  </div>
-                ))}
+          {/* Main Workspace */}
+          <div className="flex-1 overflow-y-auto p-5 space-y-5">
+            {error && (
+              <div className="rounded-xl border border-rose-700 bg-rose-950/70 px-4 py-2.5 text-sm text-rose-200">
+                {error}
               </div>
-
-              <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">
-                <h3 className="mb-3 font-bold text-amber-300">حماية المالك الدائمة</h3>
-                <ul className="space-y-1.5 text-sm text-zinc-300">
-                  <li>· حساب المالك الرئيسي (<span className="font-mono text-amber-300">alherbawy550@gmail.com</span>) محصّن على مستوى الخادم وقاعدة البيانات.</li>
-                  <li>· لا يمكن لأي مشرف أو مدير عام تعديل أو إيقاف أو سحب صلاحيات المالك الرئيسي أو إنشاء مالك ثانٍ.</li>
-                  <li>· يتم تسجيل كافة العمليات الحساسة تلقائياً في سجل التدقيق غير القابل للتعديل.</li>
-                </ul>
+            )}
+            {notice && (
+              <div className="flex items-center justify-between rounded-xl border border-emerald-700 bg-emerald-950/70 px-4 py-2.5 text-sm text-emerald-200">
+                <span>{notice}</span>
+                <button onClick={() => setNotice('')} className="text-xs underline">إخفاء</button>
               </div>
-            </div>
-          )}
+            )}
 
-          {/* TAB 2: 10 ROLES & CUSTOM ROLE BUILDER */}
-          {tab === 'roles' && (
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              <div className="space-y-3">
-                <h3 className="font-bold text-amber-300">الدرجات الإدارية الـ10 والدرجات المخصصة</h3>
-                <div className="space-y-2.5">
-                  {rolesList.map((role) => (
-                    <div key={role.id} className="rounded-xl border border-zinc-800 bg-zinc-900 p-3.5">
-                      <div className="flex items-center justify-between">
-                        <div className="font-bold text-white">
-                          الدرجة {role.tier}: {role.name}
-                        </div>
-                        <span className="text-xs text-amber-400">
-                          {role.isCustom ? 'درجة مخصصة' : 'درجة أساسية'}
-                        </span>
+            {loading && <div className="py-6 text-center text-sm text-zinc-400">جاري تحديث بيانات لوحة التحكم...</div>}
+
+            {/* TAB 1: KPIs */}
+            {tab === 'kpis' && (
+              <div className="space-y-6">
+                <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+                  {[
+                    { label: 'إجمالي المستخدمين', value: metrics.totalUsers ?? 0 },
+                    { label: 'الحسابات النشطة', value: metrics.activeUsers ?? 0 },
+                    { label: 'المشرفون المعينون', value: metrics.moderatorsCount ?? 0 },
+                    { label: 'المعلمون المعتمدون', value: metrics.teachersCount ?? 0 },
+                    { label: 'الملفات المرفوعة', value: metrics.filesCount ?? 0 },
+                    { label: 'المساحة المستخدمة', value: `${Math.round((metrics.totalStorageBytes || 0) / 1024)} KB` },
+                    { label: 'الامتحانات المتاحة', value: metrics.examsCount ?? 0 },
+                    { label: 'طلبات AI اليوم', value: metrics.todayAiCalls ?? 0 },
+                  ].map((kpi) => (
+                    <div key={kpi.label} className="rounded-2xl border border-zinc-800 bg-[#121622] p-4">
+                      <div className="text-xs text-zinc-400">{kpi.label}</div>
+                      <div className="mt-2 font-mono text-2xl font-bold text-amber-400 tabular-nums">
+                        {kpi.value}
                       </div>
-                      <p className="mt-1 text-xs text-zinc-400">{role.description}</p>
                     </div>
                   ))}
                 </div>
-              </div>
 
-              {isOwner && (
-                <form onSubmit={createCustomRole} className="space-y-4 rounded-xl border border-amber-500/30 bg-zinc-900 p-4">
-                  <h3 className="flex items-center gap-2 font-bold text-amber-300">
-                    <Plus className="h-4 w-4" />
-                    <span>بناء درجة إشراف مخصصة (مثل: مشرف القرآن)</span>
-                  </h3>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <input
-                      value={roleName}
-                      onChange={(e) => setRoleName(e.target.value)}
-                      placeholder="اسم الدرجة (مثال: مشرف القرآن)"
-                      className="sm:col-span-2 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-                    />
-                    <input
-                      type="number"
-                      min={2}
-                      max={10}
-                      value={roleTier}
-                      onChange={(e) => setRoleTier(Number(e.target.value))}
-                      className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-                    />
+                {/* Live Distribution Progress Analytics */}
+                <div className="rounded-2xl border border-zinc-800 bg-[#121622] p-5 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-bold text-amber-300">مؤشرات التوزيع والصلاحيات</h3>
+                    <span className="text-xs text-zinc-400">تحديث لحظي</span>
                   </div>
-                  <input
-                    value={roleDesc}
-                    onChange={(e) => setRoleDesc(e.target.value)}
-                    placeholder="وصف الدور..."
-                    className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-                  />
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {PERMISSION_LABELS.map((perm) => (
-                      <label key={perm.key} className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-2 text-xs cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={rolePerms[perm.key]}
-                          onChange={(e) =>
-                            setRolePerms((prev) => ({ ...prev, [perm.key]: e.target.checked }))
-                          }
-                        />
-                        <span>{perm.label}</span>
-                      </label>
-                    ))}
-                  </div>
-                  <button
-                    type="submit"
-                    className="w-full rounded-lg bg-amber-500 py-2.5 text-sm font-bold text-zinc-950 hover:bg-amber-400"
-                  >
-                    حفظ واعتماد الدرجة المخصصة
-                  </button>
-                </form>
-              )}
-            </div>
-          )}
-
-          {/* TAB 3: USERS & MODERATORS MANAGEMENT */}
-          {tab === 'users' && (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h3 className="font-bold text-amber-300">إدارة كافة المستخدمين والمشرفين والمعلمين ({filteredUsers.length})</h3>
-                <input
-                  value={userSearch}
-                  onChange={(e) => setUserSearch(e.target.value)}
-                  placeholder="بحث بالاسم، البريد، AI ID..."
-                  className="w-72 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div className="space-y-2.5">
-                {filteredUsers.map((u) => {
-                  const isTargetOwner = u.tier === 1;
-                  return (
-                    <div key={u.uid} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-900 p-3.5">
-                      <div>
-                        <div className="flex items-center gap-2 font-bold">
-                          <span>{u.displayName}</span>
-                          {isTargetOwner && <Crown className="h-4 w-4 text-amber-400" />}
-                          {u.isVerified && <Check className="h-4 w-4 text-emerald-400" />}
+                  <div className="space-y-3 text-xs">
+                    {[
+                      { label: 'نسبة الحسابات النشطة', pct: Math.round(((metrics.activeUsers || 0) / totalUsersSafe) * 100), color: 'bg-emerald-500' },
+                      { label: 'نسبة الكادر التعليمي (المعلمين)', pct: Math.round(((metrics.teachersCount || 0) / totalUsersSafe) * 100), color: 'bg-blue-500' },
+                      { label: 'نسبة المشرفين والإداريين', pct: Math.round(((metrics.moderatorsCount || 0) / totalUsersSafe) * 100), color: 'bg-amber-400' },
+                    ].map((bar) => (
+                      <div key={bar.label} className="space-y-1">
+                        <div className="flex justify-between">
+                          <span className="text-zinc-300">{bar.label}</span>
+                          <span className="font-mono text-amber-300">{Math.min(100, bar.pct)}%</span>
                         </div>
-                        <div className="mt-0.5 text-xs text-zinc-400 font-mono">
-                          {u.aiId} · {u.roleName} · {u.email || 'AI ID'} · {u.points} نقطة
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-800">
+                          <div className={`h-full ${bar.color}`} style={{ width: `${Math.min(100, bar.pct)}%` }} />
                         </div>
                       </div>
+                    ))}
+                  </div>
+                </div>
 
-                      {!isTargetOwner ? (
-                        <div className="flex flex-wrap items-center gap-2">
-                          {isOwner && (
-                            <select
-                              value={u.customRoleId || String(u.tier)}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                if (val.startsWith('custom_')) {
-                                  manageUser(u.uid, { customRoleId: val });
-                                } else {
-                                  manageUser(u.uid, { tier: Number(val) });
-                                }
-                              }}
-                              className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs"
-                            >
-                              <option value="0">طالب / عضو (عادي)</option>
-                              {rolesList
-                                .filter((r) => r.tier > 1)
-                                .map((r) => (
-                                  <option key={r.id} value={r.isCustom ? r.id : String(r.tier)}>
-                                    الدرجة {r.tier}: {r.name}
-                                  </option>
-                                ))}
-                            </select>
-                          )}
-
-                          <button
-                            onClick={() => manageUser(u.uid, { isTeacher: !u.isTeacher })}
-                            className={`rounded-lg border px-2.5 py-1.5 text-xs ${
-                              u.isTeacher ? 'border-blue-500 bg-blue-950 text-blue-200' : 'border-zinc-700 text-zinc-300'
-                            }`}
-                          >
-                            {u.isTeacher ? 'معلم معتمد ✓' : 'ترقية كمعلم'}
-                          </button>
-
-                          <button
-                            onClick={() => manageUser(u.uid, { isVerified: !u.isVerified })}
-                            className={`rounded-lg border px-2.5 py-1.5 text-xs ${
-                              u.isVerified ? 'border-emerald-500 bg-emerald-950 text-emerald-200' : 'border-zinc-700 text-zinc-300'
-                            }`}
-                          >
-                            {u.isVerified ? 'موثق ✓' : 'توثيق'}
-                          </button>
-
-                          <button
-                            onClick={() => manageUser(u.uid, { isSuspended: !u.isSuspended })}
-                            className={`rounded-lg border px-2.5 py-1.5 text-xs ${
-                              u.isSuspended ? 'border-emerald-600 bg-emerald-900 text-white' : 'border-rose-700 text-rose-300'
-                            }`}
-                          >
-                            {u.isSuspended ? 'إعادة تفعيل' : 'إيقاف الحساب'}
-                          </button>
-                        </div>
-                      ) : (
-                        <span className="text-xs font-semibold text-amber-400">حساب المالك المحمي</span>
-                      )}
-                    </div>
-                  );
-                })}
+                <div className="rounded-2xl border border-zinc-800 bg-[#121622] p-5">
+                  <h3 className="mb-3 font-bold text-amber-300">حماية المالك الدائمة</h3>
+                  <ul className="space-y-1.5 text-sm text-zinc-300">
+                    <li>· حساب المالك الرئيسي (<span className="font-mono text-amber-300">alherbawy550@gmail.com</span>) محصّن على مستوى الخادم وقاعدة البيانات.</li>
+                    <li>· لا يمكن لأي مشرف أو مدير عام تعديل أو إيقاف أو سحب صلاحيات المالك الرئيسي أو إنشاء مالك ثانٍ.</li>
+                    <li>· يتم تسجيل كافة العمليات الحساسة تلقائياً في سجل التدقيق غير القابل للتعديل.</li>
+                  </ul>
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {/* TAB 4: SECTIONS, PAGES, THEME, ANNOUNCEMENTS, LINKS */}
-          {tab === 'sections' && (
-            <div className="space-y-6">
-              {/* Sections Order & Visibility */}
-              <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">
-                <h3 className="mb-3 font-bold text-amber-300">الأقسام الأربعة الرئيسية (الترتيب والتفعيل والألوان)</h3>
+            {/* TAB 2: 10 ROLES & CUSTOM ROLE BUILDER */}
+            {tab === 'roles' && (
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                 <div className="space-y-3">
-                  {draftConfig.sections.map((sec, idx) => (
-                    <div key={sec.id} className="grid grid-cols-1 items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-950 p-3 sm:grid-cols-6">
+                  <h3 className="font-bold text-amber-300">الدرجات الإدارية الـ10 والدرجات المخصصة</h3>
+                  <div className="space-y-2.5">
+                    {rolesList.map((role) => (
+                      <div key={role.id} className="rounded-2xl border border-zinc-800 bg-[#121622] p-4">
+                        <div className="flex items-center justify-between">
+                          <div className="font-bold text-white">
+                            الدرجة {role.tier}: {role.name}
+                          </div>
+                          <span className="text-xs text-amber-400">
+                            {role.isCustom ? 'درجة مخصصة' : 'درجة أساسية'}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs text-zinc-400">{role.description}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {isOwner && (
+                  <form onSubmit={createCustomRole} className="space-y-4 rounded-2xl border border-amber-500/30 bg-[#121622] p-5">
+                    <h3 className="flex items-center gap-2 font-bold text-amber-300">
+                      <Plus className="h-4 w-4" />
+                      <span>بناء درجة إشراف مخصصة (مثل: مشرف القرآن)</span>
+                    </h3>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                       <input
-                        value={sec.title}
-                        onChange={(e) => {
-                          const next = [...draftConfig.sections];
-                          next[idx] = { ...sec, title: e.target.value };
-                          setDraftConfig({ ...draftConfig, sections: next });
-                        }}
-                        className="sm:col-span-2 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm"
+                        value={roleName}
+                        onChange={(e) => setRoleName(e.target.value)}
+                        placeholder="اسم الدرجة (مثال: مشرف القرآن)"
+                        className="sm:col-span-2 rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
                       />
                       <input
                         type="number"
-                        min={1}
-                        max={4}
-                        value={sec.order}
-                        onChange={(e) => {
-                          const next = [...draftConfig.sections];
-                          next[idx] = { ...sec, order: Number(e.target.value) };
-                          setDraftConfig({ ...draftConfig, sections: next });
-                        }}
-                        className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm"
-                      />
-                      <label className="flex items-center gap-2 text-xs">
-                        <input
-                          type="checkbox"
-                          checked={sec.enabled}
-                          onChange={(e) => {
-                            const next = [...draftConfig.sections];
-                            next[idx] = { ...sec, enabled: e.target.checked };
-                            setDraftConfig({ ...draftConfig, sections: next });
-                          }}
-                        />
-                        <span>مفعّل</span>
-                      </label>
-                      <input
-                        type="color"
-                        value={sec.primaryColor}
-                        onChange={(e) => {
-                          const next = [...draftConfig.sections];
-                          next[idx] = { ...sec, primaryColor: e.target.value };
-                          setDraftConfig({ ...draftConfig, sections: next });
-                        }}
-                        title="اللون الأساسي"
-                      />
-                      <input
-                        type="color"
-                        value={sec.accentColor}
-                        onChange={(e) => {
-                          const next = [...draftConfig.sections];
-                          next[idx] = { ...sec, accentColor: e.target.value };
-                          setDraftConfig({ ...draftConfig, sections: next });
-                        }}
-                        title="اللون المكمل"
+                        min={2}
+                        max={10}
+                        value={roleTier}
+                        onChange={(e) => setRoleTier(Number(e.target.value))}
+                        className="rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
                       />
                     </div>
-                  ))}
-                </div>
-                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block text-xs text-zinc-400">اسم المنصة الرئيسي</label>
                     <input
-                      value={draftConfig.theme.platformName}
-                      onChange={(e) =>
-                        setDraftConfig({
-                          ...draftConfig,
-                          theme: { ...draftConfig.theme, platformName: e.target.value },
-                        })
-                      }
-                      className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+                      value={roleDesc}
+                      onChange={(e) => setRoleDesc(e.target.value)}
+                      placeholder="وصف الدور..."
+                      className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
                     />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs text-zinc-400">الخط الافتراضي للواجهة</label>
-                    <select
-                      value={draftConfig.theme.fontFamily}
-                      onChange={(e) =>
-                        setDraftConfig({
-                          ...draftConfig,
-                          theme: { ...draftConfig.theme, fontFamily: e.target.value as 'Cairo' | 'Amiri' },
-                        })
-                      }
-                      className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-                    >
-                      <option value="Cairo">Cairo (حديث وواضح)</option>
-                      <option value="Amiri">Amiri (كلاسيكي أصيل)</option>
-                    </select>
-                  </div>
-                </div>
-                <button
-                  onClick={() => saveConfig(draftConfig, true)}
-                  className="mt-4 rounded-lg bg-amber-500 px-5 py-2 text-sm font-bold text-zinc-950 hover:bg-amber-400"
-                >
-                  حفظ ونشر تغييرات الأقسام والتصميم
-                </button>
-              </div>
-
-              {/* Custom Pages + Announcements + External Links */}
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900 p-4">
-                  <h3 className="font-bold text-amber-300">إنشاء صفحة مخصصة للمنصة</h3>
-                  <input
-                    value={newPageTitle}
-                    onChange={(e) => setNewPageTitle(e.target.value)}
-                    placeholder="عنوان الصفحة..."
-                    className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-                  />
-                  <input
-                    value={newPageSlug}
-                    onChange={(e) => setNewPageSlug(e.target.value)}
-                    placeholder="المسار (slug مثل: rules)"
-                    className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-                  />
-                  <textarea
-                    value={newPageContent}
-                    onChange={(e) => setNewPageContent(e.target.value)}
-                    rows={3}
-                    placeholder="محتوى الصفحة..."
-                    className="w-full rounded-lg border border-zinc-700 bg-zinc-950 p-3 text-sm"
-                  />
-                  <button
-                    onClick={() => {
-                      if (!newPageTitle.trim()) return;
-                      const updated: PlatformConfig = {
-                        ...draftConfig,
-                        customPages: [
-                          {
-                            id: `page_${Date.now()}`,
-                            slug: newPageSlug || `page-${Date.now()}`,
-                            title: newPageTitle.trim(),
-                            content: newPageContent.trim(),
-                            sectionKey: 'all',
-                            enabled: true,
-                            createdAt: new Date().toISOString(),
-                          },
-                          ...draftConfig.customPages,
-                        ],
-                      };
-                      setNewPageTitle('');
-                      setNewPageSlug('');
-                      setNewPageContent('');
-                      saveConfig(updated, false);
-                    }}
-                    className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white"
-                  >
-                    إضافة الصفحة
-                  </button>
-                </div>
-
-                <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900 p-4">
-                  <h3 className="font-bold text-amber-300">نشر إعلان عام أو فعالية أو رابط خارجي</h3>
-                  <input
-                    value={newAnnTitle}
-                    onChange={(e) => setNewAnnTitle(e.target.value)}
-                    placeholder="عنوان الإعلان العام..."
-                    className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-                  />
-                  <input
-                    value={newAnnBody}
-                    onChange={(e) => setNewAnnBody(e.target.value)}
-                    placeholder="نص الإعلان..."
-                    className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-                  />
-                  <button
-                    onClick={() => {
-                      if (!newAnnTitle.trim()) return;
-                      const updated: PlatformConfig = {
-                        ...draftConfig,
-                        announcements: [
-                          {
-                            id: `ann_${Date.now()}`,
-                            title: newAnnTitle.trim(),
-                            body: newAnnBody.trim(),
-                            targetSection: 'all',
-                            authorName: user?.displayName || 'المالك',
-                            createdAt: new Date().toISOString(),
-                          },
-                          ...draftConfig.announcements,
-                        ],
-                      };
-                      setNewAnnTitle('');
-                      setNewAnnBody('');
-                      saveConfig(updated, false);
-                    }}
-                    className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-bold text-zinc-950"
-                  >
-                    نشر الإعلان
-                  </button>
-
-                  <div className="grid grid-cols-2 gap-2 border-t border-zinc-800 pt-3">
-                    <input
-                      value={newEventTitle}
-                      onChange={(e) => setNewEventTitle(e.target.value)}
-                      placeholder="عنوان الفعالية..."
-                      className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs"
-                    />
-                    <input
-                      type="date"
-                      value={newEventDate}
-                      onChange={(e) => setNewEventDate(e.target.value)}
-                      className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs"
-                    />
-                  </div>
-                  <button
-                    onClick={() => {
-                      if (!newEventTitle.trim()) return;
-                      const updated: PlatformConfig = {
-                        ...draftConfig,
-                        events: [
-                          {
-                            id: `evt_${Date.now()}`,
-                            title: newEventTitle.trim(),
-                            date: newEventDate || new Date().toISOString().slice(0, 10),
-                            category: 'عام',
-                            description: 'فعالية رسمية على منصة المنارة',
-                          },
-                          ...draftConfig.events,
-                        ],
-                      };
-                      setNewEventTitle('');
-                      saveConfig(updated, false);
-                    }}
-                    className="rounded-lg border border-zinc-700 px-3 py-1.5 text-xs"
-                  >
-                    إضافة فعالية
-                  </button>
-
-                  <div className="grid grid-cols-2 gap-2 border-t border-zinc-800 pt-3">
-                    <input
-                      value={newLinkTitle}
-                      onChange={(e) => setNewLinkTitle(e.target.value)}
-                      placeholder="اسم رابط خارجي..."
-                      className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs"
-                    />
-                    <input
-                      value={newLinkUrl}
-                      onChange={(e) => setNewLinkUrl(e.target.value)}
-                      placeholder="https://..."
-                      className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs"
-                    />
-                  </div>
-                  <button
-                    onClick={() => {
-                      if (!newLinkTitle.trim() || !newLinkUrl.trim()) return;
-                      const updated: PlatformConfig = {
-                        ...draftConfig,
-                        externalLinks: [
-                          ...draftConfig.externalLinks,
-                          { id: `lnk_${Date.now()}`, title: newLinkTitle.trim(), url: newLinkUrl.trim(), category: 'عام' },
-                        ],
-                      };
-                      setNewLinkTitle('');
-                      setNewLinkUrl('');
-                      saveConfig(updated, false);
-                    }}
-                    className="rounded-lg border border-zinc-700 px-3 py-1.5 text-xs"
-                  >
-                    إضافة رابط خارجي
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 5: AI CONTROLS */}
-          {tab === 'ai' && (
-            <div className="mx-auto max-w-2xl space-y-4 rounded-xl border border-zinc-800 bg-zinc-900 p-5">
-              <h3 className="flex items-center gap-2 font-bold text-amber-300">
-                <Sliders className="h-5 w-5" />
-                <span>التحكم المركزي في الذكاء الاصطناعي</span>
-              </h3>
-              <label className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950 p-3 text-sm">
-                <span>تفعيل المساعد الذكي على مستوى المنصة</span>
-                <input
-                  type="checkbox"
-                  checked={draftConfig.aiSettings.enabled}
-                  onChange={(e) =>
-                    setDraftConfig({
-                      ...draftConfig,
-                      aiSettings: { ...draftConfig.aiSettings, enabled: e.target.checked },
-                    })
-                  }
-                />
-              </label>
-              <label className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950 p-3 text-sm">
-                <span>السماح بالمساعدة داخل الامتحانات التدريبية</span>
-                <input
-                  type="checkbox"
-                  checked={draftConfig.aiSettings.allowInExams}
-                  onChange={(e) =>
-                    setDraftConfig({
-                      ...draftConfig,
-                      aiSettings: { ...draftConfig.aiSettings, allowInExams: e.target.checked },
-                    })
-                  }
-                />
-              </label>
-              <label className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950 p-3 text-sm">
-                <span>تفعيل النطق الصوتي (TTS) والتعرف الصوتي (STT)</span>
-                <input
-                  type="checkbox"
-                  checked={draftConfig.aiSettings.allowVoiceTTS && draftConfig.aiSettings.allowTranscription}
-                  onChange={(e) =>
-                    setDraftConfig({
-                      ...draftConfig,
-                      aiSettings: {
-                        ...draftConfig.aiSettings,
-                        allowVoiceTTS: e.target.checked,
-                        allowTranscription: e.target.checked,
-                      },
-                    })
-                  }
-                />
-              </label>
-              <div>
-                <label className="mb-1 block text-xs text-zinc-400">الحد اليومي للطلبات لكل مستخدم</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={500}
-                  value={draftConfig.aiSettings.dailyLimitPerUser}
-                  onChange={(e) =>
-                    setDraftConfig({
-                      ...draftConfig,
-                      aiSettings: { ...draftConfig.aiSettings, dailyLimitPerUser: Number(e.target.value) },
-                    })
-                  }
-                  className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs text-zinc-400">التوجيه العام (System Directive)</label>
-                <textarea
-                  rows={3}
-                  value={draftConfig.aiSettings.systemDirective}
-                  onChange={(e) =>
-                    setDraftConfig({
-                      ...draftConfig,
-                      aiSettings: { ...draftConfig.aiSettings, systemDirective: e.target.value },
-                    })
-                  }
-                  className="w-full rounded-lg border border-zinc-700 bg-zinc-950 p-3 text-sm"
-                />
-              </div>
-              <button
-                onClick={() => saveConfig(draftConfig, false)}
-                className="rounded-lg bg-amber-500 px-5 py-2.5 text-sm font-bold text-zinc-950 hover:bg-amber-400"
-              >
-                حفظ إعدادات الذكاء الاصطناعي
-              </button>
-            </div>
-          )}
-
-          {/* TAB 6: QURAN ADMIN ADDITIONS */}
-          {tab === 'quran_admin' && (
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-              <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900 p-4">
-                <h3 className="font-bold text-amber-300">إضافة قارئ جديد لمكتبة القرآن</h3>
-                <input
-                  value={reciterName}
-                  onChange={(e) => setReciterName(e.target.value)}
-                  placeholder="اسم القارئ..."
-                  className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-                />
-                <input
-                  value={reciterRiwayah}
-                  onChange={(e) => setReciterRiwayah(e.target.value)}
-                  placeholder="الرواية (مثال: ورش عن نافع)"
-                  className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-                />
-                <input
-                  value={reciterUrl}
-                  onChange={(e) => setReciterUrl(e.target.value)}
-                  placeholder="رابط خادم السور الصوتي (اختياري)"
-                  className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-                />
-                <button
-                  onClick={() => addQuranContent('reciter')}
-                  className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white"
-                >
-                  إضافة القارئ
-                </button>
-              </div>
-
-              <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900 p-4">
-                <h3 className="font-bold text-amber-300">إضافة ملاحظة علمية لسورة</h3>
-                <input
-                  type="number"
-                  min={1}
-                  max={114}
-                  value={surahNoteNum}
-                  onChange={(e) => setSurahNoteNum(Number(e.target.value))}
-                  placeholder="رقم السورة (1 - 114)"
-                  className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-                />
-                <textarea
-                  rows={3}
-                  value={surahNoteText}
-                  onChange={(e) => setSurahNoteText(e.target.value)}
-                  placeholder="ملاحظة أو لطيفة علمية عن السورة..."
-                  className="w-full rounded-lg border border-zinc-700 bg-zinc-950 p-3 text-sm"
-                />
-                <button
-                  onClick={() => addQuranContent('surah_note')}
-                  className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-bold text-zinc-950"
-                >
-                  نشر الملاحظة
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 7: REPORTS & SUGGESTIONS */}
-          {tab === 'reports' && (
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-              <div>
-                <h3 className="mb-3 font-bold text-rose-300">البلاغات ({reports.length})</h3>
-                <div className="space-y-2.5">
-                  {reports.map((r) => (
-                    <div key={r.id} className="rounded-xl border border-zinc-800 bg-zinc-900 p-3.5 text-sm">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold">{r.reporterName} ({r.reporterAiId})</span>
-                        <span className="text-xs text-amber-400">{r.status === 'resolved' ? 'تمت المعالجة' : 'مفتوح'}</span>
-                      </div>
-                      <p className="mt-2 text-xs text-zinc-300">{r.reason}</p>
-                      {r.status !== 'resolved' && (
-                        <button
-                          onClick={() => resolveReport(r.id)}
-                          className="mt-2.5 rounded-lg bg-emerald-700 px-3 py-1 text-xs text-white"
-                        >
-                          اعتماد وحل البلاغ
-                        </button>
-                      )}
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {PERMISSION_LABELS.map((perm) => (
+                        <label key={perm.key} className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={rolePerms[perm.key]}
+                            onChange={(e) =>
+                              setRolePerms((prev) => ({ ...prev, [perm.key]: e.target.checked }))
+                            }
+                          />
+                          <span>{perm.label}</span>
+                        </label>
+                      ))}
                     </div>
-                  ))}
-                  {reports.length === 0 && <div className="text-xs text-zinc-500">لا توجد بلاغات مسجلة.</div>}
-                </div>
-              </div>
-
-              <div>
-                <h3 className="mb-3 font-bold text-emerald-300">اقتراحات التطوير ({suggestions.length})</h3>
-                <div className="space-y-2.5">
-                  {suggestions.map((s) => (
-                    <div key={s.id} className="rounded-xl border border-zinc-800 bg-zinc-900 p-3.5 text-sm">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold">{s.reporterName}</span>
-                        <span className="text-xs text-emerald-400">{s.status === 'resolved' ? 'تم الاعتماد' : 'قيد المراجعة'}</span>
-                      </div>
-                      <p className="mt-2 text-xs text-zinc-300">{s.reason}</p>
-                      {s.status !== 'resolved' && (
-                        <button
-                          onClick={() => resolveReport(s.id)}
-                          className="mt-2.5 rounded-lg bg-emerald-700 px-3 py-1 text-xs text-white"
-                        >
-                          تأكيد الاستلام
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                  {suggestions.length === 0 && <div className="text-xs text-zinc-500">لا توجد اقتراحات حالياً.</div>}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 8: SECURITY, AUDIT LOGS & BACKUPS */}
-          {tab === 'security' && (
-            <div className="space-y-6">
-              {isOwner && (
-                <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-                  <form onSubmit={setupOwnerPin} className="space-y-3 rounded-xl border border-amber-500/40 bg-zinc-900 p-4">
-                    <h3 className="flex items-center gap-2 font-bold text-amber-300">
-                      <KeyRound className="h-4 w-4" />
-                      <span>رمز المصادقة الإضافية للمالك الرئيسي (2nd Factor PIN)</span>
-                    </h3>
-                    {ownerPinConfigured && (
-                      <input
-                        type="password"
-                        value={currentOwnerPin}
-                        onChange={(e) => setCurrentOwnerPin(e.target.value)}
-                        placeholder="الرمز الحالي..."
-                        className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-                      />
-                    )}
-                    <input
-                      type="password"
-                      value={newOwnerPin}
-                      onChange={(e) => setNewOwnerPin(e.target.value)}
-                      placeholder="الرمز الجديد (4 خانات فأكثر)..."
-                      className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-                    />
                     <button
                       type="submit"
-                      className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-bold text-zinc-950"
+                      className="w-full rounded-xl bg-amber-500 py-2.5 text-sm font-bold text-zinc-950 hover:bg-amber-400"
                     >
-                      {ownerPinConfigured ? 'تحديث رمز المالك' : 'تفعيل رمز المالك الآن'}
+                      حفظ واعتماد الدرجة المخصصة
                     </button>
                   </form>
+                )}
+              </div>
+            )}
 
-                  <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900 p-4">
-                    <h3 className="flex items-center gap-2 font-bold text-amber-300">
-                      <Database className="h-4 w-4" />
-                      <span>النسخ الاحتياطي الكامل والاستعادة</span>
-                    </h3>
-                    <p className="text-xs text-zinc-400">
-                      صدّر نسخة JSON كاملة من قاعدة بيانات المنصة والأدوار والمستخدمين أو استعدها مباشرة.
-                    </p>
-                    <div className="flex flex-wrap gap-3">
-                      <button
-                        onClick={downloadBackup}
-                        className="flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-600"
-                      >
-                        <Download className="h-4 w-4" />
-                        <span>تحميل نسخة احتياطية كاملة</span>
-                      </button>
-                      <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-amber-500/50 bg-zinc-950 px-4 py-2 text-xs font-bold text-amber-300 hover:bg-zinc-800">
-                        <Upload className="h-4 w-4" />
-                        <span>استعادة من ملف JSON</span>
-                        <input type="file" accept=".json,application/json" onChange={handleRestoreFile} className="hidden" />
-                      </label>
-                    </div>
-                  </div>
+            {/* TAB 3: USERS & MODERATORS MANAGEMENT */}
+            {tab === 'users' && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h3 className="font-bold text-amber-300">إدارة كافة المستخدمين والمشرفين والمعلمين ({filteredUsers.length})</h3>
+                  <input
+                    value={userSearch}
+                    onChange={(e) => setUserSearch(e.target.value)}
+                    placeholder="بحث بالاسم، البريد، AI ID..."
+                    className="w-72 rounded-xl border border-zinc-700 bg-[#121622] px-3.5 py-2 text-sm"
+                  />
                 </div>
-              )}
 
-              <div>
-                <h3 className="mb-3 font-bold text-amber-300">سجل التدقيق غير القابل للتعديل (Audit Logs)</h3>
-                <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-900">
-                  <table className="w-full text-right text-xs">
-                    <thead className="border-b border-zinc-800 bg-zinc-950 text-zinc-400">
-                      <tr>
-                        <th className="p-3">المنفذ</th>
-                        <th className="p-3">الإجراء</th>
-                        <th className="p-3">التفاصيل</th>
-                        <th className="p-3">التوقيت</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-zinc-800">
-                      {auditLogs.map((log) => (
-                        <tr key={log.id}>
-                          <td className="p-3 font-semibold">
-                            {log.actorName} <span className="font-mono text-zinc-500">({log.actorAiId})</span>
-                          </td>
-                          <td className="p-3 text-amber-300">{log.action}</td>
-                          <td className="p-3 text-zinc-300">{log.details}</td>
-                          <td className="p-3 font-mono text-zinc-400">
-                            {new Date(log.createdAt).toLocaleString('ar-EG')}
-                          </td>
-                        </tr>
-                      ))}
-                      {auditLogs.length === 0 && (
-                        <tr>
-                          <td colSpan={4} className="p-6 text-center text-zinc-500">لا توجد عمليات مسجلة بعد.</td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
+                <div className="space-y-2.5">
+                  {filteredUsers.map((u) => {
+                    const isTargetOwner = u.tier === 1;
+                    return (
+                      <div key={u.uid} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-800 bg-[#121622] p-4">
+                        <div>
+                          <div className="flex items-center gap-2 font-bold">
+                            <span>{u.displayName}</span>
+                            {isTargetOwner && <Crown className="h-4 w-4 text-amber-400" />}
+                            {u.isVerified && <Check className="h-4 w-4 text-emerald-400" />}
+                          </div>
+                          <div className="mt-1 text-xs text-zinc-400 font-mono">
+                            {u.aiId} · {u.roleName} · {u.email || 'AI ID'} · {u.points} نقطة
+                          </div>
+                        </div>
+
+                        {!isTargetOwner ? (
+                          <div className="flex flex-wrap items-center gap-2">
+                            {isOwner && (
+                              <select
+                                value={u.customRoleId || String(u.tier)}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  if (val.startsWith('custom_')) {
+                                    manageUser(u.uid, { customRoleId: val });
+                                  } else {
+                                    manageUser(u.uid, { tier: Number(val) });
+                                  }
+                                }}
+                                className="rounded-xl border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs"
+                              >
+                                <option value="0">طالب / عضو (عادي)</option>
+                                {rolesList
+                                  .filter((r) => r.tier > 1)
+                                  .map((r) => (
+                                    <option key={r.id} value={r.isCustom ? r.id : String(r.tier)}>
+                                      الدرجة {r.tier}: {r.name}
+                                    </option>
+                                  ))}
+                              </select>
+                            )}
+
+                            <button
+                              onClick={() => manageUser(u.uid, { isTeacher: !u.isTeacher })}
+                              className={`rounded-xl border px-2.5 py-1.5 text-xs ${
+                                u.isTeacher ? 'border-blue-500 bg-blue-950 text-blue-200' : 'border-zinc-700 text-zinc-300'
+                              }`}
+                            >
+                              {u.isTeacher ? 'معلم معتمد ✓' : 'ترقية كمعلم'}
+                            </button>
+
+                            <button
+                              onClick={() => manageUser(u.uid, { isVerified: !u.isVerified })}
+                              className={`rounded-xl border px-2.5 py-1.5 text-xs ${
+                                u.isVerified ? 'border-emerald-500 bg-emerald-950 text-emerald-200' : 'border-zinc-700 text-zinc-300'
+                              }`}
+                            >
+                              {u.isVerified ? 'موثق ✓' : 'توثيق'}
+                            </button>
+
+                            <button
+                              onClick={() => manageUser(u.uid, { isSuspended: !u.isSuspended })}
+                              className={`rounded-xl border px-2.5 py-1.5 text-xs ${
+                                u.isSuspended ? 'border-emerald-600 bg-emerald-900 text-white' : 'border-rose-700 text-rose-300'
+                              }`}
+                            >
+                              {u.isSuspended ? 'إعادة تفعيل' : 'إيقاف الحساب'}
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-xs font-semibold text-amber-400">حساب المالك المحمي</span>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
-            </div>
-          )}
+            )}
+
+            {/* TAB 4: SYSTEM CONTROLS, SECTIONS, PAGES, ANNOUNCEMENTS */}
+            {tab === 'sections' && (
+              <div className="space-y-6">
+                {/* System Operational Switches */}
+                <div className="rounded-2xl border border-amber-500/30 bg-[#121622] p-5 space-y-4">
+                  <h3 className="flex items-center gap-2 font-bold text-amber-300">
+                    <ShieldAlert className="h-5 w-5" />
+                    <span>مفاتيح التشغيل المركزية للمنصة</span>
+                  </h3>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-950 p-3.5 text-xs sm:text-sm cursor-pointer">
+                      <div>
+                        <div className="font-bold text-white">وضع الصيانة الشامل</div>
+                        <div className="text-[11px] text-zinc-400">إغلاق التصفح مؤقتاً على غير المالك لإجراء التحديثات</div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(draftConfig.maintenanceMode)}
+                        onChange={(e) => setDraftConfig({ ...draftConfig, maintenanceMode: e.target.checked })}
+                      />
+                    </label>
+                    <label className="flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-950 p-3.5 text-xs sm:text-sm cursor-pointer">
+                      <div>
+                        <div className="font-bold text-white">السماح بالتسجيل الجديد</div>
+                        <div className="text-[11px] text-zinc-400">تفعيل أو إيقاف إنشاء حسابات جديدة مؤقتاً</div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={draftConfig.registrationOpen !== false}
+                        onChange={(e) => setDraftConfig({ ...draftConfig, registrationOpen: e.target.checked })}
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {/* Sections Order & Visibility */}
+                <div className="rounded-2xl border border-zinc-800 bg-[#121622] p-5">
+                  <h3 className="mb-3 font-bold text-amber-300">الأقسام الأربعة الرئيسية (الترتيب والتفعيل والألوان)</h3>
+                  <div className="space-y-3">
+                    {draftConfig.sections.map((sec, idx) => (
+                      <div key={sec.id} className="grid grid-cols-1 items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3 sm:grid-cols-6">
+                        <input
+                          value={sec.title}
+                          onChange={(e) => {
+                            const next = [...draftConfig.sections];
+                            next[idx] = { ...sec, title: e.target.value };
+                            setDraftConfig({ ...draftConfig, sections: next });
+                          }}
+                          className="sm:col-span-2 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm"
+                        />
+                        <input
+                          type="number"
+                          min={1}
+                          max={4}
+                          value={sec.order}
+                          onChange={(e) => {
+                            const next = [...draftConfig.sections];
+                            next[idx] = { ...sec, order: Number(e.target.value) };
+                            setDraftConfig({ ...draftConfig, sections: next });
+                          }}
+                          className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm"
+                        />
+                        <label className="flex items-center gap-2 text-xs">
+                          <input
+                            type="checkbox"
+                            checked={sec.enabled}
+                            onChange={(e) => {
+                              const next = [...draftConfig.sections];
+                              next[idx] = { ...sec, enabled: e.target.checked };
+                              setDraftConfig({ ...draftConfig, sections: next });
+                            }}
+                          />
+                          <span>مفعّل</span>
+                        </label>
+                        <input
+                          type="color"
+                          value={sec.primaryColor}
+                          onChange={(e) => {
+                            const next = [...draftConfig.sections];
+                            next[idx] = { ...sec, primaryColor: e.target.value };
+                            setDraftConfig({ ...draftConfig, sections: next });
+                          }}
+                          title="اللون الأساسي"
+                        />
+                        <input
+                          type="color"
+                          value={sec.accentColor}
+                          onChange={(e) => {
+                            const next = [...draftConfig.sections];
+                            next[idx] = { ...sec, accentColor: e.target.value };
+                            setDraftConfig({ ...draftConfig, sections: next });
+                          }}
+                          title="اللون المكمل"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs text-zinc-400">اسم المنصة الرئيسي</label>
+                      <input
+                        value={draftConfig.theme.platformName}
+                        onChange={(e) =>
+                          setDraftConfig({
+                            ...draftConfig,
+                            theme: { ...draftConfig.theme, platformName: e.target.value },
+                          })
+                        }
+                        className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs text-zinc-400">الخط الافتراضي للواجهة</label>
+                      <select
+                        value={draftConfig.theme.fontFamily}
+                        onChange={(e) =>
+                          setDraftConfig({
+                            ...draftConfig,
+                            theme: { ...draftConfig.theme, fontFamily: e.target.value as 'Cairo' | 'Amiri' },
+                          })
+                        }
+                        className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+                      >
+                        <option value="Cairo">Cairo (حديث وواضح)</option>
+                        <option value="Amiri">Amiri (كلاسيكي أصيل)</option>
+                      </select>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => saveConfig(draftConfig, true)}
+                    className="mt-4 rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-bold text-zinc-950 hover:bg-amber-400"
+                  >
+                    حفظ ونشر تغييرات النظام والأقسام
+                  </button>
+                </div>
+
+                {/* Custom Pages + Announcements + External Links */}
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                  <div className="space-y-3 rounded-2xl border border-zinc-800 bg-[#121622] p-5">
+                    <h3 className="font-bold text-amber-300">إنشاء صفحة مخصصة للمنصة</h3>
+                    <input
+                      value={newPageTitle}
+                      onChange={(e) => setNewPageTitle(e.target.value)}
+                      placeholder="عنوان الصفحة..."
+                      className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+                    />
+                    <input
+                      value={newPageSlug}
+                      onChange={(e) => setNewPageSlug(e.target.value)}
+                      placeholder="المسار (slug مثل: rules)"
+                      className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+                    />
+                    <textarea
+                      value={newPageContent}
+                      onChange={(e) => setNewPageContent(e.target.value)}
+                      rows={3}
+                      placeholder="محتوى الصفحة..."
+                      className="w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-sm"
+                    />
+                    <button
+                      onClick={() => {
+                        if (!newPageTitle.trim()) return;
+                        const updated: PlatformConfig = {
+                          ...draftConfig,
+                          customPages: [
+                            {
+                              id: `page_${Date.now()}`,
+                              slug: newPageSlug || `page-${Date.now()}`,
+                              title: newPageTitle.trim(),
+                              content: newPageContent.trim(),
+                              sectionKey: 'all',
+                              enabled: true,
+                              createdAt: new Date().toISOString(),
+                            },
+                            ...draftConfig.customPages,
+                          ],
+                        };
+                        setNewPageTitle('');
+                        setNewPageSlug('');
+                        setNewPageContent('');
+                        saveConfig(updated, false);
+                      }}
+                      className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white"
+                    >
+                      إضافة الصفحة
+                    </button>
+                  </div>
+
+                  <div className="space-y-3 rounded-2xl border border-zinc-800 bg-[#121622] p-5">
+                    <h3 className="font-bold text-amber-300">نشر إعلان عام أو فعالية أو رابط خارجي</h3>
+                    <input
+                      value={newAnnTitle}
+                      onChange={(e) => setNewAnnTitle(e.target.value)}
+                      placeholder="عنوان الإعلان العام..."
+                      className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+                    />
+                    <input
+                      value={newAnnBody}
+                      onChange={(e) => setNewAnnBody(e.target.value)}
+                      placeholder="نص الإعلان..."
+                      className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+                    />
+                    <button
+                      onClick={() => {
+                        if (!newAnnTitle.trim()) return;
+                        const updated: PlatformConfig = {
+                          ...draftConfig,
+                          announcements: [
+                            {
+                              id: `ann_${Date.now()}`,
+                              title: newAnnTitle.trim(),
+                              body: newAnnBody.trim(),
+                              targetSection: 'all',
+                              authorName: user?.displayName || 'المالك',
+                              createdAt: new Date().toISOString(),
+                            },
+                            ...draftConfig.announcements,
+                          ],
+                        };
+                        setNewAnnTitle('');
+                        setNewAnnBody('');
+                        saveConfig(updated, false);
+                      }}
+                      className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-zinc-950"
+                    >
+                      نشر الإعلان
+                    </button>
+
+                    <div className="grid grid-cols-2 gap-2 border-t border-zinc-800 pt-3">
+                      <input
+                        value={newEventTitle}
+                        onChange={(e) => setNewEventTitle(e.target.value)}
+                        placeholder="عنوان الفعالية..."
+                        className="rounded-xl border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs"
+                      />
+                      <input
+                        type="date"
+                        value={newEventDate}
+                        onChange={(e) => setNewEventDate(e.target.value)}
+                        className="rounded-xl border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                    <button
+                      onClick={() => {
+                        if (!newEventTitle.trim()) return;
+                        const updated: PlatformConfig = {
+                          ...draftConfig,
+                          events: [
+                            {
+                              id: `evt_${Date.now()}`,
+                              title: newEventTitle.trim(),
+                              date: newEventDate || new Date().toISOString().slice(0, 10),
+                              category: 'عام',
+                              description: 'فعالية رسمية على منصة المنارة',
+                            },
+                            ...draftConfig.events,
+                          ],
+                        };
+                        setNewEventTitle('');
+                        saveConfig(updated, false);
+                      }}
+                      className="rounded-xl border border-zinc-700 px-3 py-1.5 text-xs"
+                    >
+                      إضافة فعالية
+                    </button>
+
+                    <div className="grid grid-cols-2 gap-2 border-t border-zinc-800 pt-3">
+                      <input
+                        value={newLinkTitle}
+                        onChange={(e) => setNewLinkTitle(e.target.value)}
+                        placeholder="اسم رابط خارجي..."
+                        className="rounded-xl border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs"
+                      />
+                      <input
+                        value={newLinkUrl}
+                        onChange={(e) => setNewLinkUrl(e.target.value)}
+                        placeholder="https://..."
+                        className="rounded-xl border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                    <button
+                      onClick={() => {
+                        if (!newLinkTitle.trim() || !newLinkUrl.trim()) return;
+                        const updated: PlatformConfig = {
+                          ...draftConfig,
+                          externalLinks: [
+                            ...draftConfig.externalLinks,
+                            { id: `lnk_${Date.now()}`, title: newLinkTitle.trim(), url: newLinkUrl.trim(), category: 'عام' },
+                          ],
+                        };
+                        setNewLinkTitle('');
+                        setNewLinkUrl('');
+                        saveConfig(updated, false);
+                      }}
+                      className="rounded-xl border border-zinc-700 px-3 py-1.5 text-xs"
+                    >
+                      إضافة رابط خارجي
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 5: MODERN BROADCAST & CONTENT MODERATION */}
+            {tab === 'broadcast_mod' && (
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                <form onSubmit={sendBroadcastNotification} className="space-y-4 rounded-2xl border border-amber-500/30 bg-[#121622] p-5">
+                  <h3 className="flex items-center gap-2 font-bold text-amber-300">
+                    <Megaphone className="h-5 w-5" />
+                    <span>بث إشعار إداري فوري للمستخدمين</span>
+                  </h3>
+                  <select
+                    value={notifAudience}
+                    onChange={(e) => setNotifAudience(e.target.value as any)}
+                    className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-xs"
+                  >
+                    <option value="all">جميع أعضاء المنصة</option>
+                    <option value="teachers">الكادر التعليمي والمعلمون فقط</option>
+                    <option value="moderators">الهيئة الإشرافية والإدارة فقط</option>
+                  </select>
+                  <input
+                    required
+                    value={notifTitle}
+                    onChange={(e) => setNotifTitle(e.target.value)}
+                    placeholder="عنوان الإشعار..."
+                    className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm"
+                  />
+                  <textarea
+                    required
+                    rows={4}
+                    value={notifBody}
+                    onChange={(e) => setNotifBody(e.target.value)}
+                    placeholder="محتوى التنبيه الإداري..."
+                    className="w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3.5 text-sm"
+                  />
+                  <button
+                    type="submit"
+                    className="w-full rounded-xl bg-amber-500 py-2.5 text-sm font-bold text-zinc-950 hover:bg-amber-400"
+                  >
+                    إرسال الإشعار الآن
+                  </button>
+                </form>
+
+                <div className="space-y-4 rounded-2xl border border-zinc-800 bg-[#121622] p-5">
+                  <h3 className="font-bold text-amber-300">رقابة المحتوى المباشرة (حذف المنشورات والمواد والامتحانات)</h3>
+                  <div className="space-y-3 max-h-[55vh] overflow-y-auto pr-1">
+                    {modQueue.posts.map((p) => (
+                      <div key={p.id} className="flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-xs">
+                        <div className="min-w-0">
+                          <div className="font-bold text-emerald-300">منشور مجتمعي · {p.authorName}</div>
+                          <div className="truncate text-zinc-400 mt-0.5">{p.content}</div>
+                        </div>
+                        <button
+                          onClick={() => deleteModeratedContent('post', p.id)}
+                          className="shrink-0 rounded-lg border border-rose-700/60 p-1.5 text-rose-400 hover:bg-rose-950"
+                          title="حذف المنشور"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ))}
+                    {modQueue.courses.map((c) => (
+                      <div key={c.id} className="flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-xs">
+                        <div className="min-w-0">
+                          <div className="font-bold text-sky-300">مادة تعليمية · {c.title}</div>
+                          <div className="truncate text-zinc-400 mt-0.5">{c.stage} · {c.authorName}</div>
+                        </div>
+                        <button
+                          onClick={() => deleteModeratedContent('course', c.id)}
+                          className="shrink-0 rounded-lg border border-rose-700/60 p-1.5 text-rose-400 hover:bg-rose-950"
+                          title="حذف المادة"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ))}
+                    {modQueue.exams.map((ex) => (
+                      <div key={ex.id} className="flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-xs">
+                        <div className="min-w-0">
+                          <div className="font-bold text-amber-300">اختبار · {ex.title}</div>
+                          <div className="truncate text-zinc-400 mt-0.5">{ex.subject} · {ex.stage}</div>
+                        </div>
+                        <button
+                          onClick={() => deleteModeratedContent('exam', ex.id)}
+                          className="shrink-0 rounded-lg border border-rose-700/60 p-1.5 text-rose-400 hover:bg-rose-950"
+                          title="حذف الاختبار"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ))}
+                    {modQueue.posts.length === 0 && modQueue.courses.length === 0 && modQueue.exams.length === 0 && (
+                      <div className="py-6 text-center text-xs text-zinc-500">لا توجد عناصر في قائمة الرقابة حالياً.</div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 6: AI CONTROLS */}
+            {tab === 'ai' && (
+              <div className="mx-auto max-w-2xl space-y-4 rounded-2xl border border-zinc-800 bg-[#121622] p-5">
+                <h3 className="flex items-center gap-2 font-bold text-amber-300">
+                  <Sliders className="h-5 w-5" />
+                  <span>التحكم المركزي في الذكاء الاصطناعي</span>
+                </h3>
+                <label className="flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-950 p-3.5 text-sm">
+                  <span>تفعيل المساعد الذكي على مستوى المنصة</span>
+                  <input
+                    type="checkbox"
+                    checked={draftConfig.aiSettings.enabled}
+                    onChange={(e) =>
+                      setDraftConfig({
+                        ...draftConfig,
+                        aiSettings: { ...draftConfig.aiSettings, enabled: e.target.checked },
+                      })
+                    }
+                  />
+                </label>
+                <label className="flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-950 p-3.5 text-sm">
+                  <span>السماح بالمساعدة داخل الامتحانات التدريبية</span>
+                  <input
+                    type="checkbox"
+                    checked={draftConfig.aiSettings.allowInExams}
+                    onChange={(e) =>
+                      setDraftConfig({
+                        ...draftConfig,
+                        aiSettings: { ...draftConfig.aiSettings, allowInExams: e.target.checked },
+                      })
+                    }
+                  />
+                </label>
+                <label className="flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-950 p-3.5 text-sm">
+                  <span>تفعيل النطق الصوتي (TTS) والتعرف الصوتي (STT)</span>
+                  <input
+                    type="checkbox"
+                    checked={draftConfig.aiSettings.allowVoiceTTS && draftConfig.aiSettings.allowTranscription}
+                    onChange={(e) =>
+                      setDraftConfig({
+                        ...draftConfig,
+                        aiSettings: {
+                          ...draftConfig.aiSettings,
+                          allowVoiceTTS: e.target.checked,
+                          allowTranscription: e.target.checked,
+                        },
+                      })
+                    }
+                  />
+                </label>
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">الحد اليومي للطلبات لكل مستخدم</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={500}
+                    value={draftConfig.aiSettings.dailyLimitPerUser}
+                    onChange={(e) =>
+                      setDraftConfig({
+                        ...draftConfig,
+                        aiSettings: { ...draftConfig.aiSettings, dailyLimitPerUser: Number(e.target.value) },
+                      })
+                    }
+                    className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">التوجيه العام (System Directive)</label>
+                  <textarea
+                    rows={3}
+                    value={draftConfig.aiSettings.systemDirective}
+                    onChange={(e) =>
+                      setDraftConfig({
+                        ...draftConfig,
+                        aiSettings: { ...draftConfig.aiSettings, systemDirective: e.target.value },
+                      })
+                    }
+                    className="w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-sm"
+                  />
+                </div>
+                <button
+                  onClick={() => saveConfig(draftConfig, false)}
+                  className="rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-bold text-zinc-950 hover:bg-amber-400"
+                >
+                  حفظ إعدادات الذكاء الاصطناعي
+                </button>
+              </div>
+            )}
+
+            {/* TAB 7: QURAN ADMIN ADDITIONS */}
+            {tab === 'quran_admin' && (
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                <div className="space-y-3 rounded-2xl border border-zinc-800 bg-[#121622] p-5">
+                  <h3 className="font-bold text-amber-300">إضافة قارئ جديد لمكتبة القرآن</h3>
+                  <input
+                    value={reciterName}
+                    onChange={(e) => setReciterName(e.target.value)}
+                    placeholder="اسم القارئ..."
+                    className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+                  />
+                  <input
+                    value={reciterRiwayah}
+                    onChange={(e) => setReciterRiwayah(e.target.value)}
+                    placeholder="الرواية (مثال: ورش عن نافع)"
+                    className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+                  />
+                  <input
+                    value={reciterUrl}
+                    onChange={(e) => setReciterUrl(e.target.value)}
+                    placeholder="رابط خادم السور الصوتي (اختياري)"
+                    className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+                  />
+                  <button
+                    onClick={() => addQuranContent('reciter')}
+                    className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white"
+                  >
+                    إضافة القارئ
+                  </button>
+                </div>
+
+                <div className="space-y-3 rounded-2xl border border-zinc-800 bg-[#121622] p-5">
+                  <h3 className="font-bold text-amber-300">إضافة ملاحظة علمية لسورة</h3>
+                  <input
+                    type="number"
+                    min={1}
+                    max={114}
+                    value={surahNoteNum}
+                    onChange={(e) => setSurahNoteNum(Number(e.target.value))}
+                    placeholder="رقم السورة (1 - 114)"
+                    className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+                  />
+                  <textarea
+                    rows={3}
+                    value={surahNoteText}
+                    onChange={(e) => setSurahNoteText(e.target.value)}
+                    placeholder="ملاحظة أو لطيفة علمية عن السورة..."
+                    className="w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-sm"
+                  />
+                  <button
+                    onClick={() => addQuranContent('surah_note')}
+                    className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-zinc-950"
+                  >
+                    نشر الملاحظة
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 8: REPORTS & SUGGESTIONS */}
+            {tab === 'reports' && (
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                <div>
+                  <h3 className="mb-3 font-bold text-rose-300">البلاغات ({reports.length})</h3>
+                  <div className="space-y-2.5">
+                    {reports.map((r) => (
+                      <div key={r.id} className="rounded-2xl border border-zinc-800 bg-[#121622] p-4 text-sm">
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold">{r.reporterName} ({r.reporterAiId})</span>
+                          <span className="text-xs text-amber-400">{r.status === 'resolved' ? 'تمت المعالجة' : 'مفتوح'}</span>
+                        </div>
+                        <p className="mt-2 text-xs text-zinc-300">{r.reason}</p>
+                        {r.status !== 'resolved' && (
+                          <button
+                            onClick={() => resolveReport(r.id)}
+                            className="mt-2.5 rounded-xl bg-emerald-700 px-3 py-1.5 text-xs text-white"
+                          >
+                            اعتماد وحل البلاغ
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    {reports.length === 0 && <div className="text-xs text-zinc-500">لا توجد بلاغات مسجلة.</div>}
+                  </div>
+                </div>
+
+                <div>
+                  <h3 className="mb-3 font-bold text-emerald-300">اقتراحات التطوير ({suggestions.length})</h3>
+                  <div className="space-y-2.5">
+                    {suggestions.map((s) => (
+                      <div key={s.id} className="rounded-2xl border border-zinc-800 bg-[#121622] p-4 text-sm">
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold">{s.reporterName}</span>
+                          <span className="text-xs text-emerald-400">{s.status === 'resolved' ? 'تم الاعتماد' : 'قيد المراجعة'}</span>
+                        </div>
+                        <p className="mt-2 text-xs text-zinc-300">{s.reason}</p>
+                        {s.status !== 'resolved' && (
+                          <button
+                            onClick={() => resolveReport(s.id)}
+                            className="mt-2.5 rounded-xl bg-emerald-700 px-3 py-1.5 text-xs text-white"
+                          >
+                            تأكيد الاستلام
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    {suggestions.length === 0 && <div className="text-xs text-zinc-500">لا توجد اقتراحات حالياً.</div>}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 9: SECURITY, AUDIT LOGS & BACKUPS */}
+            {tab === 'security' && (
+              <div className="space-y-6">
+                {isOwner && (
+                  <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                    <form onSubmit={setupOwnerPin} className="space-y-3 rounded-2xl border border-amber-500/40 bg-[#121622] p-5">
+                      <h3 className="flex items-center gap-2 font-bold text-amber-300">
+                        <KeyRound className="h-4 w-4" />
+                        <span>رمز المصادقة الإضافية للمالك الرئيسي (2nd Factor PIN)</span>
+                      </h3>
+                      {ownerPinConfigured && (
+                        <input
+                          type="password"
+                          value={currentOwnerPin}
+                          onChange={(e) => setCurrentOwnerPin(e.target.value)}
+                          placeholder="الرمز الحالي..."
+                          className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+                        />
+                      )}
+                      <input
+                        type="password"
+                        value={newOwnerPin}
+                        onChange={(e) => setNewOwnerPin(e.target.value)}
+                        placeholder="الرمز الجديد (4 خانات فأكثر)..."
+                        className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+                      />
+                      <button
+                        type="submit"
+                        className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-zinc-950"
+                      >
+                        {ownerPinConfigured ? 'تحديث رمز المالك' : 'تفعيل رمز المالك الآن'}
+                      </button>
+                    </form>
+
+                    <div className="space-y-3 rounded-2xl border border-zinc-800 bg-[#121622] p-5">
+                      <h3 className="flex items-center gap-2 font-bold text-amber-300">
+                        <Database className="h-4 w-4" />
+                        <span>النسخ الاحتياطي الكامل والاستعادة</span>
+                      </h3>
+                      <p className="text-xs text-zinc-400">
+                        صدّر نسخة JSON كاملة من قاعدة بيانات المنصة والأدوار والمستخدمين أو استعدها مباشرة.
+                      </p>
+                      <div className="flex flex-wrap gap-3">
+                        <button
+                          onClick={downloadBackup}
+                          className="flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-600"
+                        >
+                          <Download className="h-4 w-4" />
+                          <span>تحميل نسخة احتياطية كاملة</span>
+                        </button>
+                        <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-amber-500/50 bg-zinc-950 px-4 py-2 text-xs font-bold text-amber-300 hover:bg-zinc-800">
+                          <Upload className="h-4 w-4" />
+                          <span>استعادة من ملف JSON</span>
+                          <input type="file" accept=".json,application/json" onChange={handleRestoreFile} className="hidden" />
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <h3 className="mb-3 font-bold text-amber-300">سجل التدقيق غير القابل للتعديل (Audit Logs)</h3>
+                  <div className="overflow-x-auto rounded-2xl border border-zinc-800 bg-[#121622]">
+                    <table className="w-full text-right text-xs">
+                      <thead className="border-b border-zinc-800 bg-zinc-950 text-zinc-400">
+                        <tr>
+                          <th className="p-3.5">المنفذ</th>
+                          <th className="p-3.5">الإجراء</th>
+                          <th className="p-3.5">التفاصيل</th>
+                          <th className="p-3.5">التوقيت</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-zinc-800">
+                        {auditLogs.map((log) => (
+                          <tr key={log.id}>
+                            <td className="p-3.5 font-semibold">
+                              {log.actorName} <span className="font-mono text-zinc-500">({log.actorAiId})</span>
+                            </td>
+                            <td className="p-3.5 text-amber-300">{log.action}</td>
+                            <td className="p-3.5 text-zinc-300">{log.details}</td>
+                            <td className="p-3.5 font-mono text-zinc-400">
+                              {new Date(log.createdAt).toLocaleString('ar-EG')}
+                            </td>
+                          </tr>
+                        ))}
+                        {auditLogs.length === 0 && (
+                          <tr>
+                            <td colSpan={4} className="p-6 text-center text-zinc-500">لا توجد عمليات مسجلة بعد.</td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>

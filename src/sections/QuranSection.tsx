@@ -499,25 +499,31 @@ export default function QuranSection({
       <audio ref={audioRef} onEnded={handleAudioEnded} onPause={() => setIsPlaying(false)} onPlay={() => setIsPlaying(true)} />
 
       {/* Section Hero Banner */}
-      <div className="relative overflow-hidden border-b border-[#D4AF37]/25">
+      <div className="relative overflow-hidden border-b border-[#D4AF37]/25 bg-[#031C13]">
         <img
           src={resolveAssetUrl('/src/assets/images/quran_section_banner_1797110256802.jpg')}
           alt="القرآن الكريم"
           loading="lazy"
           referrerPolicy="no-referrer"
-          className="w-full h-44 sm:h-56 object-cover opacity-45"
+          className="w-full h-48 sm:h-60 object-cover opacity-50"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#042419] via-[#042419]/70 to-transparent" />
-        <div className="absolute inset-0 max-w-7xl mx-auto px-4 sm:px-6 flex flex-col justify-end pb-5">
+        <div className="absolute inset-0 bg-gradient-to-t from-[#042419] via-[#042419]/65 to-[#042419]/20" />
+        <div className="absolute inset-0 max-w-7xl mx-auto px-4 sm:px-6 flex flex-col justify-end pb-6">
           <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <p className="text-xs text-[#D4AF37] font-semibold mb-1">القسم الأول · 50 نظاماً قرآنياً متكاملاً</p>
-              <h1 className="text-2xl sm:text-3xl font-bold text-white font-quran">القرآن الكريم والعلوم الإسلامية</h1>
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-2 rounded-lg border border-[#D4AF37]/35 bg-[#042419]/80 px-2.5 py-1 text-[11px] font-bold text-[#D4AF37] backdrop-blur-sm">
+                <span>القسم الأول</span>
+                <span>·</span>
+                <span>المصحف العثماني والتفسير والتحفيظ</span>
+              </div>
+              <h1 className="text-2xl sm:text-4xl font-bold text-white font-quran tracking-tight">
+                القرآن الكريم والعلوم الإسلامية
+              </h1>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button
                 onClick={toggleAudioRecognition}
-                className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
+                className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all shadow-lg whitespace-nowrap shrink-0 ${
                   isRecording ? 'bg-rose-600 text-white' : 'bg-[#D4AF37] text-[#042419] hover:bg-[#e3c04f]'
                 }`}
               >
@@ -526,7 +532,7 @@ export default function QuranSection({
               </button>
               <button
                 onClick={() => onOpenAiWithContext('quran', selectedAyahForStudy ? `${surahDetail?.name} (${selectedAyahForStudy.numberInSurah}): ${selectedAyahForStudy.text}` : '')}
-                className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#0B4F37] border border-[#D4AF37]/40 text-[#F5D061] hover:bg-[#0E6043] flex items-center gap-2 whitespace-nowrap shrink-0"
+                className="px-4 py-2.5 rounded-xl text-xs font-bold bg-[#0B4F37]/90 border border-[#D4AF37]/45 text-[#F5D061] hover:bg-[#0E6043] flex items-center gap-2 whitespace-nowrap shrink-0 backdrop-blur-sm shadow-lg"
               >
                 <Sparkles className="w-4 h-4" />
                 مساعد التفسير والقرآن
@@ -537,7 +543,7 @@ export default function QuranSection({
       </div>
 
       {/* Sub-navigation Tabs */}
-      <div className="sticky top-14 z-20 bg-[#052E1E]/95 backdrop-blur border-b border-[#D4AF37]/20">
+      <div className="sticky top-14 z-20 bg-[#052B1C]/95 backdrop-blur-xl border-b border-[#D4AF37]/20 shadow-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-2 overflow-x-auto py-2.5">
           {[
             { id: 'mushaf', label: 'المصحف العثماني والاستماع', icon: BookOpen },
@@ -552,8 +558,8 @@ export default function QuranSection({
               <button
                 key={t.id}
                 onClick={() => setActiveTab(t.id as QuranTab)}
-                className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
-                  active ? 'bg-[#D4AF37] text-[#042419]' : 'text-[#D7E6DF] hover:bg-[#0B4F37]'
+                className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all whitespace-nowrap shrink-0 ${
+                  active ? 'bg-[#D4AF37] text-[#042419] shadow-sm' : 'text-[#D7E6DF] hover:bg-[#0B4F37]'
                 }`}
               >
                 <Icon className="w-4 h-4" />

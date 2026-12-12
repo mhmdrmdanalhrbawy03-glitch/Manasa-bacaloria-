@@ -13,6 +13,7 @@ import {
   LogOut,
   Search,
   Settings,
+  ShieldAlert,
   Sparkles,
   Users,
   WifiOff,
@@ -124,12 +125,15 @@ const DEFAULT_CONFIG: PlatformConfig = {
   },
   announcements: [],
   events: [],
+  maintenanceMode: false,
+  registrationOpen: true,
 };
 
 function SectionLoader() {
   return (
-    <div className="flex min-h-[45vh] items-center justify-center p-8 text-sm font-semibold opacity-75">
-      جاري تحميل القسم...
+    <div className="flex min-h-[55vh] flex-col items-center justify-center gap-3 p-8 text-sm font-semibold opacity-80">
+      <div className="h-8 w-8 animate-spin rounded-full border-2 border-amber-400 border-t-transparent" />
+      <span>جاري تجهيز القسم...</span>
     </div>
   );
 }
@@ -196,7 +200,7 @@ export default function App() {
 
   // Load dynamic platform config on boot
   useEffect(() => {
-    apiFetch<{ config: PlatformConfig }>('/api/platform/config', { cacheTtlMs: 30000 })
+    apiFetch<{ config: PlatformConfig }>('/api/platform/config', { cacheTtlMs: 15000 })
       .then((res) => {
         if (res?.config) setPlatformConfig(res.config);
       })
@@ -205,7 +209,23 @@ export default function App() {
       });
   }, []);
 
-  // Auto-sync Firebase Auth session when user signs in or refreshes
+  // Restore persisted server cookie or localStorage session token immediately on boot
+  useEffect(() => {
+    apiFetch<any>('/api/platform/auth/me')
+      .then((res) => {
+        if (res?.user) {
+          if (res.sessionToken) setSessionToken(res.sessionToken);
+          setUser(res.user);
+          setPermissions(res.permissions || DEFAULT_PERMISSIONS);
+        }
+      })
+      .catch(() => {
+        // If stored token was invalid/expired, clear stale token silently
+        if (getSessionToken()) setSessionToken('');
+      });
+  }, []);
+
+  // Auto-sync Firebase Auth session when Google user signs in or refreshes
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
       if (!fbUser) return;
@@ -216,7 +236,7 @@ export default function App() {
           method: 'POST',
           body: JSON.stringify({ idToken }),
         });
-        setSessionToken(res.sessionToken);
+        if (res?.sessionToken) setSessionToken(res.sessionToken);
         setUser(res.user);
         setPermissions(res.permissions || DEFAULT_PERMISSIONS);
       } catch {
@@ -287,17 +307,23 @@ export default function App() {
   };
 
   const handleLogout = async () => {
+    try {
+      await apiFetch('/api/platform/auth/logout', { method: 'POST' });
+    } catch {
+      // ignore network error on logout
+    }
     setSessionToken('');
     setUser(null);
     setPermissions(DEFAULT_PERMISSIONS);
     try {
       await signOutFirebase();
     } catch {
-      // ignore if AI ID session only
+      // ignore if Email/AI ID session only
     }
   };
 
   const isPrivilegedAdmin = Boolean(user && (user.tier >= 1 || user.isTeacher));
+  const isMaintenanceBlocked = Boolean(platformConfig.maintenanceMode && user?.tier !== 1);
 
   const sectionShellClass: Record<MainSectionKey, string> = {
     quran: 'bg-[#042419] text-[#FAF6EC]',
@@ -307,10 +333,10 @@ export default function App() {
   };
 
   const sectionHeaderAccent: Record<MainSectionKey, string> = {
-    quran: 'border-[#D4AF37]/30 bg-[#063B28]/95 text-[#FAF6EC]',
-    education: 'border-slate-200 bg-[#0B1F3A] text-white',
-    games: 'border-amber-500/30 bg-[#1E1B4B]/95 text-white',
-    files: 'border-amber-500/25 bg-[#161920]/95 text-zinc-100',
+    quran: 'border-[#D4AF37]/25 bg-[#042419]/92 text-[#FAF6EC]',
+    education: 'border-slate-800/40 bg-[#0B1F3A]/95 text-white',
+    games: 'border-amber-400/25 bg-[#17153B]/92 text-white',
+    files: 'border-amber-500/20 bg-[#0F1115]/95 text-zinc-100',
   };
 
   const iconForSection = (key: string) => {
@@ -322,7 +348,7 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      <div className={`min-h-screen flex flex-col pb-20 transition-colors ${sectionShellClass[activeSection]}`}>
+      <div className={`min-h-screen flex flex-col transition-colors duration-300 ${sectionShellClass[activeSection]}`}>
         {/* Offline indicator banner */}
         {!isOnline && (
           <div className="flex items-center justify-center gap-2 bg-rose-700 px-4 py-1.5 text-xs font-semibold text-white">
@@ -331,52 +357,66 @@ export default function App() {
           </div>
         )}
 
-        {/* Top Header Shell */}
-        <header className={`sticky top-0 z-30 border-b backdrop-blur-md ${sectionHeaderAccent[activeSection]}`}>
-          <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:px-6">
-            {/* Brand */}
+        {/* Executive Top Navigation Shell */}
+        <header className={`sticky top-0 z-30 h-14 border-b backdrop-blur-xl transition-colors ${sectionHeaderAccent[activeSection]}`}>
+          <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-2 px-3 sm:px-6">
+            {/* Brand Identity */}
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-amber-400/50 bg-amber-500/15 font-amiri text-lg font-bold text-amber-300">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-amber-400/50 bg-gradient-to-br from-amber-400/25 to-amber-600/10 font-quran text-lg font-bold text-amber-300 shadow-sm">
                 م
               </div>
               <div className="min-w-0">
-                <h1 className="truncate text-sm font-bold sm:text-base">
+                <h1 className="truncate text-sm font-extrabold tracking-tight sm:text-base">
                   {platformConfig.theme.platformName}
                 </h1>
-                <div className="hidden text-[11px] opacity-75 sm:block">
+                <div className="hidden text-[11px] opacity-75 md:block truncate">
                   {orderedSections.find((s) => s.key === activeSection)?.subtitle}
                 </div>
               </div>
             </div>
 
+            {/* Unified Global Search Bar Trigger */}
+            <button
+              onClick={() => setSearchOpen(true)}
+              className="hidden lg:flex items-center justify-between gap-3 w-72 rounded-xl border border-white/15 bg-white/8 px-3 py-1.5 text-xs text-white/80 hover:bg-white/15 hover:border-amber-400/40 transition-all"
+              title="البحث الشامل (Ctrl+K)"
+            >
+              <span className="flex items-center gap-2">
+                <Search className="h-3.5 w-3.5 text-amber-300" />
+                <span>ابحث في المصحف، الدروس، الأعضاء...</span>
+              </span>
+              <kbd className="rounded border border-white/20 bg-black/25 px-1.5 py-0.5 font-mono text-[10px] text-white/70">
+                Ctrl+K
+              </kbd>
+            </button>
+
             {/* Global Quick Controls */}
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <button
                 onClick={() => setSearchOpen(true)}
-                className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-2.5 py-1.5 text-xs font-semibold hover:bg-white/20 whitespace-nowrap shrink-0"
+                className="lg:hidden flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 p-2 text-xs font-semibold hover:bg-white/20 shrink-0"
                 title="البحث الشامل"
               >
                 <Search className="h-4 w-4" />
-                <span className="hidden md:inline">بحث شامل</span>
               </button>
 
               <button
                 onClick={() => setCommunityOpen(true)}
-                className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-2.5 py-1.5 text-xs font-semibold hover:bg-white/20 whitespace-nowrap shrink-0"
+                className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-2.5 py-1.5 text-xs font-semibold hover:bg-white/20 whitespace-nowrap shrink-0 transition"
                 title="المجتمع والدردشة والتقويم"
               >
                 <Users className="h-4 w-4" />
-                <span className="hidden lg:inline">المجتمع</span>
+                <span className="hidden xl:inline">المجتمع</span>
               </button>
 
               <button
                 onClick={() => setNotificationsOpen(true)}
-                className="relative rounded-lg border border-white/15 bg-white/10 p-1.5 hover:bg-white/20 shrink-0"
+                className="relative rounded-xl border border-white/15 bg-white/10 p-2 hover:bg-white/20 shrink-0 transition"
                 title="الإشعارات"
               >
                 <Bell className="h-4 w-4" />
                 {unreadNotifications > 0 && (
-                  <span className="absolute -top-1 -left-1 flex h-4 min-w-[16px] items-center justify-center rounded-md bg-rose-600 px-1 font-mono text-[10px] font-bold text-white">
+                  <span className="absolute -top-1 -left-1 flex h-4 min-w-[16px] items-center justify-center rounded-md bg-rose-600 px-1 font-mono text-[10px] font-bold text-white shadow">
                     {unreadNotifications}
                   </span>
                 )}
@@ -385,7 +425,7 @@ export default function App() {
               {(platformConfig.customPages.length > 0 || platformConfig.externalLinks.length > 0) && (
                 <button
                   onClick={() => setCustomPagesModalOpen(true)}
-                  className="rounded-lg border border-white/15 bg-white/10 p-1.5 hover:bg-white/20 shrink-0"
+                  className="rounded-xl border border-white/15 bg-white/10 p-2 hover:bg-white/20 shrink-0 transition"
                   title="صفحات وروابط إضافية"
                 >
                   <Globe className="h-4 w-4" />
@@ -395,7 +435,7 @@ export default function App() {
               {isPrivilegedAdmin && (
                 <button
                   onClick={() => setAdminOpen(true)}
-                  className="flex items-center gap-1.5 rounded-lg border border-amber-400/60 bg-amber-500/20 px-2.5 py-1.5 text-xs font-bold text-amber-200 hover:bg-amber-500/30 whitespace-nowrap shrink-0"
+                  className="flex items-center gap-1.5 rounded-xl border border-amber-400/60 bg-amber-500/20 px-2.5 py-1.5 text-xs font-bold text-amber-200 hover:bg-amber-500/30 whitespace-nowrap shrink-0 transition shadow-sm"
                 >
                   <Crown className="h-4 w-4 text-amber-300" />
                   <span className="hidden sm:inline">لوحة التحكم</span>
@@ -404,7 +444,7 @@ export default function App() {
 
               <button
                 onClick={() => setSettingsOpen(true)}
-                className="rounded-lg border border-white/15 bg-white/10 p-1.5 hover:bg-white/20 shrink-0"
+                className="rounded-xl border border-white/15 bg-white/10 p-2 hover:bg-white/20 shrink-0 transition"
                 title="الإعدادات"
               >
                 <Settings className="h-4 w-4" />
@@ -414,20 +454,20 @@ export default function App() {
                 <div className="flex items-center gap-1.5">
                   <button
                     onClick={() => handleOpenDigitalCity(user.aiId)}
-                    className="flex items-center gap-2 rounded-lg border border-amber-400/40 bg-white/10 px-2.5 py-1 text-right hover:bg-white/20 whitespace-nowrap shrink-0"
+                    className="flex items-center gap-2 rounded-xl border border-amber-400/40 bg-white/10 px-2.5 py-1 text-right hover:bg-white/20 whitespace-nowrap shrink-0 transition"
                     title="المدينة الرقمية وملفي الشخصي"
                   >
-                    <div className="flex h-6 w-6 items-center justify-center rounded-md bg-amber-400 text-xs font-bold text-slate-950">
+                    <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-gradient-to-br from-amber-300 to-amber-500 text-xs font-extrabold text-slate-950">
                       {user.displayName.slice(0, 1)}
                     </div>
                     <div className="hidden sm:block leading-tight">
                       <div className="text-xs font-bold">{user.displayName}</div>
-                      <div className="font-mono text-[10px] opacity-80">{user.aiId}</div>
+                      <div className="font-mono text-[10px] text-amber-200/90">{user.aiId}</div>
                     </div>
                   </button>
                   <button
                     onClick={handleLogout}
-                    className="rounded-lg border border-white/15 bg-white/10 p-1.5 hover:bg-rose-600/80 shrink-0"
+                    className="rounded-xl border border-white/15 bg-white/10 p-2 hover:bg-rose-600/80 shrink-0 transition"
                     title="تسجيل الخروج"
                   >
                     <LogOut className="h-4 w-4" />
@@ -436,90 +476,117 @@ export default function App() {
               ) : (
                 <button
                   onClick={() => setAuthOpen(true)}
-                  className="flex items-center gap-1.5 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-300 whitespace-nowrap shrink-0"
+                  className="flex items-center gap-1.5 rounded-xl bg-gradient-to-l from-amber-400 to-amber-500 px-3.5 py-1.5 text-xs font-extrabold text-slate-950 hover:opacity-95 whitespace-nowrap shrink-0 shadow-sm transition"
                 >
                   <LogIn className="h-4 w-4" />
-                  <span>دخول</span>
+                  <span>تسجيل الدخول</span>
                 </button>
               )}
             </div>
           </div>
         </header>
 
-        {/* Latest Official Announcement Banner */}
+        {/* Latest Official Announcement Ticker */}
         {platformConfig.announcements.length > 0 && (
-          <div className="border-b border-amber-500/20 bg-amber-500/10 px-4 py-1.5 text-center text-xs font-medium">
-            <span className="font-bold text-amber-400">إعلان: </span>
+          <div className="border-b border-amber-500/20 bg-gradient-to-l from-amber-500/12 via-amber-500/5 to-transparent px-4 py-1.5 text-center text-xs font-medium">
+            <span className="font-extrabold text-amber-400">إعلان إداري: </span>
             <span>{platformConfig.announcements[0].title} — {platformConfig.announcements[0].body}</span>
           </div>
         )}
 
-        {/* Main Active Section Content */}
-        <main className="mx-auto w-full max-w-7xl flex-1 px-3 py-5 sm:px-6">
-          <Suspense fallback={<SectionLoader />}>
-            {activeSection === 'quran' && (
-              <QuranSection
-                user={user}
-                onRequireAuth={() => setAuthOpen(true)}
-                onShareToCommunity={handleShareToCommunity}
-                onOpenAiWithContext={(mode, text) => handleOpenAi(mode, text)}
-              />
-            )}
+        {/* Maintenance Mode Banner for OWNER or Full Lock for Non-Owners */}
+        {platformConfig.maintenanceMode && user?.tier === 1 && (
+          <div className="bg-rose-900/80 border-b border-rose-500/40 px-4 py-1.5 text-center text-xs font-bold text-rose-100">
+            تنبيه المالك: وضع الصيانة مفعّل حالياً (المستخدمون العاديون يرون شاشة الصيانة وأنت تدخل بصلاحياتك الكاملة).
+          </div>
+        )}
 
-            {activeSection === 'education' && (
-              <EducationSection
-                user={user}
-                permissions={permissions}
-                onRequireAuth={() => setAuthOpen(true)}
-                onOpenAiWithContext={(mode, text) => handleOpenAi(mode, text)}
-                onOpenExamSection={() => setActiveSection('files')}
-                onOpenCommunityChat={() => setCommunityOpen(true)}
-                onUserStatsUpdate={(patch) =>
-                  setUser((prev) => (prev ? { ...prev, ...patch } : prev))
-                }
-              />
-            )}
+        {isMaintenanceBlocked ? (
+          <main className="flex flex-1 flex-col items-center justify-center p-6 text-center">
+            <div className="max-w-md rounded-3xl border border-amber-500/30 bg-slate-900/90 p-8 text-white shadow-2xl space-y-4">
+              <ShieldAlert className="mx-auto h-12 w-12 text-amber-400" />
+              <h2 className="text-xl font-bold">المنصة في وضع الصيانة والتحديث</h2>
+              <p className="text-sm text-slate-300 leading-relaxed">
+                تقوم الإدارة بتحديثات تقنية لتحسين الأداء. يرجى المحاولة بعد قليل، أو تسجيل الدخول بحساب المالك للمتابعة.
+              </p>
+              {!user && (
+                <button
+                  onClick={() => setAuthOpen(true)}
+                  className="rounded-xl bg-amber-400 px-5 py-2.5 text-xs font-bold text-slate-950"
+                >
+                  دخول الإدارة
+                </button>
+              )}
+            </div>
+          </main>
+        ) : (
+          /* Full-bleed Section Content (sections render edge-to-edge hero banners and internal max-w-7xl containers) */
+          <main className="w-full flex-1">
+            <Suspense fallback={<SectionLoader />}>
+              {activeSection === 'quran' && (
+                <QuranSection
+                  user={user}
+                  onRequireAuth={() => setAuthOpen(true)}
+                  onShareToCommunity={handleShareToCommunity}
+                  onOpenAiWithContext={(mode, text) => handleOpenAi(mode, text)}
+                />
+              )}
 
-            {activeSection === 'games' && (
-              <GamesSection
-                user={user}
-                onRequireAuth={() => setAuthOpen(true)}
-                onUserStatsUpdate={(patch) =>
-                  setUser((prev) => (prev ? { ...prev, ...patch } : prev))
-                }
-              />
-            )}
+              {activeSection === 'education' && (
+                <EducationSection
+                  user={user}
+                  permissions={permissions}
+                  onRequireAuth={() => setAuthOpen(true)}
+                  onOpenAiWithContext={(mode, text) => handleOpenAi(mode, text)}
+                  onOpenExamSection={() => setActiveSection('files')}
+                  onOpenCommunityChat={() => setCommunityOpen(true)}
+                  onUserStatsUpdate={(patch) =>
+                    setUser((prev) => (prev ? { ...prev, ...patch } : prev))
+                  }
+                />
+              )}
 
-            {activeSection === 'files' && (
-              <FilesExamsSection
-                user={user}
-                permissions={permissions}
-                onRequireAuth={() => setAuthOpen(true)}
-                onOpenAiWithContext={(mode, text) => handleOpenAi(mode, text)}
-                onShareToCommunity={handleShareToCommunity}
-              />
-            )}
-          </Suspense>
-        </main>
+              {activeSection === 'games' && (
+                <GamesSection
+                  user={user}
+                  onRequireAuth={() => setAuthOpen(true)}
+                  onUserStatsUpdate={(patch) =>
+                    setUser((prev) => (prev ? { ...prev, ...patch } : prev))
+                  }
+                />
+              )}
 
-        {/* Floating Central AI Assistant Button */}
+              {activeSection === 'files' && (
+                <FilesExamsSection
+                  user={user}
+                  permissions={permissions}
+                  onRequireAuth={() => setAuthOpen(true)}
+                  onOpenAiWithContext={(mode, text) => handleOpenAi(mode, text)}
+                  onShareToCommunity={handleShareToCommunity}
+                />
+              )}
+            </Suspense>
+          </main>
+        )}
+
+        {/* Floating Central AI Assistant Trigger */}
         {platformConfig.aiSettings.enabled && (
           <button
             onClick={() => handleOpenAi('central', '')}
-            className="fixed bottom-20 left-4 z-30 flex items-center gap-2 rounded-2xl border border-amber-400/60 bg-slate-950 px-3.5 py-2.5 text-xs font-bold text-amber-300 shadow-xl transition hover:scale-105 hover:bg-slate-900 sm:left-6"
+            className="fixed bottom-20 left-4 z-30 flex items-center gap-2 rounded-2xl border border-amber-400/60 bg-gradient-to-l from-slate-950 to-slate-900 px-4 py-2.5 text-xs font-extrabold text-amber-300 shadow-2xl transition hover:scale-105 hover:border-amber-300 sm:left-6"
             title="المساعد الذكي المركزي"
           >
             <Sparkles className="h-4 w-4 text-amber-400" />
-            <span className="hidden sm:inline">المساعد الذكي</span>
+            <span>المساعد الذكي</span>
           </button>
         )}
 
-        {/* Fixed Compact Bottom Navigation Bar (4 Main Sections) */}
+        {/* Executive Compact Bottom Navigation Bar (4 Main Sections) */}
         <nav
           aria-label="التنقل الرئيسي بين الأقسام الأربعة"
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-white/15 bg-slate-950/95 text-white backdrop-blur-md"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-white/15 bg-slate-950/95 text-white backdrop-blur-xl shadow-2xl"
         >
-          <div className="mx-auto grid max-w-4xl grid-cols-4 gap-1 px-2 py-1.5">
+          <div className="mx-auto grid max-w-4xl grid-cols-4 gap-1.5 px-2.5 py-2">
             {orderedSections.map((sec) => {
               const key = sec.key as MainSectionKey;
               const Icon = iconForSection(key);
@@ -528,10 +595,10 @@ export default function App() {
                 <button
                   key={sec.id}
                   onClick={() => setActiveSection(key)}
-                  className={`flex flex-col items-center justify-center gap-1 rounded-xl px-2 py-1.5 text-center transition ${
+                  className={`flex flex-col items-center justify-center gap-1 rounded-xl px-2 py-1.5 text-center transition-all ${
                     isActive
-                      ? 'bg-amber-400 text-slate-950 font-bold shadow-sm'
-                      : 'text-slate-300 hover:bg-white/10'
+                      ? 'bg-gradient-to-t from-amber-500 to-amber-300 text-slate-950 font-extrabold shadow-md'
+                      : 'text-slate-300 hover:bg-white/10 hover:text-white'
                   }`}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
@@ -545,16 +612,16 @@ export default function App() {
         {/* Custom Pages & External Links Modal */}
         {customPagesModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-            <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-5 text-slate-100 shadow-2xl">
+            <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-slate-700 bg-slate-900 p-6 text-slate-100 shadow-2xl">
               <div className="mb-4 flex items-center justify-between border-b border-slate-800 pb-3">
                 <h2 className="text-lg font-bold">الصفحات المخصصة والروابط المعتمدة</h2>
-                <button onClick={() => setCustomPagesModalOpen(false)} className="rounded-lg p-1.5 hover:bg-slate-800">
+                <button onClick={() => setCustomPagesModalOpen(false)} className="rounded-xl p-1.5 hover:bg-slate-800">
                   <X className="h-5 w-5" />
                 </button>
               </div>
               <div className="space-y-4">
                 {platformConfig.customPages.filter((p) => p.enabled).map((page) => (
-                  <div key={page.id} className="rounded-xl border border-slate-800 bg-slate-950 p-4">
+                  <div key={page.id} className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
                     <h3 className="font-bold text-amber-300">{page.title}</h3>
                     <p className="mt-2 whitespace-pre-wrap text-sm text-slate-300">{page.content}</p>
                   </div>
@@ -568,7 +635,7 @@ export default function App() {
                         href={lnk.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950 p-3 text-sm hover:border-amber-400"
+                        className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-950 p-3.5 text-sm hover:border-amber-400"
                       >
                         <span>{lnk.title}</span>
                         <ExternalLink className="h-4 w-4 text-amber-400" />

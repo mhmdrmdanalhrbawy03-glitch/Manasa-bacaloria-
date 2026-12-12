@@ -280,32 +280,38 @@ export default function EducationSection({
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-[#0B1F3A] pb-24">
       {/* Navy & Crisp White Hero Banner */}
-      <div className="relative bg-[#0B1F3A] text-white overflow-hidden">
+      <div className="relative bg-[#08172E] text-white overflow-hidden border-b border-slate-200">
         <img
           src={resolveAssetUrl('/src/assets/images/education_section_banner_1797110256589.jpg')}
           alt="التعليم والأكاديمية الذكية"
           loading="lazy"
           referrerPolicy="no-referrer"
-          className="w-full h-44 sm:h-56 object-cover opacity-35"
+          className="w-full h-48 sm:h-60 object-cover opacity-40"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0B1F3A] via-[#0B1F3A]/75 to-transparent" />
-        <div className="absolute inset-0 max-w-7xl mx-auto px-4 sm:px-6 flex flex-col justify-end pb-5">
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0B1F3A] via-[#0B1F3A]/70 to-[#0B1F3A]/20" />
+        <div className="absolute inset-0 max-w-7xl mx-auto px-4 sm:px-6 flex flex-col justify-end pb-6">
           <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <p className="text-xs text-sky-300 font-semibold mb-1">القسم الثاني · 60 نظاماً تعليمياً + الأكاديمية الذكية</p>
-              <h1 className="text-2xl sm:text-3xl font-bold text-white">الأكاديمية التعليمية والمناهج الدراسية</h1>
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-2 rounded-lg border border-sky-400/35 bg-[#0B1F3A]/80 px-2.5 py-1 text-[11px] font-bold text-sky-300 backdrop-blur-sm">
+                <span>القسم الثاني</span>
+                <span>·</span>
+                <span>المناهج، الخرائط الذهنية، والأكاديمية الذكية</span>
+              </div>
+              <h1 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
+                الأكاديمية التعليمية والمناهج الدراسية
+              </h1>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button
                 onClick={() => onOpenCommunityChat('conv_public_study')}
-                className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center gap-2 whitespace-nowrap"
+                className="px-4 py-2.5 rounded-xl bg-white/12 border border-white/20 hover:bg-white/20 text-white text-xs font-bold flex items-center gap-2 whitespace-nowrap backdrop-blur-sm shadow-lg"
               >
                 <MessageSquare className="w-4 h-4" />
                 المجموعات والمحادثات الدراسية
               </button>
               <button
                 onClick={onOpenExamSection}
-                className="px-3.5 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-500 text-white text-xs font-semibold flex items-center gap-2 whitespace-nowrap"
+                className="px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-2 whitespace-nowrap shadow-lg"
               >
                 <GraduationCap className="w-4 h-4" />
                 بنك الأسئلة والاختبارات
@@ -316,7 +322,7 @@ export default function EducationSection({
       </div>
 
       {/* Sub-navigation */}
-      <div className="sticky top-14 z-20 bg-white border-b border-slate-200">
+      <div className="sticky top-14 z-20 bg-white/95 backdrop-blur-xl border-b border-slate-200 shadow-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-2 overflow-x-auto py-2.5">
           {[
             { id: 'courses', label: 'المواد والفيديوهات والخرائط', icon: Video },
@@ -331,8 +337,8 @@ export default function EducationSection({
               <button
                 key={t.id}
                 onClick={() => setActiveTab(t.id as EduTab)}
-                className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors ${
-                  active ? 'bg-[#0B1F3A] text-white' : 'text-slate-600 hover:bg-slate-100'
+                className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 whitespace-nowrap shrink-0 transition-all ${
+                  active ? 'bg-[#0B1F3A] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
                 }`}
               >
                 <Icon className="w-4 h-4" />

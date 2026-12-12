@@ -8,7 +8,7 @@ import { optionalAuth, requireAuth, type AuthenticatedRequest } from './auth.ts'
 const router = Router();
 
 const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
+  apiKey: process.env.MANARA_AI_API_KEY || process.env.GEMINI_API_KEY,
   httpOptions: {
     headers: {
       'User-Agent': 'aistudio-build',

@@ -68,6 +68,8 @@ export interface ServerUser {
   ownedRewards: string[];
   pinHash?: string;
   pinSalt?: string;
+  passwordHash?: string;
+  passwordSalt?: string;
   wirdReminderTime?: string;
   storageUsedBytes: number;
   storageQuotaBytes: number;
@@ -146,9 +148,12 @@ export interface PlatformConfigState {
     category: string;
     description: string;
   }>;
+  maintenanceMode?: boolean;
+  registrationOpen?: boolean;
 }
 
 export interface ServerDB {
+  sessionSecret?: string;
   ownerPinHash?: string;
   ownerPinSalt?: string;
   users: Record<string, ServerUser>;
@@ -467,6 +472,8 @@ function createInitialDB(): ServerDB {
           description: 'تحدي أسبوعي في المتشابهات وإكمال الآيات بمشاركة كافة المراحل.',
         },
       ],
+      maintenanceMode: false,
+      registrationOpen: true,
     },
     auditLogs: [],
     aiUsageDaily: {},
@@ -852,4 +859,18 @@ export function safeResolveInDir(baseDir: string, unsafeRelPath: string): string
     throw new Error('Invalid file path');
   }
   return resolved;
+}
+
+export function getOrCreateSessionSecret(): string {
+  const db = getDB();
+  if (db.sessionSecret && db.sessionSecret.length >= 32) {
+    return db.sessionSecret;
+  }
+  // Generate deterministic-length random secret once and persist across restarts
+  const bytes = new Uint8Array(32);
+  globalThis.crypto.getRandomValues(bytes);
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  db.sessionSecret = hex;
+  saveDB(db);
+  return hex;
 }

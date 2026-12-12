@@ -277,23 +277,29 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
   return (
     <div className="min-h-screen bg-[#1E1B4B] text-white pb-24">
       {/* Vibrant Harmonious Hero Banner */}
-      <div className="relative overflow-hidden border-b border-amber-400/25">
+      <div className="relative overflow-hidden border-b border-amber-400/25 bg-[#151238]">
         <img
           src={resolveAssetUrl('/src/assets/images/games_section_banner_1797110255759.jpg')}
           alt="الألعاب والمسابقات"
           loading="lazy"
           referrerPolicy="no-referrer"
-          className="w-full h-44 sm:h-56 object-cover opacity-40"
+          className="w-full h-48 sm:h-60 object-cover opacity-45"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#1E1B4B] via-[#1E1B4B]/70 to-transparent" />
-        <div className="absolute inset-0 max-w-7xl mx-auto px-4 sm:px-6 flex flex-col justify-end pb-5">
+        <div className="absolute inset-0 bg-gradient-to-t from-[#1E1B4B] via-[#1E1B4B]/65 to-[#1E1B4B]/20" />
+        <div className="absolute inset-0 max-w-7xl mx-auto px-4 sm:px-6 flex flex-col justify-end pb-6">
           <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <p className="text-xs text-amber-300 font-semibold mb-1">القسم الثالث · 45 نظاماً للألعاب والبطولات</p>
-              <h1 className="text-2xl sm:text-3xl font-bold text-white">ساحة الألعاب التعليمية والبطولات</h1>
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-2 rounded-lg border border-amber-400/35 bg-[#1E1B4B]/80 px-2.5 py-1 text-[11px] font-bold text-amber-300 backdrop-blur-sm">
+                <span>القسم الثالث</span>
+                <span>·</span>
+                <span>تحديات المعرفة، البطولات، والمتجر التنافسي</span>
+              </div>
+              <h1 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
+                ساحة الألعاب التعليمية والبطولات
+              </h1>
             </div>
-            <div className="flex items-center gap-3 text-xs">
-              <div className="px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 font-bold font-mono-num">
+            <div className="flex flex-wrap items-center gap-2.5 text-xs">
+              <div className="px-4 py-2.5 rounded-xl bg-amber-400 text-slate-950 font-extrabold font-mono-num shadow-lg">
                 نقاطك: {user?.points || 0} · المرحلة {stageLevel}
               </div>
               <button
@@ -302,7 +308,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                   setFriendChallengeCode(code);
                   navigator.clipboard?.writeText(`انضم لتحدي المنارة برمز: ${code}`);
                 }}
-                className="px-3.5 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold whitespace-nowrap"
+                className="px-4 py-2.5 rounded-xl bg-teal-400 hover:bg-teal-300 text-slate-950 font-extrabold whitespace-nowrap shadow-lg"
               >
                 تحدي صديق الآن
               </button>
@@ -312,7 +318,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
       </div>
 
       {/* Sub-navigation */}
-      <div className="sticky top-14 z-20 bg-[#252262]/95 backdrop-blur border-b border-white/10">
+      <div className="sticky top-14 z-20 bg-[#211E58]/95 backdrop-blur-xl border-b border-white/10 shadow-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-2 overflow-x-auto py-2.5">
           {[
             { id: 'arena', label: 'المسابقات وتحدي الـ10 ثوانٍ', icon: Zap },
@@ -325,8 +331,8 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
               <button
                 key={t.id}
                 onClick={() => setActiveTab(t.id as GamesTab)}
-                className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors ${
-                  activeTab === t.id ? 'bg-amber-400 text-slate-950' : 'text-indigo-100 hover:bg-white/10'
+                className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 whitespace-nowrap shrink-0 transition-all ${
+                  activeTab === t.id ? 'bg-amber-400 text-slate-950 shadow-sm' : 'text-indigo-100 hover:bg-white/10'
                 }`}
               >
                 <Icon className="w-4 h-4" />

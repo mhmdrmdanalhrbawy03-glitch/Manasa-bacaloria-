@@ -7,13 +7,16 @@ import {
   EMPTY_PERMISSIONS,
   FULL_PERMISSIONS,
   getDB,
+  getOrCreateSessionSecret,
   saveDB,
   type RolePermissions,
   type ServerUser,
 } from './store.ts';
 
 const OWNER_EMAIL = 'alherbawy550@gmail.com';
-const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+function getSessionSecret(): string {
+  return process.env.SESSION_SECRET || getOrCreateSessionSecret();
+}
 
 let firebaseApiKey = '';
 try {
@@ -47,9 +50,9 @@ export function verifySecret(secret: string, expectedHash: string, salt: string)
 
 export function signSessionToken(uid: string): string {
   const payload = Buffer.from(
-    JSON.stringify({ uid, iat: Date.now(), exp: Date.now() + 7 * 24 * 60 * 60 * 1000 })
+    JSON.stringify({ uid, iat: Date.now(), exp: Date.now() + 30 * 24 * 60 * 60 * 1000 })
   ).toString('base64url');
-  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+  const sig = crypto.createHmac('sha256', getSessionSecret()).update(payload).digest('base64url');
   return `${payload}.${sig}`;
 }
 
@@ -58,7 +61,7 @@ export function verifySessionToken(token: string): { uid: string } | null {
     const parts = token.split('.');
     if (parts.length !== 2) return null;
     const [payload, sig] = parts;
-    const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+    const expectedSig = crypto.createHmac('sha256', getSessionSecret()).update(payload).digest('base64url');
     const a = Buffer.from(sig);
     const b = Buffer.from(expectedSig);
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
@@ -68,6 +71,44 @@ export function verifySessionToken(token: string): { uid: string } | null {
   } catch {
     return null;
   }
+}
+
+export function setSessionCookie(res: Response, req: Request, token: string): void {
+  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+  const attrs = [
+    `manara_session=${encodeURIComponent(token)}`,
+    'Path=/',
+    'HttpOnly',
+    `Max-Age=${30 * 24 * 60 * 60}`,
+    isHttps ? 'SameSite=None; Secure' : 'SameSite=Lax',
+  ];
+  res.setHeader('Set-Cookie', attrs.join('; '));
+}
+
+export function clearSessionCookie(res: Response, req: Request): void {
+  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+  const attrs = [
+    'manara_session=',
+    'Path=/',
+    'HttpOnly',
+    'Max-Age=0',
+    isHttps ? 'SameSite=None; Secure' : 'SameSite=Lax',
+  ];
+  res.setHeader('Set-Cookie', attrs.join('; '));
+}
+
+function readSessionCookie(req: Request): string {
+  const raw = req.headers.cookie || '';
+  for (const part of raw.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx > 0) {
+      const k = part.slice(0, idx).trim();
+      if (k === 'manara_session') {
+        return decodeURIComponent(part.slice(idx + 1).trim());
+      }
+    }
+  }
+  return '';
 }
 
 export async function verifyFirebaseIdToken(idToken: string): Promise<{
@@ -138,7 +179,7 @@ export function resolveUserPermissions(user: ServerUser): RolePermissions {
 }
 
 export function sanitizeUserForClient(user: ServerUser, includePrivate = false): any {
-  const { pinHash, pinSalt, ...rest } = user;
+  const { pinHash, pinSalt, passwordHash, passwordSalt, ...rest } = user;
   if (!includePrivate) {
     const { email, storageQuotaBytes, storageUsedBytes, wirdReminderTime, ...pub } = rest;
     return { ...pub, hasPinConfigured: Boolean(pinHash) };
@@ -218,10 +259,11 @@ export function ensureFirebaseUserInDB(info: {
 
 export async function authenticateRequest(req: AuthenticatedRequest): Promise<ServerUser | null> {
   const authHeader = req.headers.authorization || '';
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const token = bearer || readSessionCookie(req);
   if (!token) return null;
 
-  // 1. Try custom signed session token (from AI ID login or exchanged session)
+  // 1. Try custom signed session token (from AI ID / Email / synced session)
   const session = verifySessionToken(token);
   if (session) {
     const db = getDB();

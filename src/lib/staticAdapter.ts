@@ -444,6 +444,123 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     return { config: db.platformConfig, roles: Object.values(db.roles) };
   }
 
+  if (path === '/platform/auth/firebase-sync') {
+    const idToken = String(body.idToken || '');
+    let fbUid = `fb_${Date.now()}`;
+    let email = '';
+    let displayName = 'عضو المنارة';
+    try {
+      const payload = JSON.parse(atob(idToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+      if (payload.user_id || payload.sub) fbUid = String(payload.user_id || payload.sub);
+      if (payload.email) email = String(payload.email);
+      if (payload.name) displayName = String(payload.name);
+    } catch {
+      // ignore non-JWT
+    }
+    const isOwner = email.toLowerCase() === OWNER_EMAIL;
+    let user = db.users[fbUid] || (isOwner ? db.users.owner_static : null);
+    if (!user) {
+      const aiId = `MNR-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+      user = {
+        uid: fbUid,
+        email,
+        aiId,
+        username: (email.split('@')[0] || 'member').slice(0, 16),
+        displayName,
+        avatarUrl: '',
+        coverUrl: '/src/assets/images/digital_city_cover_1797110255819.jpg',
+        bio: isOwner ? 'المالك الرئيسي لمنصة المنارة' : 'عضو في منصة المنارة الشاملة',
+        tier: isOwner ? 1 : 0,
+        isTeacher: isOwner,
+        roleName: isOwner ? 'المالك الرئيسي (OWNER)' : 'طالب / عضو',
+        isVerified: isOwner,
+        isSuspended: false,
+        points: isOwner ? 1000 : 50,
+        level: isOwner ? 8 : 1,
+        studyMinutes: 0,
+        quranHifzCount: 0,
+        privacyLevel: 'public',
+        badges: isOwner ? ['المالك الرئيسي'] : ['عضو جديد'],
+        ownedRewards: [],
+        storageUsedBytes: 0,
+        storageQuotaBytes: 50 * 1024 * 1024,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      db.users[user.uid] = user;
+      saveStaticDB(db);
+    }
+    const perms = user.tier === 1 ? db.roles.tier_1_owner.permissions : {};
+    return { user, permissions: perms, sessionToken: `static:${user.uid}`, ownerPinConfigured: false };
+  }
+
+  if (path === '/platform/auth/email-register') {
+    const email = String(body.email || '').trim().toLowerCase();
+    const displayName = String(body.displayName || '').trim();
+    const password = String(body.password || '');
+    if (!email.includes('@') || displayName.length < 2 || password.length < 6) {
+      throw new Error('يرجى إدخال الاسم، بريد صحيح، وكلمة مرور لا تقل عن 6 أحرف.');
+    }
+    if (Object.values(db.users).some((u: any) => (u.email || '').toLowerCase() === email)) {
+      throw new Error('هذا البريد الإلكتروني مسجل مسبقاً.');
+    }
+    const uid = `usr_${Date.now()}`;
+    const aiId = `MNR-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+    const user = {
+      uid,
+      email,
+      aiId,
+      username: email.split('@')[0],
+      displayName,
+      avatarUrl: '',
+      coverUrl: '/src/assets/images/digital_city_cover_1797110255819.jpg',
+      bio: 'عضو في منصة المنارة الشاملة',
+      tier: 0,
+      isTeacher: false,
+      roleName: 'طالب / عضو',
+      isVerified: false,
+      isSuspended: false,
+      points: 50,
+      level: 1,
+      studyMinutes: 0,
+      quranHifzCount: 0,
+      privacyLevel: 'public',
+      badges: ['عضو جديد'],
+      ownedRewards: [],
+      password,
+      storageUsedBytes: 0,
+      storageQuotaBytes: 50 * 1024 * 1024,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    db.users[uid] = user;
+    saveStaticDB(db);
+    return { user, permissions: {}, sessionToken: `static:${uid}`, ownerPinConfigured: false };
+  }
+
+  if (path === '/platform/auth/email-login') {
+    const email = String(body.email || '').trim().toLowerCase();
+    const password = String(body.password || '');
+    const found = Object.values(db.users).find(
+      (u: any) => (u.email || '').toLowerCase() === email || u.username?.toLowerCase() === email
+    ) as any;
+    if (!found || (found.password !== password && found.pin !== password)) {
+      throw new Error('البريد الإلكتروني أو كلمة المرور غير صحيحة.');
+    }
+    const perms = found.tier === 1 ? db.roles.tier_1_owner.permissions : {};
+    return { user: found, permissions: perms, sessionToken: `static:${found.uid}`, ownerPinConfigured: false };
+  }
+
+  if (path === '/platform/auth/me') {
+    if (!currentUser) throw new Error('الجلسة منتهية.');
+    const perms = currentUser.tier === 1 ? db.roles.tier_1_owner.permissions : {};
+    return { user: currentUser, permissions: perms, sessionToken: `static:${currentUser.uid}`, ownerPinConfigured: false };
+  }
+
+  if (path === '/platform/auth/logout') {
+    return { ok: true };
+  }
+
   if (path === '/platform/auth/ai-id-register') {
     const aiId = `MNR-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
     const uid = `usr_${Date.now()}`;
@@ -476,7 +593,7 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     };
     db.users[uid] = user;
     saveStaticDB(db);
-    return { user, permissions: db.roles.tier_1_owner.permissions, sessionToken: `static:${uid}` };
+    return { user, permissions: {}, sessionToken: `static:${uid}` };
   }
 
   if (path === '/platform/auth/ai-id-login') {
@@ -717,16 +834,26 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     return { event: ev };
   }
   if (path === '/platform/reports' && method === 'POST') {
-    const item = { id: `rep_${Date.now()}`, reporterName: currentUser?.displayName || 'عضو', ...body, status: 'open', createdAt: new Date().toISOString() };
+    const item = { id: `rep_${Date.now()}`, reporterName: currentUser?.displayName || 'عضو', reporterAiId: currentUser?.aiId || '', ...body, status: 'open', createdAt: new Date().toISOString() };
     if (body.kind === 'suggestion') db.suggestions.unshift(item);
     else db.reports.unshift(item);
     saveStaticDB(db);
     return { item };
   }
   if (path === '/platform/admin/dashboard') {
+    const usersArr = Object.values(db.users) as any[];
     return {
-      metrics: { totalUsers: Object.keys(db.users).length, activeUsers: Object.keys(db.users).length, teachersCount: 1, moderatorsCount: 1, filesCount: db.files.length, totalStorageBytes: 0, examsCount: db.exams.length, todayAiCalls: 0 },
-      users: Object.values(db.users),
+      metrics: {
+        totalUsers: usersArr.length,
+        activeUsers: usersArr.filter((u) => !u.isSuspended).length,
+        teachersCount: usersArr.filter((u) => u.isTeacher).length,
+        moderatorsCount: usersArr.filter((u) => u.tier >= 2).length,
+        filesCount: db.files.length,
+        totalStorageBytes: usersArr.reduce((acc, u) => acc + (u.storageUsedBytes || 0), 0),
+        examsCount: db.exams.length,
+        todayAiCalls: 0,
+      },
+      users: usersArr,
       roles: Object.values(db.roles),
       reports: db.reports,
       suggestions: db.suggestions,
@@ -734,10 +861,99 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
       ownerPinConfigured: false,
     };
   }
+  if (path.startsWith('/platform/admin/users/') && path.endsWith('/manage') && method === 'POST') {
+    const targetUid = path.split('/')[4];
+    const target = db.users[targetUid];
+    if (!target) throw new Error('المستخدم غير موجود.');
+    if (typeof body.isTeacher === 'boolean') target.isTeacher = body.isTeacher;
+    if (typeof body.isVerified === 'boolean') target.isVerified = body.isVerified;
+    if (typeof body.isSuspended === 'boolean') target.isSuspended = body.isSuspended;
+    if (typeof body.tier === 'number') {
+      target.tier = body.tier;
+      target.customRoleId = undefined;
+      const role = Object.values(db.roles).find((r: any) => r.tier === body.tier && !r.isCustom) as any;
+      target.roleName = role?.name || (body.tier === 0 ? 'طالب / عضو' : `مشرف درجة ${body.tier}`);
+    }
+    if (body.customRoleId) {
+      const role = db.roles[body.customRoleId];
+      if (role) {
+        target.tier = role.tier;
+        target.customRoleId = role.id;
+        target.roleName = role.name;
+      }
+    }
+    target.updatedAt = new Date().toISOString();
+    db.auditLogs.unshift({ id: `aud_${Date.now()}`, actorName: currentUser?.displayName || 'الإدارة', actorAiId: currentUser?.aiId || 'OWNER', action: 'USER_MANAGEMENT', details: `تحديث حساب ${target.displayName}`, createdAt: new Date().toISOString() });
+    saveStaticDB(db);
+    return { user: target };
+  }
+  if (path === '/platform/admin/roles' && method === 'POST') {
+    const id = `custom_${Date.now()}`;
+    const role = { id, tier: Number(body.tier) || 5, name: body.name, description: body.description || '', isCustom: true, permissions: body.permissions || {} };
+    db.roles[id] = role;
+    saveStaticDB(db);
+    return { role };
+  }
   if (path === '/platform/admin/config' && method === 'POST') {
     db.platformConfig = { ...db.platformConfig, ...body.platformConfig };
     saveStaticDB(db);
     return { config: db.platformConfig };
+  }
+  if (path === '/platform/admin/notifications/broadcast' && method === 'POST') {
+    const usersArr = Object.values(db.users) as any[];
+    let count = 0;
+    usersArr.forEach((u) => {
+      if (body.audience === 'teachers' && !u.isTeacher) return;
+      if (body.audience === 'moderators' && u.tier < 1) return;
+      db.notifications.unshift({ id: `notif_${Date.now()}_${u.uid}`, userId: u.uid, title: body.title, body: body.body, isRead: false, createdAt: new Date().toISOString() });
+      count++;
+    });
+    saveStaticDB(db);
+    return { deliveredCount: count };
+  }
+  if (path === '/platform/admin/moderation-queue') {
+    return {
+      posts: db.posts.slice(0, 30),
+      courses: db.courses.slice(0, 30),
+      exams: db.exams.slice(0, 30),
+    };
+  }
+  if (path.startsWith('/platform/admin/content/') && method === 'DELETE') {
+    const parts = path.split('/');
+    const kind = parts[4];
+    const id = parts[5];
+    if (kind === 'post') db.posts = db.posts.filter((x: any) => x.id !== id);
+    if (kind === 'course') db.courses = db.courses.filter((x: any) => x.id !== id);
+    if (kind === 'exam') db.exams = db.exams.filter((x: any) => x.id !== id);
+    saveStaticDB(db);
+    return { deleted: true };
+  }
+  if (path.startsWith('/platform/admin/reports/') && path.endsWith('/resolve') && method === 'POST') {
+    const id = path.split('/')[4];
+    const item = [...db.reports, ...db.suggestions].find((x: any) => x.id === id);
+    if (item) {
+      item.status = 'resolved';
+      saveStaticDB(db);
+    }
+    return { item };
+  }
+  if (path === '/platform/admin/quran-content' && method === 'POST') {
+    if (body.kind === 'reciter') {
+      db.quranCustomContent.customReciters.push({ id: `custom_${Date.now()}`, style: 'مرتل', ...body.payload });
+    } else if (body.kind === 'surah_note') {
+      db.quranCustomContent.customSurahNotes.push({ id: `sn_${Date.now()}`, ...body.payload });
+    }
+    saveStaticDB(db);
+    return { ok: true };
+  }
+  if (path === '/platform/admin/backup') {
+    return { exportedAt: new Date().toISOString(), backup: db };
+  }
+  if (path === '/platform/admin/backup/restore' && method === 'POST') {
+    if (body.backup) {
+      saveStaticDB(body.backup);
+    }
+    return { restored: true };
   }
 
   // Fallback AI message when running without backend server
@@ -757,8 +973,9 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
       };
     }
     return {
-      reply: 'تعمل هذه النسخة الآن عبر الاستضافة الساكنة (GitHub Pages). للحصول على ردود الذكاء الاصطناعي التفاعلية الكاملة والصوتيات، يُرجى تشغيل المنصة عبر خادمها الرئيسي.',
+      reply: 'تعمل هذه النسخة الآن بدون اتصال بالخادم الحي للمنصة. للحصول على إجابات الذكاء الاصطناعي التفاعلية الكاملة والصوتيات، يُرجى استخدام رابط الخادم الرئيسي للمنصة.',
       result: 'تعمل خدمة التلخيص الذكي عند الاتصال بالخادم الرئيسي للمنصة.',
+      translatedText: 'تعمل الترجمة الفورية عند الاتصال بالخادم الرئيسي للمنصة.',
       questions: [],
     };
   }

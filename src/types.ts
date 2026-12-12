@@ -110,4 +110,6 @@ export interface PlatformConfig {
     category: string;
     description: string;
   }>;
+  maintenanceMode?: boolean;
+  registrationOpen?: boolean;
 }

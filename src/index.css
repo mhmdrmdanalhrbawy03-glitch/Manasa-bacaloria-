@@ -5,17 +5,25 @@
   html {
     font-family: 'Cairo', system-ui, -apple-system, sans-serif;
     scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   body {
     direction: rtl;
     text-align: right;
+    overflow-x: hidden;
+  }
+
+  ::selection {
+    background-color: rgba(212, 175, 55, 0.28);
+    color: inherit;
   }
 }
 
 .font-quran {
   font-family: 'Amiri', 'Cairo', serif;
-  line-height: 2.25;
+  line-height: 2.3;
 }
 
 .font-mono-num {
@@ -25,6 +33,25 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Refined Executive Scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(212, 175, 55, 0.65);
 }
 
 @media (prefers-reduced-motion: reduce) {

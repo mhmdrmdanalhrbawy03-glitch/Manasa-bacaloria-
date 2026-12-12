@@ -1,12 +1,24 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
+import {
+  browserLocalPersistence,
+  createUserWithEmailAndPassword,
+  getAuth,
+  GoogleAuthProvider,
+  setPersistence,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updateProfile,
+} from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+setPersistence(auth, browserLocalPersistence).catch(() => {});
 export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export enum OperationType {
   CREATE = 'create',
@@ -65,7 +77,6 @@ export async function testConnection(): Promise<boolean> {
       console.error('Please check your Firebase configuration.');
       return false;
     }
-    // Permission denied on test/connection confirms live server reachability
     return true;
   }
 }
@@ -73,6 +84,19 @@ export async function testConnection(): Promise<boolean> {
 export async function signInWithGoogle(): Promise<string> {
   const result = await signInWithPopup(auth, googleProvider);
   return await result.user.getIdToken();
+}
+
+export async function signInWithEmail(email: string, password: string): Promise<string> {
+  const result = await signInWithEmailAndPassword(auth, email, password);
+  return await result.user.getIdToken();
+}
+
+export async function registerWithEmail(displayName: string, email: string, password: string): Promise<string> {
+  const result = await createUserWithEmailAndPassword(auth, email, password);
+  if (displayName) {
+    await updateProfile(result.user, { displayName });
+  }
+  return await result.user.getIdToken(true);
 }
 
 export async function signOutFirebase(): Promise<void> {
