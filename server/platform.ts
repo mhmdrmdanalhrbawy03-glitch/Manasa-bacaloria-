@@ -49,7 +49,7 @@ router.post('/auth/firebase-sync', authRateLimiter, async (req, res) => {
     res.status(403).json({ error: 'تم إيقاف هذا الحساب من قِبل الإدارة.' });
     return;
   }
-  const sessionToken = signSessionToken(user.uid);
+  const sessionToken = signSessionToken(user);
   const permissions = resolveUserPermissions(user);
   setSessionCookie(res, req, sessionToken);
   res.json({
@@ -133,7 +133,7 @@ router.post('/auth/email-register', authRateLimiter, (req, res) => {
   db.aiIdToUid[aiId] = uid;
   saveDB(db);
 
-  const sessionToken = signSessionToken(uid);
+  const sessionToken = signSessionToken(user);
   setSessionCookie(res, req, sessionToken);
   res.status(201).json({
     user: sanitizeUserForClient(user, true),
@@ -170,7 +170,7 @@ router.post('/auth/email-login', authRateLimiter, (req, res) => {
     return;
   }
 
-  const sessionToken = signSessionToken(user.uid);
+  const sessionToken = signSessionToken(user);
   setSessionCookie(res, req, sessionToken);
   res.json({
     user: sanitizeUserForClient(user, true),
@@ -250,7 +250,7 @@ router.post('/auth/ai-id-register', authRateLimiter, (req, res) => {
   db.aiIdToUid[aiId] = uid;
   saveDB(db);
 
-  const sessionToken = signSessionToken(uid);
+  const sessionToken = signSessionToken(user);
   setSessionCookie(res, req, sessionToken);
   res.status(201).json({
     user: sanitizeUserForClient(user, true),
@@ -279,7 +279,7 @@ router.post('/auth/ai-id-login', authRateLimiter, (req, res) => {
     res.status(401).json({ error: 'رمز الدخول (PIN) غير صحيح أو لم يتم تعيينه لهذا الحساب.' });
     return;
   }
-  const sessionToken = signSessionToken(user.uid);
+  const sessionToken = signSessionToken(user);
   setSessionCookie(res, req, sessionToken);
   res.json({
     user: sanitizeUserForClient(user, true),
@@ -307,7 +307,7 @@ router.post('/auth/set-pin', requireAuth, (req: AuthenticatedRequest, res) => {
 });
 
 router.get('/auth/me', requireAuth, (req: AuthenticatedRequest, res) => {
-  const freshToken = signSessionToken(req.user!.uid);
+  const freshToken = signSessionToken(req.user!);
   setSessionCookie(res, req, freshToken);
   res.json({
     user: sanitizeUserForClient(req.user!, true),

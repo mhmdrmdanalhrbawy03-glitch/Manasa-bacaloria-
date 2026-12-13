@@ -7,14 +7,20 @@ import { optionalAuth, requireAuth, type AuthenticatedRequest } from './auth.ts'
 
 const router = Router();
 
-const ai = new GoogleGenAI({
-  apiKey: process.env.MANARA_AI_API_KEY || process.env.GEMINI_API_KEY,
-  httpOptions: {
-    headers: {
-      'User-Agent': 'aistudio-build',
+function getQuranAiClient(): GoogleGenAI {
+  const apiKey = String(process.env.MANARA_AI_API_KEY || process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey) {
+    throw new Error('AI_KEY_MISSING');
+  }
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
     },
-  },
-});
+  });
+}
 
 export interface ReciterInfo {
   id: string;
@@ -302,7 +308,7 @@ router.post('/ayah-analysis', optionalAuth, async (req: AuthenticatedRequest, re
   }
 
   try {
-    const response = await ai.models.generateContent({
+    const response = await getQuranAiClient().models.generateContent({
       model: 'gemini-4-hydrogen',
       contents: `السورة: ${surahName} (${surahNumber}) — الآية رقم (${ayahNumber}):\n"${ayahText}"\n\nالمطلوب: ${taskInstruction}`,
       config: {
@@ -325,7 +331,7 @@ router.post('/recognize', requireAuth, async (req: AuthenticatedRequest, res) =>
     return;
   }
   try {
-    const transResp = await ai.models.generateContent({
+    const transResp = await getQuranAiClient().models.generateContent({
       model: 'gemini-3.5-transcribe',
       contents: {
         parts: [

@@ -34,6 +34,7 @@ import {
 import { apiFetch } from '../lib/api';
 import { resolveAssetUrl } from '../lib/assets';
 import ProtectedVideoPlayer from '../components/ProtectedVideoPlayer';
+import { AnimatedProgressRing, DynamicBackdrop } from '../components/DynamicBackdrop';
 import type { RolePermissions, UserProfile } from '../types';
 
 interface FilesExamsSectionProps {
@@ -125,6 +126,13 @@ export default function FilesExamsSection({
     showCorrectAnswers: true,
   });
   const [builderQuestions, setBuilderQuestions] = useState<any[]>([]);
+  const [manualQ, setManualQ] = useState({
+    prompt: '',
+    type: 'mcq' as 'mcq' | 'tf' | 'fill' | 'essay',
+    choicesText: 'الخيار الأول\nالخيار الثاني\nالخيار الثالث\nالخيار الرابع',
+    correctAnswer: '',
+    points: 2,
+  });
   const [aiGenTopic, setAiGenTopic] = useState('');
   const [aiGenLoading, setAiGenLoading] = useState(false);
 
@@ -309,11 +317,57 @@ export default function FilesExamsSection({
     user && (user.tier === 1 || user.isTeacher || permissions?.canManageExams || permissions?.canGradeAppeals)
   );
 
-  const usedMb = ((user?.storageUsedBytes || 0) / (1024 * 1024)).toFixed(2);
-  const quotaMb = ((user?.storageQuotaBytes || 50 * 1024 * 1024) / (1024 * 1024)).toFixed(0);
+  const usedBytes = user?.storageUsedBytes || 0;
+  const quotaBytes = user?.storageQuotaBytes || 50 * 1024 * 1024;
+  const usedMb = (usedBytes / (1024 * 1024)).toFixed(2);
+  const quotaMb = (quotaBytes / (1024 * 1024)).toFixed(0);
+  const storagePct = quotaBytes > 0 ? Math.min(100, Math.round((usedBytes / quotaBytes) * 100)) : 0;
+
+  const handleAddManualQuestion = () => {
+    const prompt = manualQ.prompt.trim();
+    if (!prompt) {
+      setStatusMsg('يرجى كتابة نص السؤال أولاً.');
+      return;
+    }
+    let choices: string[] = [];
+    if (manualQ.type === 'mcq') {
+      choices = manualQ.choicesText
+        .split('\n')
+        .map((c) => c.trim())
+        .filter(Boolean);
+      if (choices.length < 2) {
+        setStatusMsg('يرجى إدخال خيارين على الأقل لسؤال الاختيار من متعدد.');
+        return;
+      }
+    } else if (manualQ.type === 'tf') {
+      choices = ['صواب', 'خطأ'];
+    }
+    const resolvedCorrect =
+      manualQ.correctAnswer.trim() ||
+      (manualQ.type === 'mcq' ? choices[0] : manualQ.type === 'tf' ? 'صواب' : '');
+    const qObj = {
+      id: `mq_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      prompt,
+      type: manualQ.type,
+      choices,
+      correctAnswer: resolvedCorrect,
+      points: Math.max(1, Number(manualQ.points) || 2),
+      subject: builderForm.subject || 'عام',
+      difficulty: 'متوسط',
+    };
+    setBuilderQuestions((prev) => [...prev, qObj]);
+    setManualQ({
+      prompt: '',
+      type: manualQ.type,
+      choicesText: 'الخيار الأول\nالخيار الثاني\nالخيار الثالث\nالخيار الرابع',
+      correctAnswer: '',
+      points: 2,
+    });
+    setStatusMsg('تمت إضافة السؤال يدوياً إلى قائمة الامتحان.');
+  };
 
   return (
-    <div className="min-h-screen bg-[#0F1115] text-slate-100 pb-12">
+    <div className="min-h-screen bg-[#F4F5F7] dark:bg-[#0F1115] text-slate-900 dark:text-slate-100 pb-12 transition-colors">
       {/* Obsidian Black, Gray & Gold Hero Banner */}
       <div className="relative overflow-hidden border-b border-[#D4AF37]/25 bg-[#0A0C0F]">
         <img
@@ -321,10 +375,11 @@ export default function FilesExamsSection({
           alt="الملفات والامتحانات"
           loading="lazy"
           referrerPolicy="no-referrer"
-          className="w-full h-44 sm:h-56 object-cover opacity-45"
+          className="w-full h-44 sm:h-56 object-cover opacity-40"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0F1115] via-[#0F1115]/70 to-[#0F1115]/20" />
-        <div className="absolute inset-0 max-w-7xl mx-auto px-4 sm:px-6 flex flex-col justify-end pb-6">
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0F1115] via-[#0F1115]/75 to-[#0F1115]/25" />
+        <DynamicBackdrop variant="files" />
+        <div className="absolute inset-0 max-w-7xl mx-auto px-4 sm:px-6 flex flex-col justify-end pb-6 z-10">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="space-y-1.5">
               <div className="inline-flex items-center gap-2 rounded-lg border border-[#D4AF37]/35 bg-[#0F1115]/80 px-2.5 py-1 text-[11px] font-bold text-[#D4AF37] backdrop-blur-sm">
@@ -337,8 +392,20 @@ export default function FilesExamsSection({
               </h1>
             </div>
             {user && (
-              <div className="px-4 py-2.5 rounded-xl bg-[#1C2028]/90 border border-[#D4AF37]/35 text-xs font-mono-num backdrop-blur-sm shadow-lg">
-                المساحة التخزينية: <span className="text-[#D4AF37] font-bold">{usedMb}</span> / {quotaMb} MB
+              <div className="px-4 py-2 rounded-xl bg-[#1C2028]/90 border border-[#D4AF37]/35 text-xs font-mono-num text-white backdrop-blur-sm shadow-lg flex items-center gap-3">
+                <AnimatedProgressRing
+                  percent={storagePct}
+                  size={44}
+                  strokeWidth={4}
+                  colorClass="text-[#D4AF37]"
+                  trackClass="text-[#D4AF37]/20"
+                />
+                <div>
+                  <div className="text-[11px] text-slate-300">المساحة التخزينية</div>
+                  <div className="font-bold">
+                    <span className="text-[#D4AF37]">{usedMb}</span> / {quotaMb} MB
+                  </div>
+                </div>
               </div>
             )}
           </div>
@@ -346,7 +413,7 @@ export default function FilesExamsSection({
       </div>
 
       {/* Sub-navigation */}
-      <div className="sticky top-14 z-20 bg-[#14171D]/95 backdrop-blur-xl border-b border-white/10 shadow-md">
+      <div className="sticky top-14 z-20 bg-white/95 dark:bg-[#14171D]/95 backdrop-blur-xl border-b border-slate-200 dark:border-white/10 shadow-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-2 overflow-x-auto py-2.5">
           {[
             { id: 'files', label: 'مكتبة الملفات والمجلدات', icon: FileText },
@@ -361,7 +428,9 @@ export default function FilesExamsSection({
                 key={t.id}
                 onClick={() => setActiveTab(t.id as PortalTab)}
                 className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 whitespace-nowrap shrink-0 transition-all ${
-                  activeTab === t.id ? 'bg-[#D4AF37] text-[#0F1115] shadow-sm' : 'text-slate-300 hover:bg-[#1C2028]'
+                  activeTab === t.id
+                    ? 'bg-[#D4AF37] text-[#0F1115] shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1C2028]'
                 }`}
               >
                 <Icon className="w-4 h-4" />
@@ -374,9 +443,9 @@ export default function FilesExamsSection({
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
         {statusMsg && (
-          <div className="bg-[#1C2028] border border-[#D4AF37]/40 rounded-xl px-4 py-2.5 text-sm flex items-center justify-between">
+          <div className="bg-amber-50 dark:bg-[#1C2028] border border-amber-300 dark:border-[#D4AF37]/40 text-slate-900 dark:text-slate-100 rounded-xl px-4 py-2.5 text-sm flex items-center justify-between gap-3">
             <span>{statusMsg}</span>
-            <button onClick={() => setStatusMsg('')} className="text-xs text-[#D4AF37] underline">إغلاق</button>
+            <button onClick={() => setStatusMsg('')} className="text-xs text-[#9A7409] dark:text-[#D4AF37] underline whitespace-nowrap shrink-0">إغلاق</button>
           </div>
         )}
 
@@ -385,15 +454,15 @@ export default function FilesExamsSection({
           <div className="grid lg:grid-cols-12 gap-6 items-start">
             {/* Sidebar: Folders & Upload */}
             <div className="lg:col-span-4 space-y-4">
-              <div className="bg-[#1C2028] border border-white/10 rounded-2xl p-5 space-y-3">
-                <h2 className="font-bold text-[#D4AF37]">المجلدات والوصول السريع</h2>
+              <div className="bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 rounded-2xl p-5 space-y-3 shadow-sm">
+                <h2 className="font-bold text-[#9A7409] dark:text-[#D4AF37]">المجلدات والوصول السريع</h2>
                 <div className="flex gap-2">
                   <input
                     type="text"
                     value={newFolderName}
                     onChange={(e) => setNewFolderName(e.target.value)}
                     placeholder="اسم مجلد شخصي جديد..."
-                    className="flex-1 px-3 py-2 rounded-xl bg-[#0F1115] border border-white/10 text-xs"
+                    className="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100"
                   />
                   <button
                     onClick={async () => {
@@ -417,7 +486,9 @@ export default function FilesExamsSection({
                   <button
                     onClick={() => { setSelectedFolderId('all'); setOnlyFavFiles(false); }}
                     className={`w-full text-right px-3 py-2 rounded-xl text-xs font-semibold ${
-                      selectedFolderId === 'all' && !onlyFavFiles ? 'bg-[#D4AF37] text-[#0F1115]' : 'bg-[#0F1115] text-slate-300'
+                      selectedFolderId === 'all' && !onlyFavFiles
+                        ? 'bg-[#D4AF37] text-[#0F1115]'
+                        : 'bg-slate-50 dark:bg-[#0F1115] text-slate-700 dark:text-slate-300'
                     }`}
                   >
                     جميع الملفات ({filesTotal})
@@ -425,7 +496,9 @@ export default function FilesExamsSection({
                   <button
                     onClick={() => setOnlyFavFiles((v) => !v)}
                     className={`w-full text-right px-3 py-2 rounded-xl text-xs font-semibold ${
-                      onlyFavFiles ? 'bg-[#D4AF37] text-[#0F1115]' : 'bg-[#0F1115] text-slate-300'
+                      onlyFavFiles
+                        ? 'bg-[#D4AF37] text-[#0F1115]'
+                        : 'bg-slate-50 dark:bg-[#0F1115] text-slate-700 dark:text-slate-300'
                     }`}
                   >
                     الملفات المفضلة
@@ -435,7 +508,9 @@ export default function FilesExamsSection({
                       key={fl.id}
                       onClick={() => { setSelectedFolderId(fl.id); setOnlyFavFiles(false); }}
                       className={`w-full text-right px-3 py-2 rounded-xl text-xs font-semibold ${
-                        selectedFolderId === fl.id ? 'bg-[#D4AF37] text-[#0F1115]' : 'bg-[#0F1115] text-slate-300'
+                        selectedFolderId === fl.id
+                          ? 'bg-[#D4AF37] text-[#0F1115]'
+                          : 'bg-slate-50 dark:bg-[#0F1115] text-slate-700 dark:text-slate-300'
                       }`}
                     >
                       📁 {fl.name}
@@ -445,13 +520,13 @@ export default function FilesExamsSection({
               </div>
 
               {/* Upload File Form with Drag & Drop */}
-              <form onSubmit={handleFileUpload} className="bg-[#1C2028] border border-white/10 rounded-2xl p-5 space-y-3">
+              <form onSubmit={handleFileUpload} className="bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 rounded-2xl p-5 space-y-3 shadow-sm">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-bold text-white flex items-center gap-2 text-sm">
-                    <Upload className="w-4 h-4 text-[#D4AF37]" />
+                  <h3 className="font-bold text-slate-900 dark:text-white flex items-center gap-2 text-sm">
+                    <Upload className="w-4 h-4 text-[#9A7409] dark:text-[#D4AF37]" />
                     مركز رفع الملفات
                   </h3>
-                  <span className="text-[11px] font-mono-num text-slate-400">حد أقصى 15MB</span>
+                  <span className="text-[11px] font-mono-num text-slate-500 dark:text-slate-400">حد أقصى 15MB</span>
                 </div>
 
                 <label
@@ -466,7 +541,7 @@ export default function FilesExamsSection({
                   className={`block cursor-pointer rounded-xl border-2 border-dashed p-4 text-center transition ${
                     isDraggingFile
                       ? 'border-[#D4AF37] bg-[#D4AF37]/10'
-                      : 'border-white/15 bg-[#0F1115]/70 hover:border-[#D4AF37]/50'
+                      : 'border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-[#0F1115]/70 hover:border-[#D4AF37]/60'
                   }`}
                 >
                   <input
@@ -477,17 +552,17 @@ export default function FilesExamsSection({
                   />
                   {selectedUploadFile ? (
                     <div className="space-y-1">
-                      <div className="text-xs font-bold text-[#D4AF37] truncate">{selectedUploadFile.name}</div>
-                      <div className="text-[11px] text-slate-400 font-mono-num">
+                      <div className="text-xs font-bold text-[#9A7409] dark:text-[#D4AF37] truncate">{selectedUploadFile.name}</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">
                         {(selectedUploadFile.size / (1024 * 1024) >= 1
                           ? `${(selectedUploadFile.size / (1024 * 1024)).toFixed(2)} MB`
                           : `${(selectedUploadFile.size / 1024).toFixed(1)} KB`)}
                       </div>
                     </div>
                   ) : (
-                    <div className="space-y-1 text-xs text-slate-400">
-                      <Upload className="w-5 h-5 mx-auto text-[#D4AF37]" />
-                      <div className="font-semibold text-slate-200">اسحب الملف هنا أو اضغط للاختيار</div>
+                    <div className="space-y-1 text-xs text-slate-500 dark:text-slate-400">
+                      <Upload className="w-5 h-5 mx-auto text-[#9A7409] dark:text-[#D4AF37]" />
+                      <div className="font-semibold text-slate-800 dark:text-slate-200">اسحب الملف هنا أو اضغط للاختيار</div>
                       <div className="text-[11px]">PDF, Word, PPT, فيديو محمي MP4/WebM, صوت, صور</div>
                     </div>
                   )}
@@ -499,13 +574,13 @@ export default function FilesExamsSection({
                   value={uploadForm.title}
                   onChange={(e) => setUploadForm({ ...uploadForm, title: e.target.value })}
                   placeholder="عنوان الملف"
-                  className="w-full px-3 py-2 rounded-xl bg-[#0F1115] border border-white/10 text-xs bidi-safe"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100 bidi-safe"
                 />
                 <div className="grid grid-cols-2 gap-2">
                   <select
                     value={uploadForm.category}
                     onChange={(e) => setUploadForm({ ...uploadForm, category: e.target.value })}
-                    className="px-2.5 py-2 rounded-xl bg-[#0F1115] border border-white/10 text-xs"
+                    className="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100"
                   >
                     <option value="ملفات تعليمية">ملفات تعليمية</option>
                     <option value="فيديوهات تعليمية">فيديوهات تعليمية</option>
@@ -517,7 +592,7 @@ export default function FilesExamsSection({
                   <select
                     value={uploadForm.stage}
                     onChange={(e) => setUploadForm({ ...uploadForm, stage: e.target.value })}
-                    className="px-2.5 py-2 rounded-xl bg-[#0F1115] border border-white/10 text-xs"
+                    className="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100"
                   >
                     <option value="المرحلة الثانوية">المرحلة الثانوية</option>
                     <option value="المرحلة المتوسطة">المرحلة المتوسطة</option>
@@ -529,7 +604,7 @@ export default function FilesExamsSection({
                 <select
                   value={uploadForm.visibility}
                   onChange={(e) => setUploadForm({ ...uploadForm, visibility: e.target.value })}
-                  className="w-full px-2.5 py-2 rounded-xl bg-[#0F1115] border border-white/10 text-xs"
+                  className="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100"
                 >
                   <option value="public">صلاحية الوصول: عام لجميع الأعضاء</option>
                   <option value="private">صلاحية الوصول: خاص بحسابي فقط</option>
@@ -540,7 +615,7 @@ export default function FilesExamsSection({
                   value={uploadForm.textContent}
                   onChange={(e) => setUploadForm({ ...uploadForm, textContent: e.target.value })}
                   placeholder="وصف أو محتوى نصي مفهرس (لتسهيل البحث والتلخيص بالذكاء الاصطناعي)..."
-                  className="w-full px-3 py-2 rounded-xl bg-[#0F1115] border border-white/10 text-xs bidi-safe"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100 bidi-safe"
                 />
                 <button
                   type="submit"
@@ -554,23 +629,23 @@ export default function FilesExamsSection({
 
             {/* Files Grid + In-Content Search + Preview */}
             <div className="lg:col-span-8 space-y-4">
-              <div className="bg-[#1C2028] border border-white/10 rounded-2xl p-4 space-y-3">
+              <div className="bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 rounded-2xl p-4 space-y-3 shadow-sm">
                 <div className="flex flex-wrap gap-2.5 items-center">
-                  <div className="flex-1 min-w-[200px] flex items-center gap-2 bg-[#0F1115] border border-white/10 rounded-xl px-3 py-2">
-                    <Search className="w-4 h-4 text-[#D4AF37]" />
+                  <div className="flex-1 min-w-[200px] flex items-center gap-2 bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2">
+                    <Search className="w-4 h-4 text-[#9A7409] dark:text-[#D4AF37]" />
                     <input
                       type="text"
                       dir="auto"
                       value={filesSearch}
                       onChange={(e) => { setFilesSearch(e.target.value); setFilesPage(1); }}
                       placeholder="ابحث باسم الملف أو داخل محتواه النصي..."
-                      className="flex-1 bg-transparent text-xs outline-none bidi-safe"
+                      className="flex-1 bg-transparent text-xs text-slate-900 dark:text-slate-100 outline-none bidi-safe"
                     />
                   </div>
                   <select
                     value={fileStage}
                     onChange={(e) => { setFileStage(e.target.value); setFilesPage(1); }}
-                    className="px-3 py-2 rounded-xl bg-[#0F1115] border border-white/10 text-xs"
+                    className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100"
                   >
                     <option value="الكل">كل المراحل</option>
                     <option value="المرحلة الثانوية">المرحلة الثانوية</option>
@@ -579,11 +654,11 @@ export default function FilesExamsSection({
                     <option value="الجامعة والتخصص">الجامعة والتخصص</option>
                     <option value="عام">عام</option>
                   </select>
-                  <div className="flex items-center rounded-xl border border-white/10 bg-[#0F1115] p-1">
+                  <div className="flex items-center rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0F1115] p-1">
                     <button
                       type="button"
                       onClick={() => setFilesViewMode('grid')}
-                      className={`p-1.5 rounded-lg ${filesViewMode === 'grid' ? 'bg-[#D4AF37] text-[#0F1115]' : 'text-slate-400'}`}
+                      className={`p-1.5 rounded-lg ${filesViewMode === 'grid' ? 'bg-[#D4AF37] text-[#0F1115]' : 'text-slate-500 dark:text-slate-400'}`}
                       title="عرض شبكي"
                     >
                       <LayoutGrid className="w-3.5 h-3.5" />
@@ -591,7 +666,7 @@ export default function FilesExamsSection({
                     <button
                       type="button"
                       onClick={() => setFilesViewMode('list')}
-                      className={`p-1.5 rounded-lg ${filesViewMode === 'list' ? 'bg-[#D4AF37] text-[#0F1115]' : 'text-slate-400'}`}
+                      className={`p-1.5 rounded-lg ${filesViewMode === 'list' ? 'bg-[#D4AF37] text-[#0F1115]' : 'text-slate-500 dark:text-slate-400'}`}
                       title="عرض قائمة"
                     >
                       <List className="w-3.5 h-3.5" />
@@ -609,7 +684,7 @@ export default function FilesExamsSection({
                       className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition ${
                         fileCategory === cat
                           ? 'bg-[#D4AF37] text-[#0F1115]'
-                          : 'bg-[#0F1115] text-slate-300 border border-white/10 hover:border-[#D4AF37]/40'
+                          : 'bg-slate-50 dark:bg-[#0F1115] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-white/10 hover:border-[#D4AF37]/40'
                       }`}
                     >
                       {cat === 'الكل' ? 'جميع التصنيفات' : cat}
@@ -619,10 +694,10 @@ export default function FilesExamsSection({
               </div>
 
               {files.length === 0 ? (
-                <div className="bg-[#1C2028] border border-white/10 rounded-2xl p-12 text-center space-y-2">
-                  <FileText className="w-10 h-10 mx-auto text-[#D4AF37]/70" />
-                  <div className="font-bold text-white">المكتبة فارغة حالياً</div>
-                  <p className="text-xs text-slate-400">
+                <div className="bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 rounded-2xl p-12 text-center space-y-2 shadow-sm">
+                  <FileText className="w-10 h-10 mx-auto text-[#9A7409] dark:text-[#D4AF37]/70" />
+                  <div className="font-bold text-slate-900 dark:text-white">المكتبة فارغة حالياً</div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     ارفع أول ملف تعليمي أو فيديو محمي من مركز الرفع الجانبي لمعاينته، تنظيمه في مجلدات، وتلخيصه بالذكاء الاصطناعي.
                   </p>
                 </div>
@@ -642,13 +717,13 @@ export default function FilesExamsSection({
                       : `${(f.sizeBytes / 1024).toFixed(1)} KB`;
 
                     return (
-                      <div key={f.id} className="bg-[#1C2028] border border-white/10 hover:border-[#D4AF37]/45 transition-colors rounded-2xl p-4 space-y-3">
+                      <div key={f.id} className="bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 hover:border-[#D4AF37]/60 transition-colors rounded-2xl p-4 space-y-3 shadow-sm">
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex items-start gap-3 min-w-0 flex-1">
                             <div className={`w-10 h-10 rounded-xl shrink-0 flex items-center justify-center border ${
                               isVideo
-                                ? 'bg-emerald-950/80 border-emerald-500/40 text-emerald-300'
-                                : 'bg-[#0F1115] border-white/10 text-[#D4AF37]'
+                                ? 'bg-emerald-50 dark:bg-emerald-950/80 border-emerald-200 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                                : 'bg-slate-50 dark:bg-[#0F1115] border-slate-200 dark:border-white/10 text-[#9A7409] dark:text-[#D4AF37]'
                             }`}>
                               <TypeIcon className="w-5 h-5" />
                             </div>
@@ -660,7 +735,7 @@ export default function FilesExamsSection({
                                     dir="auto"
                                     value={editingFileTitle}
                                     onChange={(e) => setEditingFileTitle(e.target.value)}
-                                    className="flex-1 px-2 py-1 rounded-lg bg-[#0F1115] border border-[#D4AF37] text-xs text-white bidi-safe"
+                                    className="flex-1 px-2 py-1 rounded-lg bg-slate-50 dark:bg-[#0F1115] border border-[#D4AF37] text-xs text-slate-900 dark:text-white bidi-safe"
                                   />
                                   <button
                                     type="button"
@@ -682,22 +757,22 @@ export default function FilesExamsSection({
                                   </button>
                                 </div>
                               ) : (
-                                <div className="font-bold text-white text-sm flex items-center gap-2 flex-wrap">
+                                <div className="font-bold text-slate-900 dark:text-white text-sm flex items-center gap-2 flex-wrap">
                                   <span dir="auto" className="truncate bidi-safe">{f.title}</span>
                                   {isVideo && (
-                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-950/90 text-emerald-300 border border-emerald-500/30 whitespace-nowrap shrink-0">
+                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/90 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 whitespace-nowrap shrink-0">
                                       فيديو محمي
                                     </span>
                                   )}
                                 </div>
                               )}
-                              <div className="text-[11px] text-slate-400 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                                 <span>{f.category}</span>
                                 <span>·</span>
                                 <span className="font-mono-num">{sizeText}</span>
                                 <span>·</span>
                                 <span className="inline-flex items-center gap-1">
-                                  {f.visibility === 'private' ? <Lock className="w-3 h-3 text-amber-400" /> : <Globe className="w-3 h-3 text-sky-400" />}
+                                  {f.visibility === 'private' ? <Lock className="w-3 h-3 text-amber-500 dark:text-amber-400" /> : <Globe className="w-3 h-3 text-sky-600 dark:text-sky-400" />}
                                   {f.visibility === 'private' ? 'خاص' : 'عام'}
                                 </span>
                                 {f.ownerName && (
@@ -715,14 +790,14 @@ export default function FilesExamsSection({
                               await apiFetch(`/api/files/${f.id}/favorite`, { method: 'POST' });
                               loadFiles();
                             }}
-                            className={`p-1.5 rounded-lg shrink-0 ${isFav ? 'text-rose-400' : 'text-slate-500 hover:text-white'}`}
+                            className={`p-1.5 rounded-lg shrink-0 ${isFav ? 'text-rose-500 dark:text-rose-400' : 'text-slate-400 hover:text-slate-900 dark:hover:text-white'}`}
                             title="مفضلة"
                           >
                             <Heart className="w-4 h-4" fill={isFav ? 'currentColor' : 'none'} />
                           </button>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-white/10 text-xs">
+                        <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-slate-100 dark:border-white/10 text-xs">
                           <button
                             onClick={() => openFilePreview(f)}
                             className="px-3 py-1.5 rounded-lg bg-[#D4AF37] hover:bg-[#e3bf49] text-[#0F1115] font-bold flex items-center gap-1 whitespace-nowrap"
@@ -734,7 +809,7 @@ export default function FilesExamsSection({
                             <a
                               href={String(f.downloadUrl || '').startsWith('data:') ? f.downloadUrl : `${f.downloadUrl}?download=1`}
                               download={f.fileName || f.title}
-                              className="px-3 py-1.5 rounded-lg bg-[#0F1115] border border-white/15 hover:border-[#D4AF37] flex items-center gap-1 whitespace-nowrap"
+                              className="px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/15 hover:border-[#D4AF37] text-slate-800 dark:text-slate-100 flex items-center gap-1 whitespace-nowrap"
                             >
                               <Download className="w-3.5 h-3.5" />
                               تنزيل
@@ -745,7 +820,7 @@ export default function FilesExamsSection({
                               onShareToCommunity(`مشاركة ملف من المكتبة: ${f.title}`);
                               setStatusMsg('تمت مشاركة الملف في المجتمع.');
                             }}
-                            className="p-1.5 rounded-lg bg-[#0F1115] border border-white/10 text-slate-300 hover:text-white"
+                            className="p-1.5 rounded-lg bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
                             title="مشاركة"
                           >
                             <Share2 className="w-3.5 h-3.5" />
@@ -759,7 +834,7 @@ export default function FilesExamsSection({
                                   setEditingFileId(f.id);
                                   setEditingFileTitle(f.title);
                                 }}
-                                className="p-1.5 rounded-lg bg-[#0F1115] border border-white/10 text-slate-300 hover:text-[#D4AF37]"
+                                className="p-1.5 rounded-lg bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:text-[#9A7409] dark:hover:text-[#D4AF37]"
                                 title="تعديل الاسم"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
@@ -773,7 +848,7 @@ export default function FilesExamsSection({
                                   });
                                   loadFiles();
                                 }}
-                                className="p-1.5 rounded-lg bg-[#0F1115] border border-white/10 text-slate-300 hover:text-amber-300"
+                                className="p-1.5 rounded-lg bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:text-amber-500 dark:hover:text-amber-300"
                                 title="تبديل الصلاحية (عام/خاص)"
                               >
                                 {f.visibility === 'private' ? <Lock className="w-3.5 h-3.5" /> : <Globe className="w-3.5 h-3.5" />}
@@ -788,7 +863,7 @@ export default function FilesExamsSection({
                                 if (previewFile?.id === f.id) setPreviewFile(null);
                                 loadFiles();
                               }}
-                              className="p-1.5 rounded-lg bg-rose-950/60 text-rose-300 hover:bg-rose-900 mr-auto"
+                              className="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900 mr-auto"
                               title="حذف"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -803,11 +878,11 @@ export default function FilesExamsSection({
 
               {/* Preview Modal / Panel */}
               {previewFile && (
-                <div className="bg-[#1C2028] border-2 border-[#D4AF37]/60 rounded-2xl p-5 space-y-4">
+                <div className="bg-white dark:bg-[#1C2028] border-2 border-[#D4AF37]/60 rounded-2xl p-5 space-y-4 shadow-md">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <h3 dir="auto" className="font-bold text-white bidi-safe">{previewFile.title}</h3>
-                      <div className="text-xs text-slate-400">{previewFile.mimeType} · {previewFile.category}</div>
+                      <h3 dir="auto" className="font-bold text-slate-900 dark:text-white bidi-safe">{previewFile.title}</h3>
+                      <div className="text-xs text-slate-500 dark:text-slate-400">{previewFile.mimeType} · {previewFile.category}</div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       {(['summary', 'flashcards'] as const).map((styleKind) => (
@@ -842,7 +917,7 @@ export default function FilesExamsSection({
                             : 'بطاقات مراجعة AI'}
                         </button>
                       ))}
-                      <button onClick={() => setPreviewFile(null)} className="text-xs text-slate-400 hover:text-white underline">إغلاق</button>
+                      <button onClick={() => setPreviewFile(null)} className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white underline">إغلاق</button>
                     </div>
                   </div>
 
@@ -865,12 +940,12 @@ export default function FilesExamsSection({
                     <iframe src={previewFile.downloadUrl} title={previewFile.title} className="w-full h-96 rounded-xl bg-white" />
                   )}
                   {previewFile.textPreview && (
-                    <div dir="auto" className="p-3.5 rounded-xl bg-[#0F1115] text-xs text-slate-200 whitespace-pre-wrap max-h-48 overflow-y-auto bidi-safe">
+                    <div dir="auto" className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0F1115] text-xs text-slate-800 dark:text-slate-200 whitespace-pre-wrap max-h-48 overflow-y-auto bidi-safe">
                       {previewFile.textPreview}
                     </div>
                   )}
                   {aiFileSummary && (
-                    <div dir="auto" className="p-4 rounded-xl bg-[#0F1115] border border-[#D4AF37]/40 text-sm text-amber-100 whitespace-pre-wrap bidi-safe">
+                    <div dir="auto" className="p-4 rounded-xl bg-amber-50 dark:bg-[#0F1115] border border-amber-300 dark:border-[#D4AF37]/40 text-sm text-slate-900 dark:text-amber-100 whitespace-pre-wrap bidi-safe">
                       {aiFileSummary}
                     </div>
                   )}
@@ -883,10 +958,10 @@ export default function FilesExamsSection({
         {/* TAB 2: EXAMS LIBRARY & VARIANTS */}
         {activeTab === 'exams_list' && (
           exams.length === 0 ? (
-            <div className="bg-[#1C2028] border border-white/10 rounded-2xl p-12 text-center space-y-3">
-              <BookOpenCheck className="w-10 h-10 mx-auto text-[#D4AF37]/75" />
-              <div className="font-bold text-white text-base">لا توجد امتحانات منشورة حالياً</div>
-              <p className="text-xs text-slate-400 max-w-md mx-auto">
+            <div className="bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 rounded-2xl p-12 text-center space-y-3 shadow-sm">
+              <BookOpenCheck className="w-10 h-10 mx-auto text-[#9A7409] dark:text-[#D4AF37]/75" />
+              <div className="font-bold text-slate-900 dark:text-white text-base">لا توجد امتحانات منشورة حالياً</div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
                 تم تنظيف المكتبة من الامتحانات التجريبية. يمكن للمعلمين والمشرفين إنشاء امتحانات ذكية مخصصة بنماذج (أ/ب/ج) من منشئ الامتحانات.
               </p>
               {canManageExamsOrAppeals && (
@@ -903,11 +978,11 @@ export default function FilesExamsSection({
           ) : (
             <div className="grid md:grid-cols-2 gap-5">
               {exams.map((ex) => (
-                <div key={ex.id} className="bg-[#1C2028] border border-white/10 rounded-2xl p-5 space-y-4">
+                <div key={ex.id} className="bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 rounded-2xl p-5 space-y-4 shadow-sm">
                   <div>
-                    <div className="text-xs text-[#D4AF37] font-semibold">{ex.subject} · {ex.category || 'امتحان'} · {ex.durationMinutes} دقيقة</div>
-                    <h3 className="text-lg font-bold text-white mt-1">{ex.title}</h3>
-                    <div className="text-xs text-slate-400 mt-1">
+                    <div className="text-xs text-[#9A7409] dark:text-[#D4AF37] font-semibold">{ex.subject} · {ex.category || 'امتحان'} · {ex.durationMinutes} دقيقة</div>
+                    <h3 className="text-lg font-bold text-slate-900 dark:text-white mt-1">{ex.title}</h3>
+                    <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                       الأقسام: {ex.sections?.length || 1} · {ex.randomizeQuestions ? 'ترتيب عشوائي للأسئلة' : 'ترتيب ثابت'}
                     </div>
                   </div>
@@ -931,19 +1006,19 @@ export default function FilesExamsSection({
         {/* TAB 3: EXAM RUNNER (TIMER, AUTO-SAVE, QUESTION MAP, REVIEW FLAG, AI ASSISTANT) */}
         {activeTab === 'exam_runner' && runningExam && (
           <div className="grid lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-8 bg-[#1C2028] border border-[#D4AF37]/30 rounded-2xl p-6 space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/10">
+            <div className="lg:col-span-8 bg-white dark:bg-[#1C2028] border border-[#D4AF37]/40 rounded-2xl p-6 space-y-5 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-white/10">
                 <div>
-                  <div className="text-xs text-[#D4AF37]">{runningExam.title} · {examModelLabel}</div>
-                  <div className="text-xs text-slate-400 mt-0.5">{flatQuestions[currentQIdx]?.sectionTitle}</div>
+                  <div className="text-xs text-[#9A7409] dark:text-[#D4AF37] font-bold">{runningExam.title} · {examModelLabel}</div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{flatQuestions[currentQIdx]?.sectionTitle}</div>
                 </div>
                 <div className="flex items-center gap-3">
-                  <span className="px-3 py-1.5 rounded-xl bg-rose-950/70 border border-rose-500/40 text-rose-200 font-mono-num text-sm font-bold">
+                  <span className="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/70 border border-rose-200 dark:border-rose-500/40 text-rose-700 dark:text-rose-200 font-mono-num text-sm font-bold">
                     ⏱ {String(Math.floor(examSecondsLeft / 60)).padStart(2, '0')}:{String(examSecondsLeft % 60).padStart(2, '0')}
                   </span>
                   <button
                     onClick={() => onOpenAiWithContext('exam', flatQuestions[currentQIdx]?.prompt || '')}
-                    className="px-3 py-1.5 rounded-xl bg-[#0F1115] border border-[#D4AF37]/40 text-xs text-[#D4AF37] flex items-center gap-1"
+                    className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-[#0F1115] border border-[#D4AF37]/40 text-xs text-[#9A7409] dark:text-[#D4AF37] font-bold flex items-center gap-1"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                     توضيح السؤال بالذكاء الاصطناعي
@@ -953,7 +1028,7 @@ export default function FilesExamsSection({
 
               {flatQuestions[currentQIdx] && (
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between text-xs text-slate-400">
+                  <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
                     <span>سؤال {currentQIdx + 1} من {flatQuestions.length} ({flatQuestions[currentQIdx].points} درجات)</span>
                     <button
                       onClick={() => {
@@ -961,7 +1036,9 @@ export default function FilesExamsSection({
                         setFlaggedIds((f) => (f.includes(qid) ? f.filter((x) => x !== qid) : [...f, qid]));
                       }}
                       className={`px-2.5 py-1 rounded-lg flex items-center gap-1 ${
-                        flaggedIds.includes(flatQuestions[currentQIdx].id) ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-[#0F1115] text-slate-300'
+                        flaggedIds.includes(flatQuestions[currentQIdx].id)
+                          ? 'bg-amber-500 text-slate-950 font-bold'
+                          : 'bg-slate-100 dark:bg-[#0F1115] text-slate-700 dark:text-slate-300'
                       }`}
                     >
                       <Flag className="w-3.5 h-3.5" />
@@ -969,7 +1046,7 @@ export default function FilesExamsSection({
                     </button>
                   </div>
 
-                  <h3 className="text-lg font-bold text-white leading-relaxed">{flatQuestions[currentQIdx].prompt}</h3>
+                  <h3 className="text-lg font-bold text-slate-900 dark:text-white leading-relaxed">{flatQuestions[currentQIdx].prompt}</h3>
 
                   {(flatQuestions[currentQIdx].type === 'mcq' || flatQuestions[currentQIdx].type === 'tf') && (
                     <div className="space-y-2.5">
@@ -980,7 +1057,9 @@ export default function FilesExamsSection({
                             key={ch}
                             onClick={() => setAnswers({ ...answers, [flatQuestions[currentQIdx].id]: ch })}
                             className={`w-full text-right p-3.5 rounded-xl border text-sm font-semibold transition-colors ${
-                              selected ? 'bg-[#D4AF37] text-[#0F1115] border-[#D4AF37]' : 'bg-[#0F1115] border-white/10 hover:border-[#D4AF37]/50'
+                              selected
+                                ? 'bg-[#D4AF37] text-[#0F1115] border-[#D4AF37]'
+                                : 'bg-slate-50 dark:bg-[#0F1115] border-slate-200 dark:border-white/10 hover:border-[#D4AF37]/60 text-slate-900 dark:text-slate-100'
                             }`}
                           >
                             {ch}
@@ -993,7 +1072,7 @@ export default function FilesExamsSection({
                   {(flatQuestions[currentQIdx].type === 'fill' || flatQuestions[currentQIdx].type === 'matching') && (
                     <div className="space-y-2">
                       {flatQuestions[currentQIdx].pairs && (
-                        <div className="p-3 rounded-xl bg-[#0F1115] text-xs text-slate-300 space-y-1">
+                        <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#0F1115] text-xs text-slate-700 dark:text-slate-300 space-y-1">
                           <div>الربط المطلوب (اكتب الإجابة بصيغة أ:ب|ج:د):</div>
                           {flatQuestions[currentQIdx].pairs.map((pr: any, i: number) => (
                             <div key={i}>• {pr.left} ↔ {pr.right}</div>
@@ -1005,7 +1084,7 @@ export default function FilesExamsSection({
                         value={answers[flatQuestions[currentQIdx].id] || ''}
                         onChange={(e) => setAnswers({ ...answers, [flatQuestions[currentQIdx].id]: e.target.value })}
                         placeholder="اكتب إجابتك هنا (تُحفظ تلقائياً)..."
-                        className="w-full px-4 py-3 rounded-xl bg-[#0F1115] border border-white/15 text-sm"
+                        className="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/15 text-sm text-slate-900 dark:text-slate-100"
                       />
                     </div>
                   )}
@@ -1016,15 +1095,15 @@ export default function FilesExamsSection({
                       value={answers[flatQuestions[currentQIdx].id] || ''}
                       onChange={(e) => setAnswers({ ...answers, [flatQuestions[currentQIdx].id]: e.target.value })}
                       placeholder="اكتب الإجابة المقالية التفصيلية هنا..."
-                      className="w-full p-4 rounded-xl bg-[#0F1115] border border-white/15 text-sm"
+                      className="w-full p-4 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/15 text-sm text-slate-900 dark:text-slate-100"
                     />
                   )}
 
-                  <div className="flex items-center justify-between pt-3 border-t border-white/10">
+                  <div className="flex items-center justify-between pt-3 border-t border-slate-200 dark:border-white/10">
                     <button
                       onClick={() => setCurrentQIdx((i) => Math.max(0, i - 1))}
                       disabled={currentQIdx === 0}
-                      className="px-4 py-2 rounded-xl bg-[#0F1115] text-xs font-semibold disabled:opacity-40"
+                      className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#0F1115] text-slate-700 dark:text-slate-200 text-xs font-semibold disabled:opacity-40"
                     >
                       السؤال السابق
                     </button>
@@ -1049,8 +1128,8 @@ export default function FilesExamsSection({
             </div>
 
             {/* Question Map */}
-            <div className="lg:col-span-4 bg-[#1C2028] border border-white/10 rounded-2xl p-5 space-y-4">
-              <h3 className="font-bold text-[#D4AF37] text-sm">خريطة الأسئلة</h3>
+            <div className="lg:col-span-4 bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 rounded-2xl p-5 space-y-4 shadow-sm">
+              <h3 className="font-bold text-[#9A7409] dark:text-[#D4AF37] text-sm">خريطة الأسئلة</h3>
               <div className="grid grid-cols-5 gap-2">
                 {flatQuestions.map((q, i) => {
                   const answered = Boolean(answers[q.id]?.trim());
@@ -1061,12 +1140,12 @@ export default function FilesExamsSection({
                       onClick={() => setCurrentQIdx(i)}
                       className={`h-10 rounded-xl font-mono-num text-xs font-bold border ${
                         i === currentQIdx
-                          ? 'border-white bg-[#D4AF37] text-[#0F1115]'
+                          ? 'border-slate-900 dark:border-white bg-[#D4AF37] text-[#0F1115]'
                           : flagged
-                          ? 'border-amber-400 bg-amber-950/60 text-amber-300'
+                          ? 'border-amber-400 bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
                           : answered
-                          ? 'border-emerald-500/40 bg-emerald-950/50 text-emerald-300'
-                          : 'border-white/10 bg-[#0F1115] text-slate-400'
+                          ? 'border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
+                          : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0F1115] text-slate-500 dark:text-slate-400'
                       }`}
                     >
                       {i + 1}
@@ -1074,7 +1153,7 @@ export default function FilesExamsSection({
                   );
                 })}
               </div>
-              <div className="text-[11px] text-slate-400">يتم حفظ جميع إجاباتك تلقائياً أثناء الحل.</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">يتم حفظ جميع إجاباتك تلقائياً أثناء الحل.</div>
               <button
                 onClick={submitExam}
                 className="w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-bold"
@@ -1089,19 +1168,19 @@ export default function FilesExamsSection({
         {activeTab === 'results_appeals' && (
           <div className="space-y-6">
             {lastSubmittedAttempt && (
-              <div className="bg-[#1C2028] border-2 border-[#D4AF37] rounded-2xl p-6 space-y-4">
+              <div className="bg-white dark:bg-[#1C2028] border-2 border-[#D4AF37] rounded-2xl p-6 space-y-4 shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <div className="text-xs text-[#D4AF37] font-bold">نتيجة الامتحان والمراجعة</div>
-                    <h2 className="text-xl font-bold text-white">{lastSubmittedAttempt.examTitle}</h2>
+                    <div className="text-xs text-[#9A7409] dark:text-[#D4AF37] font-bold">نتيجة الامتحان والمراجعة</div>
+                    <h2 className="text-xl font-bold text-slate-900 dark:text-white">{lastSubmittedAttempt.examTitle}</h2>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className="text-2xl font-bold font-mono-num text-[#D4AF37]">
+                    <span className="text-2xl font-bold font-mono-num text-[#9A7409] dark:text-[#D4AF37]">
                       {lastSubmittedAttempt.score} / {lastSubmittedAttempt.maxScore}
                     </span>
                     <button
                       onClick={() => window.print()}
-                      className="px-3.5 py-2 rounded-xl bg-[#0F1115] border border-white/15 text-xs flex items-center gap-1.5"
+                      className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-[#0F1115] border border-slate-200 dark:border-white/15 text-xs flex items-center gap-1.5"
                     >
                       <Printer className="w-4 h-4" />
                       استخراج تقرير PDF
@@ -1111,14 +1190,14 @@ export default function FilesExamsSection({
 
                 <div className="space-y-2">
                   {(lastSubmittedAttempt.breakdown || []).map((b: any, i: number) => (
-                    <div key={i} className="p-3 rounded-xl bg-[#0F1115] border border-white/10 text-xs space-y-1">
+                    <div key={i} className="p-3 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs space-y-1">
                       <div className="flex items-center justify-between font-bold">
                         <span>{b.prompt}</span>
-                        <span className={b.isCorrect ? 'text-emerald-400' : b.pendingManual ? 'text-amber-300' : 'text-rose-400'}>
+                        <span className={b.isCorrect ? 'text-emerald-600 dark:text-emerald-400' : b.pendingManual ? 'text-amber-600 dark:text-amber-300' : 'text-rose-600 dark:text-rose-400'}>
                           {b.pendingManual ? 'تصحيح يدوي' : `${b.earned} / ${b.max}`}
                         </span>
                       </div>
-                      <div className="text-slate-300">إجابتك: {b.userAns || 'بدون إجابة'} · الإجابة المعتمدة: {b.correctAnswer}</div>
+                      <div className="text-slate-600 dark:text-slate-300">إجابتك: {b.userAns || 'بدون إجابة'} · الإجابة المعتمدة: {b.correctAnswer}</div>
                     </div>
                   ))}
                 </div>
@@ -1126,23 +1205,23 @@ export default function FilesExamsSection({
             )}
 
             <div className="grid lg:grid-cols-2 gap-6">
-              <div className="bg-[#1C2028] border border-white/10 rounded-2xl p-5 space-y-3">
-                <h3 className="font-bold text-[#D4AF37]">سجل الامتحانات ومقارنة المحاولات</h3>
+              <div className="bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 rounded-2xl p-5 space-y-3 shadow-sm">
+                <h3 className="font-bold text-[#9A7409] dark:text-[#D4AF37]">سجل الامتحانات ومقارنة المحاولات</h3>
                 {attempts.length === 0 ? (
-                  <p className="text-xs text-slate-400">لا توجد محاولات اختبارية مسجلة بعد.</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">لا توجد محاولات اختبارية مسجلة بعد.</p>
                 ) : (
                   <div className="space-y-2.5 max-h-96 overflow-y-auto">
                     {attempts.map((a) => (
-                      <div key={a.id} className="p-3.5 rounded-xl bg-[#0F1115] border border-white/10 text-xs space-y-2">
+                      <div key={a.id} className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs space-y-2">
                         <div className="flex items-center justify-between">
-                          <span className="font-bold text-white">{a.examTitle}</span>
-                          <span className="font-mono-num text-[#D4AF37] font-bold">{a.score} / {a.maxScore}</span>
+                          <span className="font-bold text-slate-900 dark:text-white">{a.examTitle}</span>
+                          <span className="font-mono-num text-[#9A7409] dark:text-[#D4AF37] font-bold">{a.score} / {a.maxScore}</span>
                         </div>
-                        <div className="flex items-center justify-between text-slate-400">
+                        <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
                           <span>الحالة: {a.status} · {a.createdAt.slice(0, 10)}</span>
                           <button
                             onClick={() => setAppealTargetId(a.id)}
-                            className="text-[#D4AF37] underline"
+                            className="text-[#9A7409] dark:text-[#D4AF37] underline"
                           >
                             رفع تظلم على الدرجة
                           </button>
@@ -1153,14 +1232,14 @@ export default function FilesExamsSection({
                 )}
 
                 {appealTargetId && (
-                  <div className="p-4 rounded-xl bg-[#0F1115] border border-[#D4AF37]/40 space-y-2">
-                    <div className="text-xs font-bold text-[#D4AF37]">تقديم تظلم إلكتروني</div>
+                  <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-[#D4AF37]/40 space-y-2">
+                    <div className="text-xs font-bold text-[#9A7409] dark:text-[#D4AF37]">تقديم تظلم إلكتروني</div>
                     <textarea
                       rows={2}
                       value={appealReason}
                       onChange={(e) => setAppealReason(e.target.value)}
                       placeholder="اذكر سبب التظلم ورقم السؤال..."
-                      className="w-full p-2.5 rounded-lg bg-[#1C2028] text-xs"
+                      className="w-full p-2.5 rounded-lg bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100"
                     />
                     <button
                       onClick={async () => {
@@ -1181,19 +1260,19 @@ export default function FilesExamsSection({
                 )}
               </div>
 
-              <div className="bg-[#1C2028] border border-white/10 rounded-2xl p-5 space-y-3">
-                <h3 className="font-bold text-[#D4AF37]">التظلمات وإعادة التصحيح المعتمدة</h3>
+              <div className="bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 rounded-2xl p-5 space-y-3 shadow-sm">
+                <h3 className="font-bold text-[#9A7409] dark:text-[#D4AF37]">التظلمات وإعادة التصحيح المعتمدة</h3>
                 {appeals.length === 0 ? (
-                  <p className="text-xs text-slate-400">لا توجد تظلمات حالياً.</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">لا توجد تظلمات حالياً.</p>
                 ) : (
                   <div className="space-y-3">
                     {appeals.map((ap) => (
-                      <div key={ap.id} className="p-3.5 rounded-xl bg-[#0F1115] border border-white/10 text-xs space-y-2">
+                      <div key={ap.id} className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs space-y-2">
                         <div className="flex items-center justify-between font-bold">
                           <span>{ap.userName} · {ap.examTitle}</span>
-                          <span className={ap.status === 'resolved' ? 'text-emerald-400' : 'text-amber-300'}>{ap.status}</span>
+                          <span className={ap.status === 'resolved' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-300'}>{ap.status}</span>
                         </div>
-                        <p className="text-slate-300">{ap.reason}</p>
+                        <p className="text-slate-600 dark:text-slate-300">{ap.reason}</p>
                         {permissions?.canGradeAppeals || user?.tier === 1 ? (
                           ap.status !== 'resolved' && (
                             <div className="flex gap-2 pt-1">
@@ -1204,7 +1283,7 @@ export default function FilesExamsSection({
                                 onChange={(e) =>
                                   setRegradeInputs({ ...regradeInputs, [ap.id]: { newScore: e.target.value, note: regradeInputs[ap.id]?.note || '' } })
                                 }
-                                className="w-24 px-2 py-1 rounded bg-[#1C2028] border border-white/10"
+                                className="w-24 px-2 py-1 rounded bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10"
                               />
                               <input
                                 type="text"
@@ -1213,7 +1292,7 @@ export default function FilesExamsSection({
                                 onChange={(e) =>
                                   setRegradeInputs({ ...regradeInputs, [ap.id]: { newScore: regradeInputs[ap.id]?.newScore || '', note: e.target.value } })
                                 }
-                                className="flex-1 px-2 py-1 rounded bg-[#1C2028] border border-white/10"
+                                className="flex-1 px-2 py-1 rounded bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10"
                               />
                               <button
                                 onClick={async () => {
@@ -1239,17 +1318,17 @@ export default function FilesExamsSection({
           </div>
         )}
 
-        {/* TAB 5: EXAM BUILDER + AI QUESTION GENERATOR */}
+        {/* TAB 5: EXAM BUILDER + MANUAL CREATOR + AI QUESTION GENERATOR */}
         {activeTab === 'exam_builder' && canManageExamsOrAppeals && (
           <div className="grid lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-6 bg-[#1C2028] border border-white/10 rounded-2xl p-5 space-y-4">
-              <h2 className="font-bold text-[#D4AF37]">إنشاء امتحان متعدد الأقسام</h2>
+            <div className="lg:col-span-6 bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 rounded-2xl p-5 space-y-4 shadow-sm">
+              <h2 className="font-bold text-[#9A7409] dark:text-[#D4AF37]">إنشاء امتحان متعدد الأقسام</h2>
               <input
                 type="text"
                 value={builderForm.title}
                 onChange={(e) => setBuilderForm({ ...builderForm, title: e.target.value })}
                 placeholder="عنوان الامتحان"
-                className="w-full px-3 py-2 rounded-xl bg-[#0F1115] border border-white/10 text-xs"
+                className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100"
               />
               <div className="grid grid-cols-3 gap-2">
                 <input
@@ -1257,27 +1336,96 @@ export default function FilesExamsSection({
                   value={builderForm.subject}
                   onChange={(e) => setBuilderForm({ ...builderForm, subject: e.target.value })}
                   placeholder="المادة"
-                  className="px-3 py-2 rounded-xl bg-[#0F1115] border border-white/10 text-xs"
+                  className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100"
                 />
                 <input
                   type="text"
                   value={builderForm.stage}
                   onChange={(e) => setBuilderForm({ ...builderForm, stage: e.target.value })}
                   placeholder="المرحلة"
-                  className="px-3 py-2 rounded-xl bg-[#0F1115] border border-white/10 text-xs"
+                  className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100"
                 />
                 <input
                   type="number"
                   value={builderForm.durationMinutes}
                   onChange={(e) => setBuilderForm({ ...builderForm, durationMinutes: Number(e.target.value) })}
                   placeholder="الدقائق"
-                  className="px-3 py-2 rounded-xl bg-[#0F1115] border border-white/10 text-xs font-mono-num"
+                  className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100 font-mono-num"
                 />
               </div>
 
+              {/* Manual Question Creator */}
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 space-y-2.5 text-xs">
+                <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <Plus className="w-4 h-4 text-[#9A7409] dark:text-[#D4AF37]" />
+                  إضافة سؤال يدوياً للامتحان
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <select
+                    value={manualQ.type}
+                    onChange={(e) => setManualQ({ ...manualQ, type: e.target.value as any })}
+                    className="col-span-2 px-3 py-2 rounded-lg bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10"
+                  >
+                    <option value="mcq">اختيار من متعدد</option>
+                    <option value="tf">صواب وخطأ</option>
+                    <option value="fill">إكمال الفراغ</option>
+                    <option value="essay">سؤال مقالي</option>
+                  </select>
+                  <input
+                    type="number"
+                    min={1}
+                    value={manualQ.points}
+                    onChange={(e) => setManualQ({ ...manualQ, points: Number(e.target.value) || 2 })}
+                    placeholder="الدرجة"
+                    className="px-3 py-2 rounded-lg bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 font-mono-num"
+                  />
+                </div>
+                <input
+                  type="text"
+                  value={manualQ.prompt}
+                  onChange={(e) => setManualQ({ ...manualQ, prompt: e.target.value })}
+                  placeholder="اكتب نص السؤال..."
+                  className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10"
+                />
+                {manualQ.type === 'mcq' && (
+                  <textarea
+                    rows={3}
+                    value={manualQ.choicesText}
+                    onChange={(e) => setManualQ({ ...manualQ, choicesText: e.target.value })}
+                    placeholder="اكتب كل خيار في سطر مستقل..."
+                    className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10"
+                  />
+                )}
+                {manualQ.type === 'tf' ? (
+                  <select
+                    value={manualQ.correctAnswer || 'صواب'}
+                    onChange={(e) => setManualQ({ ...manualQ, correctAnswer: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10"
+                  >
+                    <option value="صواب">الإجابة الصحيحة: صواب</option>
+                    <option value="خطأ">الإجابة الصحيحة: خطأ</option>
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    value={manualQ.correctAnswer}
+                    onChange={(e) => setManualQ({ ...manualQ, correctAnswer: e.target.value })}
+                    placeholder={manualQ.type === 'essay' ? 'نموذج الإجابة الإرشادي (اختياري)...' : 'الإجابة الصحيحة المعتمدة...'}
+                    className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10"
+                  />
+                )}
+                <button
+                  type="button"
+                  onClick={handleAddManualQuestion}
+                  className="w-full py-2 rounded-lg bg-slate-900 dark:bg-white/10 hover:bg-slate-800 dark:hover:bg-white/20 text-white font-bold"
+                >
+                  + إضافة السؤال لقائمة الامتحان
+                </button>
+              </div>
+
               {/* AI Question Generator */}
-              <div className="p-3.5 rounded-xl bg-[#0F1115] border border-[#D4AF37]/30 space-y-2">
-                <div className="text-xs font-bold text-[#D4AF37] flex items-center gap-1.5">
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-[#D4AF37]/30 space-y-2">
+                <div className="text-xs font-bold text-[#9A7409] dark:text-[#D4AF37] flex items-center gap-1.5">
                   <Sparkles className="w-4 h-4" />
                   توليد أسئلة بالذكاء الاصطناعي وإضافتها للامتحان
                 </div>
@@ -1287,7 +1435,7 @@ export default function FilesExamsSection({
                     value={aiGenTopic}
                     onChange={(e) => setAiGenTopic(e.target.value)}
                     placeholder="اكتب موضوع الدرس لتوليد 4 أسئلة..."
-                    className="flex-1 px-3 py-2 rounded-lg bg-[#1C2028] text-xs"
+                    className="flex-1 px-3 py-2 rounded-lg bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 text-xs"
                   />
                   <button
                     disabled={aiGenLoading}
@@ -1317,9 +1465,9 @@ export default function FilesExamsSection({
               <div className="space-y-1.5 text-xs">
                 <div className="font-bold">الأسئلة المختارة ({builderQuestions.length})</div>
                 {builderQuestions.map((q, idx) => (
-                  <div key={idx} className="p-2.5 rounded-lg bg-[#0F1115] flex items-center justify-between">
+                  <div key={idx} className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 flex items-center justify-between">
                     <span className="truncate">{q.prompt}</span>
-                    <button onClick={() => setBuilderQuestions((qs) => qs.filter((_, i) => i !== idx))} className="text-rose-400">حذف</button>
+                    <button onClick={() => setBuilderQuestions((qs) => qs.filter((_, i) => i !== idx))} className="text-rose-600 dark:text-rose-400">حذف</button>
                   </div>
                 ))}
               </div>
@@ -1348,23 +1496,27 @@ export default function FilesExamsSection({
               </button>
             </div>
 
-            <div className="lg:col-span-6 bg-[#1C2028] border border-white/10 rounded-2xl p-5 space-y-3">
-              <h3 className="font-bold text-[#D4AF37]">بنك الأسئلة المركزي</h3>
+            <div className="lg:col-span-6 bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 rounded-2xl p-5 space-y-3 shadow-sm">
+              <h3 className="font-bold text-[#9A7409] dark:text-[#D4AF37]">بنك الأسئلة المركزي</h3>
               <div className="space-y-2 max-h-96 overflow-y-auto">
-                {questionBank.map((q) => (
-                  <div key={q.id} className="p-3 rounded-xl bg-[#0F1115] border border-white/10 text-xs flex items-center justify-between gap-2">
-                    <div>
-                      <div className="font-bold text-white">{q.prompt}</div>
-                      <div className="text-slate-400 mt-0.5">{q.subject} · {q.difficulty} · {q.type}</div>
+                {questionBank.length === 0 ? (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">بنك الأسئلة فارغ حالياً — يتم إضافة الأسئلة تلقائياً عند نشر أي امتحان.</p>
+                ) : (
+                  questionBank.map((q) => (
+                    <div key={q.id} className="p-3 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs flex items-center justify-between gap-2">
+                      <div>
+                        <div className="font-bold text-slate-900 dark:text-white">{q.prompt}</div>
+                        <div className="text-slate-500 dark:text-slate-400 mt-0.5">{q.subject} · {q.difficulty} · {q.type}</div>
+                      </div>
+                      <button
+                        onClick={() => setBuilderQuestions((prev) => [...prev, { ...q, id: `q_${Date.now()}_${Math.random()}` }])}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#D4AF37] text-[#0F1115] font-bold shrink-0"
+                      >
+                        + إضافة
+                      </button>
                     </div>
-                    <button
-                      onClick={() => setBuilderQuestions((prev) => [...prev, { ...q, id: `q_${Date.now()}_${Math.random()}` }])}
-                      className="px-2.5 py-1.5 rounded-lg bg-[#D4AF37] text-[#0F1115] font-bold shrink-0"
-                    >
-                      + إضافة
-                    </button>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
             </div>
           </div>

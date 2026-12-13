@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://manasa-bacaloria.vercel.app/sitemap.xml

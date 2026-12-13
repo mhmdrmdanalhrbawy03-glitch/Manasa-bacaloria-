@@ -48,15 +48,41 @@ export function verifySecret(secret: string, expectedHash: string, salt: string)
   return crypto.timingSafeEqual(a, b);
 }
 
-export function signSessionToken(uid: string): string {
+export interface SessionClaims {
+  uid: string;
+  email?: string;
+  displayName?: string;
+  username?: string;
+  aiId?: string;
+  tier?: number;
+  isTeacher?: boolean;
+  roleName?: string;
+  isVerified?: boolean;
+}
+
+export function signSessionToken(subject: string | ServerUser): string {
+  const claims: SessionClaims =
+    typeof subject === 'string'
+      ? { uid: subject }
+      : {
+          uid: subject.uid,
+          email: subject.email,
+          displayName: subject.displayName,
+          username: subject.username,
+          aiId: subject.aiId,
+          tier: subject.tier,
+          isTeacher: subject.isTeacher,
+          roleName: subject.roleName,
+          isVerified: subject.isVerified,
+        };
   const payload = Buffer.from(
-    JSON.stringify({ uid, iat: Date.now(), exp: Date.now() + 30 * 24 * 60 * 60 * 1000 })
+    JSON.stringify({ ...claims, iat: Date.now(), exp: Date.now() + 30 * 24 * 60 * 60 * 1000 })
   ).toString('base64url');
   const sig = crypto.createHmac('sha256', getSessionSecret()).update(payload).digest('base64url');
   return `${payload}.${sig}`;
 }
 
-export function verifySessionToken(token: string): { uid: string } | null {
+export function verifySessionToken(token: string): SessionClaims | null {
   try {
     const parts = token.split('.');
     if (parts.length !== 2) return null;
@@ -67,7 +93,17 @@ export function verifySessionToken(token: string): { uid: string } | null {
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
     const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
     if (!parsed.uid || typeof parsed.exp !== 'number' || parsed.exp < Date.now()) return null;
-    return { uid: String(parsed.uid) };
+    return {
+      uid: String(parsed.uid),
+      email: parsed.email ? String(parsed.email) : undefined,
+      displayName: parsed.displayName ? String(parsed.displayName) : undefined,
+      username: parsed.username ? String(parsed.username) : undefined,
+      aiId: parsed.aiId ? String(parsed.aiId) : undefined,
+      tier: typeof parsed.tier === 'number' ? parsed.tier : undefined,
+      isTeacher: typeof parsed.isTeacher === 'boolean' ? parsed.isTeacher : undefined,
+      roleName: parsed.roleName ? String(parsed.roleName) : undefined,
+      isVerified: typeof parsed.isVerified === 'boolean' ? parsed.isVerified : undefined,
+    };
   } catch {
     return null;
   }
@@ -320,7 +356,47 @@ export async function authenticateRequest(req: AuthenticatedRequest): Promise<Se
   const session = verifySessionToken(token);
   if (session) {
     const db = getDB();
-    return db.users[session.uid] || null;
+    if (db.users[session.uid]) {
+      return db.users[session.uid];
+    }
+    if (session.displayName || session.email || session.aiId) {
+      const email = String(session.email || `${session.uid}@session.almanara.local`);
+      const isOwner = email.toLowerCase() === OWNER_EMAIL;
+      const now = new Date().toISOString();
+      const aiId = session.aiId || generateAiId();
+      const restored: ServerUser = {
+        uid: session.uid,
+        email,
+        aiId,
+        username: session.username || generateUniqueUsername(session.displayName || 'عضو_المنارة', db),
+        displayName: session.displayName || 'عضو المنارة',
+        avatarUrl: '',
+        coverUrl: '/src/assets/images/digital_city_cover_1797110255819.jpg',
+        bio: isOwner ? 'المالك المؤسس لمنصة المنارة الشاملة' : 'عضو في منصة المنارة الشاملة',
+        tier: isOwner ? 1 : (typeof session.tier === 'number' ? session.tier : 0),
+        isTeacher: Boolean(session.isTeacher),
+        roleName: isOwner ? DEFAULT_ROLES.tier_1_owner.name : (session.roleName || 'طالب / عضو'),
+        isVerified: isOwner || Boolean(session.isVerified),
+        isSuspended: false,
+        points: isOwner ? 1000 : 50,
+        level: isOwner ? 10 : 1,
+        studyMinutes: 0,
+        quranHifzCount: 0,
+        privacyLevel: 'public',
+        badges: isOwner ? ['تاج المالك', 'مؤسس المنارة'] : ['عضو المنارة'],
+        ownedRewards: [],
+        storageUsedBytes: 0,
+        storageQuotaBytes: isOwner ? 500 * 1024 * 1024 : 50 * 1024 * 1024,
+        wirdReminderTime: '06:00',
+        createdAt: now,
+        updatedAt: now,
+      };
+      db.users[session.uid] = restored;
+      db.aiIdToUid[aiId] = session.uid;
+      saveDB(db);
+      return restored;
+    }
+    return null;
   }
 
   // 2. Try Firebase ID token

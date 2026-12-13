@@ -6,26 +6,25 @@ import { getDB, saveDB } from './store.ts';
 const router = Router();
 router.use(createRateLimiter('ai', 45, 60 * 1000));
 
-const SERVER_AI_KEY = process.env.MANARA_AI_API_KEY || process.env.GEMINI_API_KEY;
+function getAiKey(): string {
+  return String(process.env.MANARA_AI_API_KEY || process.env.GEMINI_API_KEY || '').trim();
+}
 
-const ai = new GoogleGenAI({
-  apiKey: SERVER_AI_KEY,
-  httpOptions: {
-    headers: {
-      'User-Agent': 'aistudio-build',
+function getAiClient(apiVersion?: string): GoogleGenAI {
+  const apiKey = getAiKey();
+  if (!apiKey) {
+    throw new Error('AI_KEY_MISSING');
+  }
+  return new GoogleGenAI({
+    apiKey,
+    ...(apiVersion ? { apiVersion } : {}),
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
     },
-  },
-});
-
-const ttsAi = new GoogleGenAI({
-  apiKey: SERVER_AI_KEY,
-  apiVersion: 'v1beta',
-  httpOptions: {
-    headers: {
-      'User-Agent': 'aistudio-build',
-    },
-  },
-});
+  });
+}
 
 function checkAndIncrementAiQuota(req: AuthenticatedRequest): { ok: boolean; error?: string; remaining?: number } {
   const db = getDB();
@@ -139,7 +138,7 @@ router.post('/chat', optionalAuth, async (req: AuthenticatedRequest, res) => {
     const parts = buildMultimodalParts(promptText, attachments);
     const hasBinaryMedia = parts.some((p) => Boolean(p.inlineData));
 
-    const response = await ai.models.generateContent({
+    const response = await getAiClient().models.generateContent({
       model: hasBinaryMedia ? 'gemini-3.5-flash-lite' : 'gemini-4-hydrogen',
       contents: { parts },
       config: {
@@ -148,6 +147,10 @@ router.post('/chat', optionalAuth, async (req: AuthenticatedRequest, res) => {
     });
     res.json({ reply: response.text || '', remainingQuota: quota.remaining });
   } catch (err: any) {
+    if (err?.message === 'AI_KEY_MISSING') {
+      res.status(503).json({ error: 'مفتاح الذكاء الاصطناعي غير مضبوط على الخادم حالياً.' });
+      return;
+    }
     res.status(500).json({ error: 'حدث خطأ أثناء الاتصال بنموذج الذكاء الاصطناعي.', details: err?.message });
   }
 });
@@ -176,7 +179,7 @@ router.post('/summarize', optionalAuth, async (req: AuthenticatedRequest, res) =
         `أنشئ 5 بطاقات تعليمية عربية (كل بطاقة تحتوي على front وهو السؤال و back وهو الإجابة معاً في نفس الكائن) من المحتوى التالي:\n${content.slice(0, 8000)}`,
         attachments
       );
-      const response = await ai.models.generateContent({
+      const response = await getAiClient().models.generateContent({
         model: parts.some((p) => Boolean(p.inlineData)) ? 'gemini-3.5-flash-lite' : 'gemini-4-hydrogen',
         contents: { parts },
         config: {
@@ -213,7 +216,7 @@ router.post('/summarize', optionalAuth, async (req: AuthenticatedRequest, res) =
         `حوّل المحتوى التالي إلى خريطة ذهنية عربية منظمة (عنوان رئيسي وفروع):\n${content.slice(0, 8000)}`,
         attachments
       );
-      const response = await ai.models.generateContent({
+      const response = await getAiClient().models.generateContent({
         model: parts.some((p) => Boolean(p.inlineData)) ? 'gemini-3.5-flash-lite' : 'gemini-4-hydrogen',
         contents: { parts },
         config: {
@@ -252,7 +255,7 @@ router.post('/summarize', optionalAuth, async (req: AuthenticatedRequest, res) =
       `لخّص المحتوى والمرفقات التالية في نقاط عربية واضحة ومنظمة مع استخراج أهم المفاهيم:\n${content.slice(0, 12000)}`,
       attachments
     );
-    const response = await ai.models.generateContent({
+    const response = await getAiClient().models.generateContent({
       model: parts.some((p) => Boolean(p.inlineData)) ? 'gemini-3.5-flash-lite' : 'gemini-4-hydrogen',
       contents: { parts },
     });
@@ -278,7 +281,7 @@ router.post('/generate-questions', requireAuth, async (req: AuthenticatedRequest
 
   const numQuestions = Math.min(Math.max(Number(count) || 4, 1), 10);
   try {
-    const response = await ai.models.generateContent({
+    const response = await getAiClient().models.generateContent({
       model: 'gemini-4-hydrogen',
       contents: `أنشئ ${numQuestions} أسئلة تعليمية باللغة العربية حول: "${topic}"، بمستوى صعوبة "${difficulty || 'متوسط'}"، ونوع "${questionType || 'mcq'}".`,
       config: {
@@ -318,7 +321,7 @@ router.post('/translate', optionalAuth, async (req: AuthenticatedRequest, res) =
     return;
   }
   try {
-    const response = await ai.models.generateContent({
+    const response = await getAiClient().models.generateContent({
       model: 'gemini-4-hydrogen',
       contents: `ترجم النص التالي إلى اللغة "${targetLanguage || 'الإنجليزية'}" ترجمة دقيقة تحافظ على المصطلحات العلمية:\n\n${String(text).slice(0, 6000)}`,
     });
@@ -348,7 +351,7 @@ router.post('/tts', optionalAuth, async (req: AuthenticatedRequest, res) => {
   }
 
   try {
-    const response = await ttsAi.models.generateContent({
+    const response = await getAiClient('v1beta').models.generateContent({
       model: 'gemini-3.8-flash-lite-tts',
       contents: [
         {
@@ -400,7 +403,7 @@ router.post('/transcribe', optionalAuth, async (req: AuthenticatedRequest, res) 
     return;
   }
   try {
-    const response = await ai.models.generateContent({
+    const response = await getAiClient().models.generateContent({
       model: 'gemini-3.5-transcribe',
       contents: {
         parts: [
@@ -438,7 +441,7 @@ router.post('/study-plan', requireAuth, async (req: AuthenticatedRequest, res) =
   };
 
   try {
-    const response = await ai.models.generateContent({
+    const response = await getAiClient().models.generateContent({
       model: 'gemini-4-hydrogen',
       contents: `بناءً على بيانات الطالب الحقيقية التالية:\n${JSON.stringify(summaryContext)}\n\nأنشئ تقريراً ذكياً وخطة مذاكرة أسبوعية مخصصة بالعربية تشمل: نقاط القوة، نقاط الضعف، دروس مراجعة مقترحة، وجدولاً عملياً لـ 7 أيام.`,
       config: {

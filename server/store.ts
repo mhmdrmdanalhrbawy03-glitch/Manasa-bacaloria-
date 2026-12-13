@@ -1,7 +1,11 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
-export const DATA_DIR = path.resolve(process.cwd(), 'data');
+const IS_SERVERLESS = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+export const DATA_DIR = IS_SERVERLESS
+  ? path.resolve(os.tmpdir(), 'manara-data')
+  : path.resolve(process.cwd(), 'data');
 export const UPLOADS_DIR = path.resolve(DATA_DIR, 'uploads');
 export const QURAN_CACHE_DIR = path.resolve(DATA_DIR, 'quran-cache');
 const DB_FILE = path.resolve(DATA_DIR, 'server-db.json');

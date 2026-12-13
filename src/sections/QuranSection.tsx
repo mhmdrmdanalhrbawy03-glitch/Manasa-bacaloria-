@@ -24,7 +24,41 @@ import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { apiFetch } from '../lib/api';
 import { resolveAssetUrl } from '../lib/assets';
+import { AnimatedProgressRing, DynamicBackdrop } from '../components/DynamicBackdrop';
 import type { UserProfile } from '../types';
+
+const JUZ_START_MAP: Array<{ juz: number; surah: number; ayah: number; name: string }> = [
+  { juz: 1, surah: 1, ayah: 1, name: 'الفاتحة' },
+  { juz: 2, surah: 2, ayah: 142, name: 'البقرة' },
+  { juz: 3, surah: 2, ayah: 253, name: 'البقرة' },
+  { juz: 4, surah: 3, ayah: 93, name: 'آل عمران' },
+  { juz: 5, surah: 4, ayah: 24, name: 'النساء' },
+  { juz: 6, surah: 4, ayah: 148, name: 'النساء' },
+  { juz: 7, surah: 5, ayah: 82, name: 'المائدة' },
+  { juz: 8, surah: 6, ayah: 111, name: 'الأنعام' },
+  { juz: 9, surah: 7, ayah: 88, name: 'الأعراف' },
+  { juz: 10, surah: 8, ayah: 41, name: 'الأنفال' },
+  { juz: 11, surah: 9, ayah: 93, name: 'التوبة' },
+  { juz: 12, surah: 11, ayah: 6, name: 'هود' },
+  { juz: 13, surah: 12, ayah: 53, name: 'يوسف' },
+  { juz: 14, surah: 15, ayah: 1, name: 'الحجر' },
+  { juz: 15, surah: 17, ayah: 1, name: 'الإسراء' },
+  { juz: 16, surah: 18, ayah: 75, name: 'الكهف' },
+  { juz: 17, surah: 21, ayah: 1, name: 'الأنبياء' },
+  { juz: 18, surah: 23, ayah: 1, name: 'المؤمنون' },
+  { juz: 19, surah: 25, ayah: 21, name: 'الفرقان' },
+  { juz: 20, surah: 27, ayah: 56, name: 'النمل' },
+  { juz: 21, surah: 29, ayah: 46, name: 'العنكبوت' },
+  { juz: 22, surah: 33, ayah: 31, name: 'الأحزاب' },
+  { juz: 23, surah: 36, ayah: 28, name: 'يس' },
+  { juz: 24, surah: 39, ayah: 32, name: 'الزمر' },
+  { juz: 25, surah: 41, ayah: 47, name: 'فصلت' },
+  { juz: 26, surah: 46, ayah: 1, name: 'الأحقاف' },
+  { juz: 27, surah: 51, ayah: 31, name: 'الذاريات' },
+  { juz: 28, surah: 58, ayah: 1, name: 'المجادلة' },
+  { juz: 29, surah: 67, ayah: 1, name: 'الملك' },
+  { juz: 30, surah: 78, ayah: 1, name: 'النبأ' },
+];
 
 interface QuranSectionProps {
   user: UserProfile | null;
@@ -495,11 +529,11 @@ export default function QuranSection({
   }, [reciters, selectedRiwayah, reciterSearch]);
 
   return (
-    <div className="min-h-screen bg-[#042419] text-[#F5EFE0] pb-12">
+    <div className="min-h-screen bg-[#F7F3E9] dark:bg-[#042419] text-[#0B2E1E] dark:text-[#F5EFE0] pb-12 transition-colors duration-300">
       <audio ref={audioRef} onEnded={handleAudioEnded} onPause={() => setIsPlaying(false)} onPlay={() => setIsPlaying(true)} />
 
       {/* Section Hero Banner */}
-      <div className="relative overflow-hidden border-b border-[#D4AF37]/25 bg-[#031C13]">
+      <div className="relative overflow-hidden border-b border-[#D4AF37]/30 bg-[#031C13] text-white">
         <img
           src={resolveAssetUrl('/src/assets/images/quran_section_banner_1797110256802.jpg')}
           alt="القرآن الكريم"
@@ -508,6 +542,7 @@ export default function QuranSection({
           className="w-full h-44 sm:h-56 object-cover opacity-50"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-[#042419] via-[#042419]/65 to-[#042419]/20" />
+        <DynamicBackdrop variant="quran" />
         <div className="absolute inset-0 max-w-7xl mx-auto px-4 sm:px-6 flex flex-col justify-end pb-6">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="space-y-1.5">
@@ -543,7 +578,7 @@ export default function QuranSection({
       </div>
 
       {/* Sub-navigation Tabs */}
-      <div className="sticky top-14 z-20 bg-[#052B1C]/95 backdrop-blur-xl border-b border-[#D4AF37]/20 shadow-md">
+      <div className="sticky top-14 z-20 bg-white/95 dark:bg-[#052B1C]/95 backdrop-blur-xl border-b border-[#D4AF37]/30 dark:border-[#D4AF37]/20 shadow-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-2 overflow-x-auto py-2.5">
           {[
             { id: 'mushaf', label: 'المصحف العثماني والاستماع', icon: BookOpen },
@@ -559,7 +594,9 @@ export default function QuranSection({
                 key={t.id}
                 onClick={() => setActiveTab(t.id as QuranTab)}
                 className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all whitespace-nowrap shrink-0 ${
-                  active ? 'bg-[#D4AF37] text-[#042419] shadow-sm' : 'text-[#D7E6DF] hover:bg-[#0B4F37]'
+                  active
+                    ? 'bg-[#D4AF37] text-[#042419] shadow-sm'
+                    : 'text-[#0B4F37] dark:text-[#D7E6DF] hover:bg-[#FAF6EC] dark:hover:bg-[#0B4F37]'
                 }`}
               >
                 <Icon className="w-4 h-4" />
@@ -572,19 +609,19 @@ export default function QuranSection({
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
         {statusMessage && (
-          <div className="bg-[#0B4F37] border border-[#D4AF37]/40 rounded-xl px-4 py-2.5 text-sm flex items-center justify-between">
+          <div className="bg-emerald-50 dark:bg-[#0B4F37] border border-[#D4AF37]/40 rounded-xl px-4 py-2.5 text-sm flex items-center justify-between">
             <span>{statusMessage}</span>
-            <button onClick={() => setStatusMessage('')} className="text-xs text-[#D4AF37] underline">إغلاق</button>
+            <button onClick={() => setStatusMessage('')} className="text-xs text-[#8A6708] dark:text-[#D4AF37] underline">إغلاق</button>
           </div>
         )}
 
         {recognitionResult && (
-          <div className="bg-[#083D2A] border border-[#D4AF37]/40 rounded-2xl p-4 space-y-3">
+          <div className="bg-white dark:bg-[#083D2A] border border-[#D4AF37]/40 rounded-2xl p-4 space-y-3 shadow-sm">
             <div className="flex items-center justify-between">
-              <h3 className="font-bold text-[#F5D061]">نتيجة التعرف الصوتي على التلاوة</h3>
-              <button onClick={() => setRecognitionResult(null)} className="text-xs text-emerald-200">إغلاق</button>
+              <h3 className="font-bold text-[#8A6708] dark:text-[#F5D061]">نتيجة التعرف الصوتي على التلاوة</h3>
+              <button onClick={() => setRecognitionResult(null)} className="text-xs text-[#0B4F37] dark:text-emerald-200">إغلاق</button>
             </div>
-            <p className="text-sm text-emerald-100">النص الملتقط: «{recognitionResult.transcript}»</p>
+            <p className="text-sm text-slate-700 dark:text-emerald-100">النص الملتقط: «{recognitionResult.transcript}»</p>
             <div className="grid sm:grid-cols-2 gap-2">
               {recognitionResult.matches.map((m, i) => (
                 <button
@@ -594,10 +631,10 @@ export default function QuranSection({
                     setActiveAyahIndex(m.numberInSurah - 1);
                     setActiveTab('mushaf');
                   }}
-                  className="text-right p-3 rounded-xl bg-[#042419] border border-[#D4AF37]/25 hover:border-[#D4AF37]"
+                  className="text-right p-3 rounded-xl bg-[#FAF6EC] dark:bg-[#042419] border border-[#D4AF37]/25 hover:border-[#D4AF37]"
                 >
-                  <div className="text-xs text-[#D4AF37] font-semibold">{m.surahName} · الآية {m.numberInSurah}</div>
-                  <div className="text-sm font-quran text-white mt-1 line-clamp-2">{m.text}</div>
+                  <div className="text-xs text-[#8A6708] dark:text-[#D4AF37] font-semibold">{m.surahName} · الآية {m.numberInSurah}</div>
+                  <div className="text-sm font-quran text-[#063B28] dark:text-white mt-1 line-clamp-2">{m.text}</div>
                 </button>
               ))}
             </div>
@@ -605,7 +642,7 @@ export default function QuranSection({
         )}
 
         {/* Persistent Audio Player Bar */}
-        <div className="bg-[#073726] border border-[#D4AF37]/30 rounded-2xl p-4 space-y-3">
+        <div className="bg-white dark:bg-[#073726] border border-[#D4AF37]/35 dark:border-[#D4AF37]/30 rounded-2xl p-4 space-y-3 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <button
@@ -616,14 +653,14 @@ export default function QuranSection({
                 {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5" />}
               </button>
               <div>
-                <div className="font-bold text-white text-sm sm:text-base">
+                <div className="font-bold text-[#063B28] dark:text-white text-sm sm:text-base">
                   {surahDetail?.name || 'سورة الفاتحة'}
                   <span className="text-[#D4AF37] mx-2">·</span>
-                  <span className="text-xs text-emerald-200">
+                  <span className="text-xs text-[#0B4F37] dark:text-emerald-200">
                     {playMode === 'surah' ? 'تشغيل السورة كاملة' : `الآية ${activeAyahIndex + 1}`}
                   </span>
                 </div>
-                <div className="text-xs text-emerald-200/80">
+                <div className="text-xs text-slate-600 dark:text-emerald-200/80">
                   القارئ: {surahDetail?.reciter?.name || 'مشاري العفاسي'} · {surahDetail?.reciter?.riwayah || 'حفص عن عاصم'}
                 </div>
               </div>
@@ -632,28 +669,28 @@ export default function QuranSection({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 onClick={() => playAyahAt(Math.max(0, activeAyahIndex - 1))}
-                className="p-2 rounded-lg bg-[#042419] border border-[#D4AF37]/25 hover:border-[#D4AF37]"
+                className="p-2 rounded-lg bg-[#FAF6EC] dark:bg-[#042419] border border-[#D4AF37]/35 dark:border-[#D4AF37]/25 hover:border-[#D4AF37]"
                 title="الآية السابقة"
               >
                 <SkipForward className="w-4 h-4" />
               </button>
               <button
                 onClick={() => playAyahAt(Math.min((surahDetail?.ayahs?.length || 1) - 1, activeAyahIndex + 1))}
-                className="p-2 rounded-lg bg-[#042419] border border-[#D4AF37]/25 hover:border-[#D4AF37]"
+                className="p-2 rounded-lg bg-[#FAF6EC] dark:bg-[#042419] border border-[#D4AF37]/35 dark:border-[#D4AF37]/25 hover:border-[#D4AF37]"
                 title="الآية التالية"
               >
                 <SkipBack className="w-4 h-4" />
               </button>
               <button
                 onClick={playFullSurah}
-                className="px-3 py-2 rounded-lg bg-[#042419] border border-[#D4AF37]/30 text-xs font-semibold text-[#F5D061] hover:bg-[#0A4630] whitespace-nowrap"
+                className="px-3 py-2 rounded-lg bg-[#FAF6EC] dark:bg-[#042419] border border-[#D4AF37]/40 text-xs font-semibold text-[#8A6708] dark:text-[#F5D061] hover:bg-[#EFE4C4] dark:hover:bg-[#0A4630] whitespace-nowrap"
               >
                 تشغيل السورة كاملة
               </button>
               <button
                 onClick={() => setRepeatSingleAyah((v) => !v)}
                 className={`px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 border ${
-                  repeatSingleAyah ? 'bg-[#D4AF37] text-[#042419] border-[#D4AF37]' : 'bg-[#042419] text-emerald-100 border-[#D4AF37]/25'
+                  repeatSingleAyah ? 'bg-[#D4AF37] text-[#042419] border-[#D4AF37]' : 'bg-[#FAF6EC] dark:bg-[#042419] text-[#063B28] dark:text-emerald-100 border-[#D4AF37]/35 dark:border-[#D4AF37]/25'
                 }`}
               >
                 <Repeat className="w-3.5 h-3.5" />
@@ -662,7 +699,7 @@ export default function QuranSection({
               <select
                 value={playbackRate}
                 onChange={(e) => setPlaybackRate(Number(e.target.value))}
-                className="px-2.5 py-2 rounded-lg bg-[#042419] border border-[#D4AF37]/25 text-xs text-white font-mono-num"
+                className="px-2.5 py-2 rounded-lg bg-[#FAF6EC] dark:bg-[#042419] border border-[#D4AF37]/35 dark:border-[#D4AF37]/25 text-xs text-[#063B28] dark:text-white font-mono-num"
                 aria-label="سرعة التلاوة"
               >
                 <option value={0.75}>0.75x</option>
@@ -677,7 +714,7 @@ export default function QuranSection({
                   target="_blank"
                   rel="noreferrer"
                   download
-                  className="px-3 py-2 rounded-lg bg-[#042419] border border-[#D4AF37]/25 text-xs text-emerald-100 hover:border-[#D4AF37] flex items-center gap-1.5 whitespace-nowrap"
+                  className="px-3 py-2 rounded-lg bg-[#FAF6EC] dark:bg-[#042419] border border-[#D4AF37]/35 dark:border-[#D4AF37]/25 text-xs text-[#063B28] dark:text-emerald-100 hover:border-[#D4AF37] flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <Download className="w-3.5 h-3.5" />
                   تحميل التلاوة
@@ -687,7 +724,7 @@ export default function QuranSection({
           </div>
 
           {/* Range Repeat & Auto Advance Controls */}
-          <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-[#D4AF37]/15 text-xs text-emerald-100">
+          <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-[#D4AF37]/20 text-xs text-[#0B4F37] dark:text-emerald-100">
             <label className="flex items-center gap-1.5 cursor-pointer">
               <input
                 type="checkbox"
@@ -705,7 +742,7 @@ export default function QuranSection({
                 max={surahDetail?.numberOfAyahs || 286}
                 value={rangeStart}
                 onChange={(e) => setRangeStart(Number(e.target.value))}
-                className="w-14 px-2 py-1 rounded bg-[#042419] border border-[#D4AF37]/25 font-mono-num"
+                className="w-14 px-2 py-1 rounded bg-[#FAF6EC] dark:bg-[#042419] border border-[#D4AF37]/35 dark:border-[#D4AF37]/25 font-mono-num"
               />
               <span>إلى</span>
               <input
@@ -714,7 +751,7 @@ export default function QuranSection({
                 max={surahDetail?.numberOfAyahs || 286}
                 value={rangeEnd}
                 onChange={(e) => setRangeEnd(Number(e.target.value))}
-                className="w-14 px-2 py-1 rounded bg-[#042419] border border-[#D4AF37]/25 font-mono-num"
+                className="w-14 px-2 py-1 rounded bg-[#FAF6EC] dark:bg-[#042419] border border-[#D4AF37]/35 dark:border-[#D4AF37]/25 font-mono-num"
               />
               <span>عدد التكرار</span>
               <input
@@ -723,7 +760,7 @@ export default function QuranSection({
                 max={50}
                 value={rangeRepeatCount}
                 onChange={(e) => setRangeRepeatCount(Number(e.target.value))}
-                className="w-14 px-2 py-1 rounded bg-[#042419] border border-[#D4AF37]/25 font-mono-num"
+                className="w-14 px-2 py-1 rounded bg-[#FAF6EC] dark:bg-[#042419] border border-[#D4AF37]/35 dark:border-[#D4AF37]/25 font-mono-num"
               />
             </div>
             <label className="flex items-center gap-1.5 cursor-pointer mr-auto">
@@ -744,15 +781,15 @@ export default function QuranSection({
             {/* Sidebar: Surahs / Juz / Hizb Index & Quran Search */}
             <div className="lg:col-span-4 space-y-4">
               {/* Search inside Quran */}
-              <form onSubmit={handleQuranSearch} className="bg-[#073726] border border-[#D4AF37]/25 rounded-2xl p-4 space-y-3">
-                <div className="text-sm font-bold text-[#F5D061]">البحث داخل المصحف (بآية أو جزء منها)</div>
+              <form onSubmit={handleQuranSearch} className="bg-white dark:bg-[#073726] border border-[#D4AF37]/35 dark:border-[#D4AF37]/25 rounded-2xl p-4 space-y-3 shadow-sm">
+                <div className="text-sm font-bold text-[#8A6708] dark:text-[#F5D061]">البحث داخل المصحف (بآية أو جزء منها)</div>
                 <div className="flex gap-2">
                   <input
                     type="text"
                     value={quranSearchQuery}
                     onChange={(e) => setQuranSearchQuery(e.target.value)}
                     placeholder="اكتب كلمة أو جزءاً من آية..."
-                    className="flex-1 px-3 py-2 rounded-xl bg-[#042419] border border-[#D4AF37]/25 text-sm text-white placeholder-emerald-200/50"
+                    className="flex-1 px-3 py-2 rounded-xl bg-[#FAF6EC] dark:bg-[#042419] border border-[#D4AF37]/35 dark:border-[#D4AF37]/25 text-sm text-[#063B28] dark:text-white placeholder-slate-400 dark:placeholder-emerald-200/50"
                   />
                   <button
                     type="submit"
@@ -763,7 +800,7 @@ export default function QuranSection({
                   </button>
                 </div>
                 {quranSearchResults.length > 0 && (
-                  <div className="max-h-52 overflow-y-auto space-y-2 pt-2 border-t border-[#D4AF37]/15">
+                  <div className="max-h-52 overflow-y-auto space-y-2 pt-2 border-t border-[#D4AF37]/20">
                     {quranSearchResults.map((m, idx) => (
                       <button
                         key={idx}
@@ -772,10 +809,10 @@ export default function QuranSection({
                           setSelectedSurahNum(m.surahNumber);
                           setActiveAyahIndex(m.numberInSurah - 1);
                         }}
-                        className="w-full text-right p-2.5 rounded-xl bg-[#042419] hover:bg-[#0B4F37] text-xs space-y-1"
+                        className="w-full text-right p-2.5 rounded-xl bg-[#FAF6EC] dark:bg-[#042419] hover:bg-[#EFE4C4] dark:hover:bg-[#0B4F37] text-xs space-y-1"
                       >
-                        <div className="text-[#D4AF37] font-semibold">{m.surahName} · آية {m.numberInSurah}</div>
-                        <div className="font-quran text-sm text-white">{m.text}</div>
+                        <div className="text-[#8A6708] dark:text-[#D4AF37] font-semibold">{m.surahName} · آية {m.numberInSurah}</div>
+                        <div className="font-quran text-sm text-[#063B28] dark:text-white">{m.text}</div>
                       </button>
                     ))}
                   </div>
@@ -783,8 +820,8 @@ export default function QuranSection({
               </form>
 
               {/* Index Switcher: Surahs / Juz / Hizb */}
-              <div className="bg-[#073726] border border-[#D4AF37]/25 rounded-2xl p-4 space-y-3">
-                <div className="flex items-center gap-1 p-1 bg-[#042419] rounded-xl">
+              <div className="bg-white dark:bg-[#073726] border border-[#D4AF37]/35 dark:border-[#D4AF37]/25 rounded-2xl p-4 space-y-3 shadow-sm">
+                <div className="flex items-center gap-1 p-1 bg-[#FAF6EC] dark:bg-[#042419] rounded-xl">
                   {[
                     { id: 'surah', label: 'فهرس السور (114)' },
                     { id: 'juz', label: 'الأجزاء (30)' },
@@ -794,7 +831,7 @@ export default function QuranSection({
                       key={m.id}
                       onClick={() => setIndexMode(m.id as any)}
                       className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                        indexMode === m.id ? 'bg-[#D4AF37] text-[#042419]' : 'text-emerald-100 hover:text-white'
+                        indexMode === m.id ? 'bg-[#D4AF37] text-[#042419]' : 'text-[#0B4F37] dark:text-emerald-100 hover:text-[#063B28] dark:hover:text-white'
                       }`}
                     >
                       {m.label}
@@ -809,7 +846,7 @@ export default function QuranSection({
                       value={surahFilter}
                       onChange={(e) => setSurahFilter(e.target.value)}
                       placeholder="تصفية السور بالاسم أو الرقم..."
-                      className="w-full px-3 py-2 rounded-xl bg-[#042419] border border-[#D4AF37]/25 text-xs text-white"
+                      className="w-full px-3 py-2 rounded-xl bg-[#FAF6EC] dark:bg-[#042419] border border-[#D4AF37]/35 dark:border-[#D4AF37]/25 text-xs text-[#063B28] dark:text-white"
                     />
                     <div className="max-h-[420px] overflow-y-auto space-y-1.5 pr-1">
                       {filteredSurahs.map((s) => (
@@ -822,11 +859,11 @@ export default function QuranSection({
                           className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-right transition-colors ${
                             selectedSurahNum === s.number
                               ? 'bg-[#D4AF37] text-[#042419] font-bold'
-                              : 'bg-[#042419]/60 hover:bg-[#0B4F37] text-white'
+                              : 'bg-[#FAF6EC] dark:bg-[#042419]/60 hover:bg-[#EFE4C4] dark:hover:bg-[#0B4F37] text-[#063B28] dark:text-white'
                           }`}
                         >
                           <div className="flex items-center gap-2.5">
-                            <span className="font-mono-num text-xs w-7 h-7 rounded-lg bg-black/20 flex items-center justify-center">
+                            <span className="font-mono-num text-xs w-7 h-7 rounded-lg bg-black/10 dark:bg-black/20 flex items-center justify-center">
                               {s.number}
                             </span>
                             <span className="font-quran text-base">{s.name}</span>
@@ -842,30 +879,35 @@ export default function QuranSection({
 
                 {indexMode === 'juz' && (
                   <div className="grid grid-cols-3 gap-2 max-h-[420px] overflow-y-auto">
-                    {Array.from({ length: 30 }, (_, i) => i + 1).map((juz) => {
-                      const approxSurah = Math.min(114, Math.max(1, Math.round(((juz - 1) / 30) * 113) + 1));
-                      return (
-                        <button
-                          key={juz}
-                          onClick={() => setSelectedSurahNum(approxSurah)}
-                          className="p-2.5 rounded-xl bg-[#042419] border border-[#D4AF37]/25 hover:border-[#D4AF37] text-xs font-semibold text-center"
-                        >
-                          الجزء {juz}
-                        </button>
-                      );
-                    })}
+                    {JUZ_START_MAP.map((item) => (
+                      <button
+                        key={item.juz}
+                        onClick={() => {
+                          setSelectedSurahNum(item.surah);
+                          setActiveAyahIndex(Math.max(0, item.ayah - 1));
+                        }}
+                        className="p-2.5 rounded-xl bg-[#FAF6EC] dark:bg-[#042419] border border-[#D4AF37]/35 dark:border-[#D4AF37]/25 hover:border-[#D4AF37] text-xs font-semibold text-center"
+                      >
+                        <div>الجزء {item.juz}</div>
+                        <div className="text-[10px] text-[#8A6708] dark:text-[#D4AF37] truncate">{item.name}</div>
+                      </button>
+                    ))}
                   </div>
                 )}
 
                 {indexMode === 'hizb' && (
                   <div className="grid grid-cols-4 gap-2 max-h-[420px] overflow-y-auto">
                     {Array.from({ length: 60 }, (_, i) => i + 1).map((hizb) => {
-                      const approxSurah = Math.min(114, Math.max(1, Math.round(((hizb - 1) / 60) * 113) + 1));
+                      const juzIdx = Math.floor((hizb - 1) / 2);
+                      const mapped = JUZ_START_MAP[juzIdx] || JUZ_START_MAP[0];
                       return (
                         <button
                           key={hizb}
-                          onClick={() => setSelectedSurahNum(approxSurah)}
-                          className="p-2 rounded-xl bg-[#042419] border border-[#D4AF37]/25 hover:border-[#D4AF37] text-xs font-semibold text-center"
+                          onClick={() => {
+                            setSelectedSurahNum(mapped.surah);
+                            setActiveAyahIndex(hizb % 2 === 1 ? Math.max(0, mapped.ayah - 1) : Math.max(0, mapped.ayah + 15));
+                          }}
+                          className="p-2 rounded-xl bg-[#FAF6EC] dark:bg-[#042419] border border-[#D4AF37]/35 dark:border-[#D4AF37]/25 hover:border-[#D4AF37] text-xs font-semibold text-center"
                         >
                           حزب {hizb}
                         </button>
@@ -989,15 +1031,15 @@ export default function QuranSection({
         {/* TAB 2: RECITERS, RIWAYAT & PLAYLISTS */}
         {activeTab === 'reciters' && (
           <div className="grid lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-8 bg-[#073726] border border-[#D4AF37]/25 rounded-2xl p-5 space-y-4">
+            <div className="lg:col-span-8 bg-white dark:bg-[#073726] border border-[#D4AF37]/35 dark:border-[#D4AF37]/25 rounded-2xl p-5 space-y-4 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-lg font-bold text-white">مكتبة القراء والروايات</h2>
+                <h2 className="text-lg font-bold text-[#063B28] dark:text-white">مكتبة القراء والروايات</h2>
                 <input
                   type="text"
                   value={reciterSearch}
                   onChange={(e) => setReciterSearch(e.target.value)}
                   placeholder="ابحث عن قارئ بالاسم..."
-                  className="px-3 py-2 rounded-xl bg-[#042419] border border-[#D4AF37]/25 text-xs text-white w-60"
+                  className="px-3 py-2 rounded-xl bg-[#FAF6EC] dark:bg-[#042419] border border-[#D4AF37]/35 dark:border-[#D4AF37]/25 text-xs text-[#063B28] dark:text-white w-60"
                 />
               </div>
 
@@ -1007,7 +1049,7 @@ export default function QuranSection({
                     key={r}
                     onClick={() => setSelectedRiwayah(r)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
-                      selectedRiwayah === r ? 'bg-[#D4AF37] text-[#042419]' : 'bg-[#042419] text-emerald-100'
+                      selectedRiwayah === r ? 'bg-[#D4AF37] text-[#042419]' : 'bg-[#FAF6EC] dark:bg-[#042419] text-[#0B4F37] dark:text-emerald-100 border border-[#D4AF37]/25'
                     }`}
                   >
                     {r}
@@ -1023,17 +1065,17 @@ export default function QuranSection({
                     <div
                       key={rec.id}
                       className={`p-4 rounded-xl border flex items-center justify-between gap-3 ${
-                        isSel ? 'bg-[#0B4F37] border-[#D4AF37]' : 'bg-[#042419] border-[#D4AF37]/20'
+                        isSel ? 'bg-emerald-50 dark:bg-[#0B4F37] border-[#D4AF37]' : 'bg-[#FAF6EC] dark:bg-[#042419] border-[#D4AF37]/25 dark:border-[#D4AF37]/20'
                       }`}
                     >
                       <div>
-                        <div className="font-bold text-white text-sm">{rec.name}</div>
-                        <div className="text-xs text-emerald-200/80 mt-0.5">{rec.riwayah} · {rec.style}</div>
+                        <div className="font-bold text-[#063B28] dark:text-white text-sm">{rec.name}</div>
+                        <div className="text-xs text-slate-600 dark:text-emerald-200/80 mt-0.5">{rec.riwayah} · {rec.style}</div>
                       </div>
                       <div className="flex items-center gap-2">
                         <button
                           onClick={() => toggleFavoriteReciter(rec.id)}
-                          className={`p-2 rounded-lg ${isFav ? 'text-rose-400 bg-rose-950/50' : 'text-emerald-200/60 hover:text-white'}`}
+                          className={`p-2 rounded-lg ${isFav ? 'text-rose-500 dark:text-rose-400 bg-rose-100 dark:bg-rose-950/50' : 'text-slate-400 dark:text-emerald-200/60 hover:text-rose-500 dark:hover:text-white'}`}
                           title="قارئ مفضل"
                         >
                           <Heart className="w-4 h-4" fill={isFav ? 'currentColor' : 'none'} />
@@ -1056,8 +1098,8 @@ export default function QuranSection({
             </div>
 
             <div className="lg:col-span-4 space-y-4">
-              <div className="bg-[#073726] border border-[#D4AF37]/25 rounded-2xl p-5 space-y-3">
-                <h3 className="font-bold text-[#F5D061]">قوائم التشغيل القرآنية</h3>
+              <div className="bg-white dark:bg-[#073726] border border-[#D4AF37]/35 dark:border-[#D4AF37]/25 rounded-2xl p-5 space-y-3 shadow-sm">
+                <h3 className="font-bold text-[#8A6708] dark:text-[#F5D061]">قوائم التشغيل القرآنية</h3>
                 <button
                   onClick={() => {
                     const name = `قائمة تلاوة (${surahDetail?.name || 'مختارة'})`;
@@ -1071,8 +1113,8 @@ export default function QuranSection({
                 </button>
                 <div className="space-y-2">
                   {playlists.map((pl) => (
-                    <div key={pl.id} className="p-3 rounded-xl bg-[#042419] border border-[#D4AF37]/20 space-y-2">
-                      <div className="font-semibold text-sm text-white">{pl.name}</div>
+                    <div key={pl.id} className="p-3 rounded-xl bg-[#FAF6EC] dark:bg-[#042419] border border-[#D4AF37]/25 space-y-2">
+                      <div className="font-semibold text-sm text-[#063B28] dark:text-white">{pl.name}</div>
                       <div className="flex flex-wrap gap-1.5">
                         {pl.surahs.map((sNum) => (
                           <button
@@ -1081,7 +1123,7 @@ export default function QuranSection({
                               setSelectedSurahNum(sNum);
                               setActiveTab('mushaf');
                             }}
-                            className="px-2 py-1 rounded bg-[#0B4F37] text-xs text-[#F5D061]"
+                            className="px-2 py-1 rounded bg-emerald-100 dark:bg-[#0B4F37] text-xs text-[#063B28] dark:text-[#F5D061] font-semibold"
                           >
                             سورة {sNum}
                           </button>
@@ -1092,10 +1134,10 @@ export default function QuranSection({
                 </div>
               </div>
 
-              <div className="bg-[#073726] border border-[#D4AF37]/25 rounded-2xl p-5 space-y-3">
-                <h3 className="font-bold text-[#F5D061]">مواضع الحفظ المفضلة (Bookmarks)</h3>
+              <div className="bg-white dark:bg-[#073726] border border-[#D4AF37]/35 dark:border-[#D4AF37]/25 rounded-2xl p-5 space-y-3 shadow-sm">
+                <h3 className="font-bold text-[#8A6708] dark:text-[#F5D061]">مواضع الحفظ المفضلة (Bookmarks)</h3>
                 {bookmarks.length === 0 ? (
-                  <p className="text-xs text-emerald-200/70">لم تحفظ مواضع بعد. اضغط على أيقونة العلامة بجانب أي آية.</p>
+                  <p className="text-xs text-slate-500 dark:text-emerald-200/70">لم تحفظ مواضع بعد. اضغط على أيقونة العلامة بجانب أي آية.</p>
                 ) : (
                   <div className="space-y-2 max-h-60 overflow-y-auto">
                     {bookmarks.map((b, i) => (
@@ -1106,7 +1148,7 @@ export default function QuranSection({
                           setActiveAyahIndex(b.ayah - 1);
                           setActiveTab('mushaf');
                         }}
-                        className="w-full text-right p-2.5 rounded-xl bg-[#042419] hover:bg-[#0B4F37] text-xs text-white"
+                        className="w-full text-right p-2.5 rounded-xl bg-[#FAF6EC] dark:bg-[#042419] hover:bg-[#EFE4C4] dark:hover:bg-[#0B4F37] text-xs text-[#063B28] dark:text-white"
                       >
                         {b.text}
                       </button>
@@ -1121,11 +1163,11 @@ export default function QuranSection({
         {/* TAB 3: TAFSIR COMPARISON, MEANINGS, ASBAB AL-NUZUL, I'RAB */}
         {activeTab === 'tafsir' && (
           <div className="space-y-6">
-            <div className="bg-[#073726] border border-[#D4AF37]/30 rounded-2xl p-5 space-y-4">
+            <div className="bg-white dark:bg-[#073726] border border-[#D4AF37]/35 dark:border-[#D4AF37]/30 rounded-2xl p-5 space-y-4 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <div className="text-xs text-[#D4AF37]">الآية المختارة للدراسة</div>
-                  <div className="font-quran text-2xl text-white mt-1">
+                  <div className="text-xs text-[#8A6708] dark:text-[#D4AF37] font-bold">الآية المختارة للدراسة</div>
+                  <div className="font-quran text-2xl text-[#063B28] dark:text-white mt-1">
                     {selectedAyahForStudy?.text || 'اختر آية من المصحف'}
                   </div>
                 </div>
@@ -1152,7 +1194,7 @@ export default function QuranSection({
                     className={`px-3.5 py-2 rounded-xl text-xs font-semibold ${
                       ayahAnalysisMode === m.id && ayahAnalysisText
                         ? 'bg-[#D4AF37] text-[#042419]'
-                        : 'bg-[#042419] border border-[#D4AF37]/30 text-emerald-100 hover:border-[#D4AF37]'
+                        : 'bg-[#FAF6EC] dark:bg-[#042419] border border-[#D4AF37]/30 text-[#063B28] dark:text-emerald-100 hover:border-[#D4AF37]'
                     }`}
                   >
                     {m.label}
@@ -1161,18 +1203,18 @@ export default function QuranSection({
               </div>
 
               {(loadingAnalysis || ayahAnalysisText) && (
-                <div className="p-4 rounded-xl bg-[#042419] border border-[#D4AF37]/25 text-sm leading-relaxed text-emerald-50 whitespace-pre-wrap">
+                <div className="p-4 rounded-xl bg-[#FAF6EC] dark:bg-[#042419] border border-[#D4AF37]/25 text-sm leading-relaxed text-[#0B2E1E] dark:text-emerald-50 whitespace-pre-wrap">
                   {loadingAnalysis ? 'جاري استخراج التحليل العلمي من المصادر المعتبرة...' : ayahAnalysisText}
                 </div>
               )}
             </div>
 
             <div className="space-y-3">
-              <h3 className="text-lg font-bold text-[#F5D061]">مقارنة التفاسير المعتمدة (ابن كثير · الطبري · السعدي · القرطبي · الميسر)</h3>
+              <h3 className="text-lg font-bold text-[#8A6708] dark:text-[#F5D061]">مقارنة التفاسير المعتمدة (ابن كثير · الطبري · السعدي · القرطبي · الميسر)</h3>
               {loadingTafsir ? (
-                <div className="p-8 text-center text-sm bg-[#073726] rounded-2xl">جاري جلب التفاسير الخمسة...</div>
+                <div className="p-8 text-center text-sm bg-white dark:bg-[#073726] rounded-2xl border border-[#D4AF37]/25">جاري جلب التفاسير الخمسة...</div>
               ) : tafsirs.length === 0 ? (
-                <div className="p-6 bg-[#073726] rounded-2xl text-sm text-emerald-100 flex items-center justify-between">
+                <div className="p-6 bg-white dark:bg-[#073726] rounded-2xl border border-[#D4AF37]/30 text-sm text-[#0B2E1E] dark:text-emerald-100 flex items-center justify-between">
                   <span>اضغط «عرض التفاسير» لجلب أقوال المفسرين الخمسة للآية الحالية.</span>
                   <button
                     onClick={() => surahDetail && selectedAyahForStudy && loadTafsirs(surahDetail.number, selectedAyahForStudy.numberInSurah)}
@@ -1184,12 +1226,12 @@ export default function QuranSection({
               ) : (
                 <div className="grid md:grid-cols-2 gap-4">
                   {tafsirs.map((tf) => (
-                    <div key={tf.id} className="bg-[#073726] border border-[#D4AF37]/25 rounded-2xl p-5 space-y-2">
+                    <div key={tf.id} className="bg-white dark:bg-[#073726] border border-[#D4AF37]/30 dark:border-[#D4AF37]/25 rounded-2xl p-5 space-y-2 shadow-sm">
                       <div className="flex items-center justify-between border-b border-[#D4AF37]/20 pb-2">
-                        <span className="font-bold text-[#F5D061]">{tf.name}</span>
-                        <span className="text-xs text-emerald-200/80">{tf.author}</span>
+                        <span className="font-bold text-[#8A6708] dark:text-[#F5D061]">{tf.name}</span>
+                        <span className="text-xs text-slate-500 dark:text-emerald-200/80">{tf.author}</span>
                       </div>
-                      <p className="text-sm leading-relaxed text-emerald-50">{tf.text}</p>
+                      <p className="text-sm leading-relaxed text-slate-700 dark:text-emerald-50">{tf.text}</p>
                     </div>
                   ))}
                 </div>
@@ -1202,17 +1244,17 @@ export default function QuranSection({
         {activeTab === 'sciences' && sciences && (
           <div className="space-y-6">
             {/* Waqf Signs */}
-            <div className="bg-[#073726] border border-[#D4AF37]/25 rounded-2xl p-5 space-y-4">
-              <h2 className="text-lg font-bold text-[#F5D061]">علامات الوقف والابتداء في المصحف</h2>
+            <div className="bg-white dark:bg-[#073726] border border-[#D4AF37]/30 dark:border-[#D4AF37]/25 rounded-2xl p-5 space-y-4 shadow-sm">
+              <h2 className="text-lg font-bold text-[#8A6708] dark:text-[#F5D061]">علامات الوقف والابتداء في المصحف</h2>
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {sciences.waqfSigns.map((w: any, i: number) => (
-                  <div key={i} className="p-4 rounded-xl bg-[#042419] border border-[#D4AF37]/20 space-y-1.5">
+                  <div key={i} className="p-4 rounded-xl bg-[#FAF6EC] dark:bg-[#042419] border border-[#D4AF37]/25 dark:border-[#D4AF37]/20 space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-white">{w.name}</span>
-                      <span className="text-xl font-quran text-[#D4AF37] px-2 bg-[#0B4F37] rounded">{w.symbol}</span>
+                      <span className="font-bold text-[#063B28] dark:text-white">{w.name}</span>
+                      <span className="text-xl font-quran text-[#8A6708] dark:text-[#D4AF37] px-2 bg-amber-100 dark:bg-[#0B4F37] rounded">{w.symbol}</span>
                     </div>
-                    <p className="text-xs text-emerald-100/90 leading-relaxed">{w.meaning}</p>
-                    <p className="text-xs font-quran text-[#F5D061] pt-1">{w.example}</p>
+                    <p className="text-xs text-slate-600 dark:text-emerald-100/90 leading-relaxed">{w.meaning}</p>
+                    <p className="text-xs font-quran text-[#8A6708] dark:text-[#F5D061] pt-1">{w.example}</p>
                   </div>
                 ))}
               </div>
@@ -1220,13 +1262,13 @@ export default function QuranSection({
 
             {/* Thematic Classification & Ayat Al-Ahkam */}
             <div className="grid lg:grid-cols-2 gap-6">
-              <div className="bg-[#073726] border border-[#D4AF37]/25 rounded-2xl p-5 space-y-4">
-                <h2 className="text-lg font-bold text-[#F5D061]">التدبر والتصنيف الموضوعي للقرآن</h2>
+              <div className="bg-white dark:bg-[#073726] border border-[#D4AF37]/30 dark:border-[#D4AF37]/25 rounded-2xl p-5 space-y-4 shadow-sm">
+                <h2 className="text-lg font-bold text-[#8A6708] dark:text-[#F5D061]">التدبر والتصنيف الموضوعي للقرآن</h2>
                 <div className="space-y-3">
                   {sciences.thematicTopics.map((tp: any, i: number) => (
-                    <div key={i} className="p-4 rounded-xl bg-[#042419] border border-[#D4AF37]/20 space-y-2">
-                      <div className="font-bold text-white">{tp.topic}</div>
-                      <p className="text-xs text-emerald-200/80">{tp.description}</p>
+                    <div key={i} className="p-4 rounded-xl bg-[#FAF6EC] dark:bg-[#042419] border border-[#D4AF37]/25 dark:border-[#D4AF37]/20 space-y-2">
+                      <div className="font-bold text-[#063B28] dark:text-white">{tp.topic}</div>
+                      <p className="text-xs text-slate-600 dark:text-emerald-200/80">{tp.description}</p>
                       <div className="space-y-1.5 pt-1">
                         {tp.verses.map((v: any, idx: number) => (
                           <button
@@ -1236,10 +1278,10 @@ export default function QuranSection({
                               setActiveAyahIndex(v.ayah - 1);
                               setActiveTab('mushaf');
                             }}
-                            className="w-full text-right p-2 rounded-lg bg-[#073726] hover:bg-[#0B4F37] text-xs"
+                            className="w-full text-right p-2 rounded-lg bg-white dark:bg-[#073726] hover:bg-[#EFE4C4] dark:hover:bg-[#0B4F37] text-xs"
                           >
-                            <span className="text-[#D4AF37] font-semibold">{v.ref}: </span>
-                            <span className="font-quran text-sm text-white">{v.text}</span>
+                            <span className="text-[#8A6708] dark:text-[#D4AF37] font-semibold">{v.ref}: </span>
+                            <span className="font-quran text-sm text-[#063B28] dark:text-white">{v.text}</span>
                           </button>
                         ))}
                       </div>
@@ -1248,8 +1290,8 @@ export default function QuranSection({
                 </div>
               </div>
 
-              <div className="bg-[#073726] border border-[#D4AF37]/25 rounded-2xl p-5 space-y-4">
-                <h2 className="text-lg font-bold text-[#F5D061]">آيات الأحكام وقصص الأنبياء</h2>
+              <div className="bg-white dark:bg-[#073726] border border-[#D4AF37]/30 dark:border-[#D4AF37]/25 rounded-2xl p-5 space-y-4 shadow-sm">
+                <h2 className="text-lg font-bold text-[#8A6708] dark:text-[#F5D061]">آيات الأحكام وقصص الأنبياء</h2>
                 <div className="space-y-2">
                   {sciences.ahkamVerses.map((a: any, i: number) => (
                     <button
@@ -1259,21 +1301,21 @@ export default function QuranSection({
                         setActiveAyahIndex(a.ayah - 1);
                         setActiveTab('mushaf');
                       }}
-                      className="w-full text-right p-3 rounded-xl bg-[#042419] border border-[#D4AF37]/20 hover:border-[#D4AF37]"
+                      className="w-full text-right p-3 rounded-xl bg-[#FAF6EC] dark:bg-[#042419] border border-[#D4AF37]/25 dark:border-[#D4AF37]/20 hover:border-[#D4AF37]"
                     >
-                      <div className="text-xs text-[#D4AF37] font-semibold">{a.category} · {a.ref}</div>
-                      <div className="text-sm text-white mt-0.5">{a.ruling}</div>
+                      <div className="text-xs text-[#8A6708] dark:text-[#D4AF37] font-semibold">{a.category} · {a.ref}</div>
+                      <div className="text-sm text-[#063B28] dark:text-white mt-0.5">{a.ruling}</div>
                     </button>
                   ))}
                 </div>
 
-                <h3 className="font-bold text-white pt-3 border-t border-[#D4AF37]/20">قصص الأنبياء في القرآن</h3>
+                <h3 className="font-bold text-[#063B28] dark:text-white pt-3 border-t border-[#D4AF37]/20">قصص الأنبياء في القرآن</h3>
                 <div className="space-y-2 max-h-72 overflow-y-auto">
                   {sciences.prophetStories.map((p: any, i: number) => (
-                    <div key={i} className="p-3 rounded-xl bg-[#042419] border border-[#D4AF37]/15">
-                      <div className="font-bold text-[#F5D061] text-sm">{p.prophet}</div>
-                      <div className="text-xs text-emerald-200/80">السور: {p.surahs}</div>
-                      <p className="text-xs text-emerald-50 mt-1">{p.lesson}</p>
+                    <div key={i} className="p-3 rounded-xl bg-[#FAF6EC] dark:bg-[#042419] border border-[#D4AF37]/20">
+                      <div className="font-bold text-[#8A6708] dark:text-[#F5D061] text-sm">{p.prophet}</div>
+                      <div className="text-xs text-slate-600 dark:text-emerald-200/80">السور: {p.surahs}</div>
+                      <p className="text-xs text-slate-700 dark:text-emerald-50 mt-1">{p.lesson}</p>
                     </div>
                   ))}
                 </div>
@@ -1282,27 +1324,27 @@ export default function QuranSection({
 
             {/* Mutashabihat & Qiraat Library */}
             <div className="grid lg:grid-cols-2 gap-6">
-              <div className="bg-[#073726] border border-[#D4AF37]/25 rounded-2xl p-5 space-y-3">
-                <h2 className="text-lg font-bold text-[#F5D061]">المتشابهات القرآنية وضوابطها</h2>
+              <div className="bg-white dark:bg-[#073726] border border-[#D4AF37]/30 dark:border-[#D4AF37]/25 rounded-2xl p-5 space-y-3 shadow-sm">
+                <h2 className="text-lg font-bold text-[#8A6708] dark:text-[#F5D061]">المتشابهات القرآنية وضوابطها</h2>
                 {sciences.mutashabihat.map((m: any, i: number) => (
-                  <div key={i} className="p-4 rounded-xl bg-[#042419] border border-[#D4AF37]/20 space-y-1.5">
-                    <div className="font-bold text-white text-sm">{m.title}</div>
-                    <div className="text-xs font-quran text-[#F5D061]">{m.verseA}</div>
-                    <div className="text-xs font-quran text-emerald-100">{m.verseB}</div>
-                    <div className="text-xs text-emerald-200/90 pt-1">الضابط: {m.tip}</div>
+                  <div key={i} className="p-4 rounded-xl bg-[#FAF6EC] dark:bg-[#042419] border border-[#D4AF37]/25 dark:border-[#D4AF37]/20 space-y-1.5">
+                    <div className="font-bold text-[#063B28] dark:text-white text-sm">{m.title}</div>
+                    <div className="text-xs font-quran text-[#8A6708] dark:text-[#F5D061]">{m.verseA}</div>
+                    <div className="text-xs font-quran text-[#0B4F37] dark:text-emerald-100">{m.verseB}</div>
+                    <div className="text-xs text-slate-600 dark:text-emerald-200/90 pt-1">الضابط: {m.tip}</div>
                   </div>
                 ))}
               </div>
 
-              <div className="bg-[#073726] border border-[#D4AF37]/25 rounded-2xl p-5 space-y-3">
-                <h2 className="text-lg font-bold text-[#F5D061]">مكتبة القراءات السبع والعشر والروايات</h2>
+              <div className="bg-white dark:bg-[#073726] border border-[#D4AF37]/30 dark:border-[#D4AF37]/25 rounded-2xl p-5 space-y-3 shadow-sm">
+                <h2 className="text-lg font-bold text-[#8A6708] dark:text-[#F5D061]">مكتبة القراءات السبع والعشر والروايات</h2>
                 {sciences.qiraatLibrary.map((q: any, i: number) => (
-                  <div key={i} className="p-3.5 rounded-xl bg-[#042419] border border-[#D4AF37]/20 flex items-center justify-between gap-3">
+                  <div key={i} className="p-3.5 rounded-xl bg-[#FAF6EC] dark:bg-[#042419] border border-[#D4AF37]/25 dark:border-[#D4AF37]/20 flex items-center justify-between gap-3">
                     <div>
-                      <div className="font-bold text-white text-sm">{q.imam}</div>
-                      <div className="text-xs text-emerald-200/75">{q.city}</div>
+                      <div className="font-bold text-[#063B28] dark:text-white text-sm">{q.imam}</div>
+                      <div className="text-xs text-slate-600 dark:text-emerald-200/75">{q.city}</div>
                     </div>
-                    <div className="text-xs text-[#F5D061] text-left">{q.rawis.join(' · ')}</div>
+                    <div className="text-xs text-[#8A6708] dark:text-[#F5D061] text-left">{q.rawis.join(' · ')}</div>
                   </div>
                 ))}
               </div>
@@ -1315,22 +1357,37 @@ export default function QuranSection({
           <div className="grid lg:grid-cols-12 gap-6">
             {/* Wird & Daily/Weekly Hifz Planner */}
             <div className="lg:col-span-5 space-y-4">
-              <div className="bg-[#073726] border border-[#D4AF37]/30 rounded-2xl p-5 space-y-4">
-                <h2 className="text-lg font-bold text-[#F5D061]">الورد الشخصي وخطة الحفظ والمراجعة</h2>
-                <div className="grid grid-cols-2 gap-3 text-center">
-                  <div className="p-3 rounded-xl bg-[#042419] border border-[#D4AF37]/20">
-                    <div className="text-2xl font-bold font-mono-num text-[#D4AF37]">{memorizedSurahs.length}/114</div>
-                    <div className="text-xs text-emerald-200 mt-1">السور المحفوظة</div>
+              <div className="bg-white dark:bg-[#073726] border border-[#D4AF37]/35 dark:border-[#D4AF37]/30 rounded-2xl p-5 space-y-4 shadow-sm">
+                <h2 className="text-lg font-bold text-[#8A6708] dark:text-[#F5D061]">الورد الشخصي وخطة الحفظ والمراجعة</h2>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="p-3 rounded-xl bg-[#FAF6EC] dark:bg-[#042419] border border-[#D4AF37]/25 flex items-center gap-3">
+                    <AnimatedProgressRing
+                      percent={(memorizedSurahs.length / 114) * 100}
+                      size={52}
+                      colorClass="text-[#D4AF37]"
+                      label={`${memorizedSurahs.length}`}
+                    />
+                    <div>
+                      <div className="text-sm font-bold font-mono-num text-[#063B28] dark:text-[#D4AF37]">{memorizedSurahs.length}/114</div>
+                      <div className="text-[11px] text-slate-600 dark:text-emerald-200">السور المحفوظة</div>
+                    </div>
                   </div>
-                  <div className="p-3 rounded-xl bg-[#042419] border border-[#D4AF37]/20">
-                    <div className="text-2xl font-bold font-mono-num text-white">{completedTodayAyahs}/{dailyTargetAyahs}</div>
-                    <div className="text-xs text-emerald-200 mt-1">إنجاز الورد اليومي (آية)</div>
+                  <div className="p-3 rounded-xl bg-[#FAF6EC] dark:bg-[#042419] border border-[#D4AF37]/25 flex items-center gap-3">
+                    <AnimatedProgressRing
+                      percent={dailyTargetAyahs > 0 ? Math.min(100, (completedTodayAyahs / dailyTargetAyahs) * 100) : 0}
+                      size={52}
+                      colorClass="text-emerald-500"
+                    />
+                    <div>
+                      <div className="text-sm font-bold font-mono-num text-[#063B28] dark:text-white">{completedTodayAyahs}/{dailyTargetAyahs}</div>
+                      <div className="text-[11px] text-slate-600 dark:text-emerald-200">إنجاز الورد اليومي</div>
+                    </div>
                   </div>
                 </div>
 
                 <div className="space-y-3 pt-2">
                   <div>
-                    <label className="text-xs text-emerald-100 block mb-1">تحديد مقدار الحفظ / الورد اليومي (عدد الآيات)</label>
+                    <label className="text-xs text-[#0B4F37] dark:text-emerald-100 block mb-1">تحديد مقدار الحفظ / الورد اليومي (عدد الآيات)</label>
                     <input
                       type="number"
                       min={1}
@@ -1342,11 +1399,11 @@ export default function QuranSection({
                         localStorage.setItem('manara_wird_target', String(v));
                         syncQuranProgress({ dailyTargetAyahs: v });
                       }}
-                      className="w-full px-3 py-2 rounded-xl bg-[#042419] border border-[#D4AF37]/25 text-sm font-mono-num"
+                      className="w-full px-3 py-2 rounded-xl bg-[#FAF6EC] dark:bg-[#042419] border border-[#D4AF37]/30 text-sm font-mono-num"
                     />
                   </div>
                   <div>
-                    <label className="text-xs text-emerald-100 flex items-center gap-1.5 mb-1">
+                    <label className="text-xs text-[#0B4F37] dark:text-emerald-100 flex items-center gap-1.5 mb-1">
                       <Clock className="w-3.5 h-3.5 text-[#D4AF37]" />
                       موعد التذكير اليومي بالورد
                     </label>
@@ -1357,7 +1414,7 @@ export default function QuranSection({
                         setWirdReminderTime(e.target.value);
                         localStorage.setItem('manara_wird_time', e.target.value);
                       }}
-                      className="w-full px-3 py-2 rounded-xl bg-[#042419] border border-[#D4AF37]/25 text-sm font-mono-num"
+                      className="w-full px-3 py-2 rounded-xl bg-[#FAF6EC] dark:bg-[#042419] border border-[#D4AF37]/30 text-sm font-mono-num"
                     />
                   </div>
                   <div className="flex gap-2">
@@ -1374,7 +1431,7 @@ export default function QuranSection({
                     </button>
                     <button
                       onClick={() => toggleMemorizedSurah(selectedSurahNum)}
-                      className="px-4 py-2.5 rounded-xl bg-[#042419] border border-[#D4AF37]/40 text-xs font-semibold text-[#F5D061]"
+                      className="px-4 py-2.5 rounded-xl bg-[#FAF6EC] dark:bg-[#042419] border border-[#D4AF37]/40 text-xs font-semibold text-[#8A6708] dark:text-[#F5D061]"
                     >
                       {memorizedSurahs.includes(selectedSurahNum) ? 'إلغاء حفظ السورة' : 'اعتماد حفظ السورة'}
                     </button>
@@ -1383,10 +1440,10 @@ export default function QuranSection({
 
                 {/* Weekly Review Schedule */}
                 <div className="pt-3 border-t border-[#D4AF37]/20 space-y-2">
-                  <div className="text-xs font-bold text-[#F5D061]">خطة المراجعة الأسبوعية</div>
+                  <div className="text-xs font-bold text-[#8A6708] dark:text-[#F5D061]">خطة المراجعة الأسبوعية</div>
                   <div className="grid grid-cols-2 gap-1.5 text-xs">
                     {['السبت: البقرة وآل عمران', 'الأحد: النساء والمائدة', 'الإثنين: الأنعام والأعراف', 'الثلاثاء: جزء عمّ وتبارك', 'الأربعاء: السور المكية', 'الخميس: المتشابهات', 'الجمعة: سورة الكهف وتثبيت'].map((d, i) => (
-                      <div key={i} className="p-2 rounded-lg bg-[#042419] text-emerald-100">{d}</div>
+                      <div key={i} className="p-2 rounded-lg bg-[#FAF6EC] dark:bg-[#042419] text-[#0B4F37] dark:text-emerald-100">{d}</div>
                     ))}
                   </div>
                 </div>
@@ -1394,19 +1451,19 @@ export default function QuranSection({
             </div>
 
             {/* Interactive Memorization Tests */}
-            <div className="lg:col-span-7 bg-[#073726] border border-[#D4AF37]/30 rounded-2xl p-5 space-y-4">
+            <div className="lg:col-span-7 bg-white dark:bg-[#073726] border border-[#D4AF37]/35 dark:border-[#D4AF37]/30 rounded-2xl p-5 space-y-4 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-lg font-bold text-[#F5D061]">اختبارات الحفظ (إكمال الآيات وترتيبها)</h2>
-                <div className="flex items-center gap-1 p-1 bg-[#042419] rounded-xl">
+                <h2 className="text-lg font-bold text-[#8A6708] dark:text-[#F5D061]">اختبارات الحفظ (إكمال الآيات وترتيبها)</h2>
+                <div className="flex items-center gap-1 p-1 bg-[#FAF6EC] dark:bg-[#042419] rounded-xl">
                   <button
                     onClick={() => setHifzQuizMode('complete')}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${hifzQuizMode === 'complete' ? 'bg-[#D4AF37] text-[#042419]' : 'text-emerald-100'}`}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${hifzQuizMode === 'complete' ? 'bg-[#D4AF37] text-[#042419]' : 'text-[#0B4F37] dark:text-emerald-100'}`}
                   >
                     اختبار إكمال الآية
                   </button>
                   <button
                     onClick={() => setHifzQuizMode('order')}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${hifzQuizMode === 'order' ? 'bg-[#D4AF37] text-[#042419]' : 'text-emerald-100'}`}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${hifzQuizMode === 'order' ? 'bg-[#D4AF37] text-[#042419]' : 'text-[#0B4F37] dark:text-emerald-100'}`}
                   >
                     اختبار ترتيب الآيات
                   </button>
@@ -1414,16 +1471,16 @@ export default function QuranSection({
               </div>
 
               {hifzQuizMode === 'complete' ? (
-                <div className="space-y-4 p-4 rounded-xl bg-[#042419] border border-[#D4AF37]/20">
-                  <div className="text-xs text-[#D4AF37]">أكمل الكلمة الناقصة من {surahDetail?.name}</div>
-                  <div className="font-quran text-2xl text-white leading-loose">{completePromptText}</div>
+                <div className="space-y-4 p-4 rounded-xl bg-[#FAF6EC] dark:bg-[#042419] border border-[#D4AF37]/25 dark:border-[#D4AF37]/20">
+                  <div className="text-xs text-[#8A6708] dark:text-[#D4AF37] font-bold">أكمل الكلمة الناقصة من {surahDetail?.name}</div>
+                  <div className="font-quran text-2xl text-[#063B28] dark:text-white leading-loose">{completePromptText}</div>
                   <div className="flex gap-2">
                     <input
                       type="text"
                       value={completeGuess}
                       onChange={(e) => setCompleteGuess(e.target.value)}
                       placeholder="اكتب الكلمة المفقودة..."
-                      className="flex-1 px-3 py-2 rounded-xl bg-[#073726] border border-[#D4AF37]/30 text-sm text-white"
+                      className="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-[#073726] border border-[#D4AF37]/30 text-sm text-[#063B28] dark:text-white"
                     />
                     <button
                       onClick={() => {
@@ -1440,18 +1497,18 @@ export default function QuranSection({
                     </button>
                     <button
                       onClick={generateHifzTest}
-                      className="px-3 py-2 rounded-xl bg-[#0B4F37] text-xs text-white"
+                      className="px-3 py-2 rounded-xl bg-[#063B28] dark:bg-[#0B4F37] text-xs text-white"
                     >
                       سؤال جديد
                     </button>
                   </div>
-                  {completeFeedback && <div className="text-sm font-semibold text-[#F5D061]">{completeFeedback}</div>}
+                  {completeFeedback && <div className="text-sm font-semibold text-[#8A6708] dark:text-[#F5D061]">{completeFeedback}</div>}
                 </div>
               ) : (
-                <div className="space-y-3 p-4 rounded-xl bg-[#042419] border border-[#D4AF37]/20">
+                <div className="space-y-3 p-4 rounded-xl bg-[#FAF6EC] dark:bg-[#042419] border border-[#D4AF37]/25 dark:border-[#D4AF37]/20">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs text-[#D4AF37]">اضغط على الآيات بالترتيب التصاعدي الصحيح كما وردت في المصحف:</span>
-                    <button onClick={generateHifzTest} className="text-xs text-emerald-200 underline">توليد آيات أخرى</button>
+                    <span className="text-xs text-[#8A6708] dark:text-[#D4AF37] font-bold">اضغط على الآيات بالترتيب التصاعدي الصحيح كما وردت في المصحف:</span>
+                    <button onClick={generateHifzTest} className="text-xs text-[#0B4F37] dark:text-emerald-200 underline">توليد آيات أخرى</button>
                   </div>
                   <div className="space-y-2">
                     {orderShuffledAyahs.map((a) => {
@@ -1470,16 +1527,16 @@ export default function QuranSection({
                             }
                           }}
                           className={`w-full text-right p-3 rounded-xl border font-quran text-lg flex items-center justify-between ${
-                            pos >= 0 ? 'bg-[#0B4F37] border-[#D4AF37]' : 'bg-[#073726] border-[#D4AF37]/20'
+                            pos >= 0 ? 'bg-emerald-50 dark:bg-[#0B4F37] border-[#D4AF37]' : 'bg-white dark:bg-[#073726] border-[#D4AF37]/25'
                           }`}
                         >
-                          <span>{a.text}</span>
+                          <span className="text-[#063B28] dark:text-white">{a.text}</span>
                           {pos >= 0 && <span className="text-xs font-mono-num bg-[#D4AF37] text-[#042419] px-2 py-0.5 rounded-full">#{pos + 1}</span>}
                         </button>
                       );
                     })}
                   </div>
-                  {orderFeedback && <div className="text-sm font-bold text-[#F5D061]">{orderFeedback}</div>}
+                  {orderFeedback && <div className="text-sm font-bold text-[#8A6708] dark:text-[#F5D061]">{orderFeedback}</div>}
                 </div>
               )}
             </div>

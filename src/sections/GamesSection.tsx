@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { resolveAssetUrl } from '../lib/assets';
+import { AnimatedProgressRing, DynamicBackdrop } from '../components/DynamicBackdrop';
 import type { UserProfile } from '../types';
 
 interface GamesSectionProps {
@@ -275,9 +276,9 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
   ];
 
   return (
-    <div className="min-h-screen bg-[#1E1B4B] text-white pb-12">
+    <div className="min-h-screen bg-[#F3F4FE] dark:bg-[#1E1B4B] text-[#1E1B4B] dark:text-white pb-12 transition-colors duration-300">
       {/* Vibrant Harmonious Hero Banner */}
-      <div className="relative overflow-hidden border-b border-amber-400/25 bg-[#151238]">
+      <div className="relative overflow-hidden border-b border-amber-400/25 bg-[#151238] text-white">
         <img
           src={resolveAssetUrl('/src/assets/images/games_section_banner_1797110255759.jpg')}
           alt="الألعاب والمسابقات"
@@ -286,6 +287,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
           className="w-full h-44 sm:h-56 object-cover opacity-45"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-[#1E1B4B] via-[#1E1B4B]/65 to-[#1E1B4B]/20" />
+        <DynamicBackdrop variant="games" />
         <div className="absolute inset-0 max-w-7xl mx-auto px-4 sm:px-6 flex flex-col justify-end pb-6">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="space-y-1.5">
@@ -318,7 +320,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
       </div>
 
       {/* Sub-navigation */}
-      <div className="sticky top-14 z-20 bg-[#211E58]/95 backdrop-blur-xl border-b border-white/10 shadow-md">
+      <div className="sticky top-14 z-20 bg-white/95 dark:bg-[#211E58]/95 backdrop-blur-xl border-b border-indigo-200 dark:border-white/10 shadow-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-2 overflow-x-auto py-2.5">
           {[
             { id: 'arena', label: 'المسابقات وتحدي الـ10 ثوانٍ', icon: Zap },
@@ -332,7 +334,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                 key={t.id}
                 onClick={() => setActiveTab(t.id as GamesTab)}
                 className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 whitespace-nowrap shrink-0 transition-all ${
-                  activeTab === t.id ? 'bg-amber-400 text-slate-950 shadow-sm' : 'text-indigo-100 hover:bg-white/10'
+                  activeTab === t.id ? 'bg-amber-400 text-slate-950 shadow-sm' : 'text-indigo-900 dark:text-indigo-100 hover:bg-indigo-100/70 dark:hover:bg-white/10'
                 }`}
               >
                 <Icon className="w-4 h-4" />
@@ -345,11 +347,11 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
         {(statusMsg || friendChallengeCode) && (
-          <div className="bg-teal-900/60 border border-teal-400/40 rounded-xl px-4 py-2.5 text-sm flex items-center justify-between">
+          <div className="bg-teal-50 dark:bg-teal-900/60 border border-teal-400/50 text-teal-950 dark:text-white rounded-xl px-4 py-2.5 text-sm flex items-center justify-between">
             <span>
               {friendChallengeCode ? `تم إنشاء تحدي أصدقاء! شارك الرمز (${friendChallengeCode}) للتنافس المباشر.` : statusMsg}
             </span>
-            <button onClick={() => { setStatusMsg(''); setFriendChallengeCode(''); }} className="text-xs text-amber-300 underline">
+            <button onClick={() => { setStatusMsg(''); setFriendChallengeCode(''); }} className="text-xs text-teal-700 dark:text-amber-300 underline font-bold">
               إغلاق
             </button>
           </div>
@@ -358,8 +360,15 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
         {/* TAB 1: QUIZ ARENA (ALL CATEGORIES + 10-SECOND BLITZ + IMAGE & SOUND CHALLENGES) */}
         {activeTab === 'arena' && (
           <div className="grid lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-4 bg-[#2A266A] border border-white/10 rounded-2xl p-5 space-y-4">
-              <h2 className="font-bold text-lg text-amber-300">تخصصات المسابقات والألعاب</h2>
+            <div className="lg:col-span-4 bg-white dark:bg-[#2A266A] border border-indigo-200/80 dark:border-white/10 rounded-2xl p-5 space-y-4 shadow-sm">
+              <div className="flex items-center justify-between">
+                <h2 className="font-bold text-lg text-indigo-950 dark:text-amber-300">تخصصات المسابقات والألعاب</h2>
+                <AnimatedProgressRing
+                  percent={quizState === 'PLAYING' ? ((quizIndex + 1) / Math.max(1, activeQuestions.length)) * 100 : quizState === 'SUMMARY' ? 100 : 0}
+                  size={44}
+                  colorClass="text-amber-500"
+                />
+              </div>
               <div className="flex flex-wrap gap-1.5">
                 {['الكل', 'القرآن الكريم', 'الرياضيات', 'اللغة العربية', 'اللغة الإنجليزية', 'العلوم', 'التاريخ', 'الجغرافيا', 'الذكاء', 'من صاحب المعلومة؟', 'تحدي الصورة', 'تحدي الصوت'].map((cat) => (
                   <button
@@ -369,7 +378,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                       setQuizState('MENU');
                     }}
                     className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold ${
-                      selectedCategory === cat ? 'bg-amber-400 text-slate-950' : 'bg-[#1E1B4B] text-indigo-100'
+                      selectedCategory === cat ? 'bg-amber-400 text-slate-950' : 'bg-indigo-50 dark:bg-[#1E1B4B] text-indigo-900 dark:text-indigo-100 border border-indigo-200/60 dark:border-white/10'
                     }`}
                   >
                     {cat}
@@ -377,13 +386,13 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                 ))}
               </div>
 
-              <label className="flex items-center justify-between p-3 rounded-xl bg-[#1E1B4B] border border-white/10 cursor-pointer text-xs">
+              <label className="flex items-center justify-between p-3 rounded-xl bg-indigo-50 dark:bg-[#1E1B4B] border border-indigo-200/70 dark:border-white/10 cursor-pointer text-xs font-semibold">
                 <span>تفعيل تحدي الـ 10 ثوانٍ (مضاعفة النقاط)</span>
                 <input
                   type="checkbox"
                   checked={blitzMode}
                   onChange={(e) => setBlitzMode(e.target.checked)}
-                  className="accent-amber-400"
+                  className="accent-amber-500"
                 />
               </label>
 
@@ -394,18 +403,18 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                   setBlitzSeconds(10);
                   setQuizState('PLAYING');
                 }}
-                className="w-full py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm"
+                className="w-full py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm shadow-sm"
               >
                 بدء التحدي الآن
               </button>
             </div>
 
-            <div className="lg:col-span-8 bg-[#2A266A] border border-white/10 rounded-2xl p-6 flex flex-col justify-center min-h-[340px]">
+            <div className="lg:col-span-8 bg-white dark:bg-[#2A266A] border border-indigo-200/80 dark:border-white/10 rounded-2xl p-6 flex flex-col justify-center min-h-[340px] shadow-sm">
               {quizState === 'MENU' && (
                 <div className="text-center space-y-3">
-                  <Gamepad2 className="w-12 h-12 text-amber-300 mx-auto" />
+                  <Gamepad2 className="w-12 h-12 text-amber-500 dark:text-amber-300 mx-auto" />
                   <h3 className="text-xl font-bold">اختر التخصص واضغط «بدء التحدي الآن»</h3>
-                  <p className="text-sm text-indigo-200 max-w-lg mx-auto">
+                  <p className="text-sm text-slate-600 dark:text-indigo-200 max-w-lg mx-auto">
                     تشمل المسابقات: إكمال الآيات، صح أم خطأ، اكتشف الخطأ، من صاحب المعلومة، تحدي الصورة وتحدي الصوت، مع احتساب النقاط والمستويات تلقائياً.
                   </p>
                 </div>
@@ -413,17 +422,17 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
 
               {quizState === 'PLAYING' && activeQuestions[quizIndex] && (
                 <div className="space-y-5">
-                  <div className="flex items-center justify-between text-xs text-indigo-200">
+                  <div className="flex items-center justify-between text-xs text-indigo-700 dark:text-indigo-200">
                     <span>{activeQuestions[quizIndex].category} · سؤال {quizIndex + 1} من {activeQuestions.length}</span>
                     <div className="flex items-center gap-3 font-mono-num">
-                      {blitzMode && <span className="text-rose-300 font-bold">⏱ {blitzSeconds}ث</span>}
-                      <span className="text-amber-300 font-bold">النقاط: {quizScore}</span>
+                      {blitzMode && <span className="text-rose-600 dark:text-rose-300 font-bold">⏱ {blitzSeconds}ث</span>}
+                      <span className="text-amber-700 dark:text-amber-300 font-bold">النقاط: {quizScore}</span>
                     </div>
                   </div>
 
                   {activeQuestions[quizIndex].mode === 'image' && (
                     <div className="flex justify-center py-2">
-                      <svg width="110" height="100" viewBox="0 0 100 90" className="text-amber-300">
+                      <svg width="110" height="100" viewBox="0 0 100 90" className="text-amber-500 dark:text-amber-300">
                         <polygon points="50,5 90,27 90,63 50,85 10,63 10,27" fill="none" stroke="currentColor" strokeWidth="3" />
                       </svg>
                     </div>
@@ -455,21 +464,21 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                       <button
                         key={ch}
                         onClick={() => handleQuizAnswer(ch)}
-                        className="p-3.5 rounded-xl bg-[#1E1B4B] border border-white/15 hover:border-amber-400 text-right font-semibold text-sm transition-colors"
+                        className="p-3.5 rounded-xl bg-indigo-50 dark:bg-[#1E1B4B] border border-indigo-200 dark:border-white/15 hover:border-amber-500 dark:hover:border-amber-400 text-right font-semibold text-sm transition-colors"
                       >
                         {ch}
                       </button>
                     ))}
                   </div>
-                  {quizFeedback && <div className="text-sm font-bold text-amber-300">{quizFeedback}</div>}
+                  {quizFeedback && <div className="text-sm font-bold text-amber-700 dark:text-amber-300">{quizFeedback}</div>}
                 </div>
               )}
 
               {quizState === 'SUMMARY' && (
                 <div className="text-center space-y-4">
-                  <Trophy className="w-12 h-12 text-amber-400 mx-auto" />
+                  <Trophy className="w-12 h-12 text-amber-500 dark:text-amber-400 mx-auto" />
                   <h3 className="text-2xl font-bold">انتهى التحدي!</h3>
-                  <div className="text-lg font-mono-num text-amber-300">مجموع نقاط الجولة: {quizScore} نقطة</div>
+                  <div className="text-lg font-mono-num text-amber-700 dark:text-amber-300 font-bold">مجموع نقاط الجولة: {quizScore} نقطة</div>
                   <button
                     onClick={() => {
                       setQuizIndex(0);
@@ -490,12 +499,12 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
         {activeTab === 'puzzles' && (
           <div className="grid md:grid-cols-2 gap-6">
             {/* Memory Game */}
-            <div className="bg-[#2A266A] border border-white/10 rounded-2xl p-5 space-y-3">
+            <div className="bg-white dark:bg-[#2A266A] border border-indigo-200/80 dark:border-white/10 rounded-2xl p-5 space-y-3 shadow-sm">
               <div className="flex items-center justify-between">
-                <h3 className="font-bold text-amber-300">لعبة الذاكرة العربية</h3>
+                <h3 className="font-bold text-indigo-950 dark:text-amber-300">لعبة الذاكرة العربية</h3>
                 <div className="flex items-center gap-2 text-xs">
                   <span className="font-mono-num">الحركات: {memoryMoves}</span>
-                  <button onClick={initMemoryGame} className="p-1.5 rounded-lg bg-[#1E1B4B]">
+                  <button onClick={initMemoryGame} className="p-1.5 rounded-lg bg-indigo-50 dark:bg-[#1E1B4B]">
                     <RefreshCw className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -510,7 +519,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                         ? 'bg-teal-500 text-slate-950'
                         : c.flipped
                         ? 'bg-amber-400 text-slate-950'
-                        : 'bg-[#1E1B4B] border border-white/15 text-indigo-300'
+                        : 'bg-indigo-50 dark:bg-[#1E1B4B] border border-indigo-200 dark:border-white/15 text-indigo-800 dark:text-indigo-300'
                     }`}
                   >
                     {c.flipped || c.matched ? c.sym : '؟'}
@@ -520,15 +529,15 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
             </div>
 
             {/* 2D Educational Maze */}
-            <div className="bg-[#2A266A] border border-white/10 rounded-2xl p-5 space-y-3">
+            <div className="bg-white dark:bg-[#2A266A] border border-indigo-200/80 dark:border-white/10 rounded-2xl p-5 space-y-3 shadow-sm">
               <div className="flex items-center justify-between">
-                <h3 className="font-bold text-amber-300">المتاهة التعليمية (وصّل النجمة للهدف)</h3>
+                <h3 className="font-bold text-indigo-950 dark:text-amber-300">المتاهة التعليمية (وصّل النجمة للهدف)</h3>
                 <button
                   onClick={() => {
                     setMazePlayer({ r: 0, c: 0 });
                     setMazeCleared(false);
                   }}
-                  className="text-xs text-teal-300 underline"
+                  className="text-xs text-teal-700 dark:text-teal-300 underline font-bold"
                 >
                   إعادة اللعب
                 </button>
@@ -544,10 +553,10 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                           isPlayer
                             ? 'bg-amber-400 text-slate-950'
                             : cell === 1
-                            ? 'bg-slate-950 border border-white/10'
+                            ? 'bg-slate-800 dark:bg-slate-950 border border-white/10'
                             : cell === 2
                             ? 'bg-teal-500 text-slate-950'
-                            : 'bg-[#1E1B4B]'
+                            : 'bg-indigo-100 dark:bg-[#1E1B4B]'
                         }`}
                       >
                         {isPlayer ? '★' : cell === 2 ? '⚑' : ''}
@@ -557,26 +566,26 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                 )}
               </div>
               <div className="flex justify-center gap-2 pt-1 text-xs">
-                <button onClick={() => moveMaze(-1, 0)} className="px-3 py-1.5 rounded-lg bg-[#1E1B4B]">أعلى</button>
-                <button onClick={() => moveMaze(1, 0)} className="px-3 py-1.5 rounded-lg bg-[#1E1B4B]">أسفل</button>
-                <button onClick={() => moveMaze(0, 1)} className="px-3 py-1.5 rounded-lg bg-[#1E1B4B]">يسار</button>
-                <button onClick={() => moveMaze(0, -1)} className="px-3 py-1.5 rounded-lg bg-[#1E1B4B]">يمين</button>
+                <button onClick={() => moveMaze(-1, 0)} className="px-3 py-1.5 rounded-lg bg-indigo-100 dark:bg-[#1E1B4B] font-semibold">أعلى</button>
+                <button onClick={() => moveMaze(1, 0)} className="px-3 py-1.5 rounded-lg bg-indigo-100 dark:bg-[#1E1B4B] font-semibold">أسفل</button>
+                <button onClick={() => moveMaze(0, 1)} className="px-3 py-1.5 rounded-lg bg-indigo-100 dark:bg-[#1E1B4B] font-semibold">يسار</button>
+                <button onClick={() => moveMaze(0, -1)} className="px-3 py-1.5 rounded-lg bg-indigo-100 dark:bg-[#1E1B4B] font-semibold">يمين</button>
               </div>
-              {mazeCleared && <div className="text-center text-xs font-bold text-teal-300">أحسنت! اجتزت المتاهة وحصلت على +30 نقطة!</div>}
+              {mazeCleared && <div className="text-center text-xs font-bold text-teal-700 dark:text-teal-300">أحسنت! اجتزت المتاهة وحصلت على +30 نقطة!</div>}
             </div>
 
             {/* Word Puzzle & Number Puzzle */}
-            <div className="bg-[#2A266A] border border-white/10 rounded-2xl p-5 space-y-4">
-              <h3 className="font-bold text-amber-300">ألغاز الكلمات والأرقام</h3>
-              <div className="p-3 rounded-xl bg-[#1E1B4B] space-y-2">
-                <div className="text-xs text-indigo-200">رتّب الحروف لاكتشاف الكلمة المخفية: (م - ل - ع - ال)</div>
+            <div className="bg-white dark:bg-[#2A266A] border border-indigo-200/80 dark:border-white/10 rounded-2xl p-5 space-y-4 shadow-sm">
+              <h3 className="font-bold text-indigo-950 dark:text-amber-300">ألغاز الكلمات والأرقام</h3>
+              <div className="p-3 rounded-xl bg-indigo-50 dark:bg-[#1E1B4B] space-y-2">
+                <div className="text-xs text-slate-700 dark:text-indigo-200">رتّب الحروف لاكتشاف الكلمة المخفية: (م - ل - ع - ال)</div>
                 <div className="flex gap-2">
                   <input
                     type="text"
                     value={wordGuess}
                     onChange={(e) => setWordGuess(e.target.value)}
                     placeholder="اكتب الكلمة..."
-                    className="flex-1 px-3 py-1.5 rounded-lg bg-[#2A266A] text-xs"
+                    className="flex-1 px-3 py-1.5 rounded-lg bg-white dark:bg-[#2A266A] border border-indigo-200 dark:border-white/10 text-xs"
                   />
                   <button
                     onClick={() => {
@@ -592,18 +601,18 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                     تحقق
                   </button>
                 </div>
-                {wordFeedback && <div className="text-xs text-teal-300">{wordFeedback}</div>}
+                {wordFeedback && <div className="text-xs text-teal-700 dark:text-teal-300 font-semibold">{wordFeedback}</div>}
               </div>
 
-              <div className="p-3 rounded-xl bg-[#1E1B4B] space-y-2">
-                <div className="text-xs text-indigo-200">لغز الأرقام: 2، 6، 12، 20، 30، ______</div>
+              <div className="p-3 rounded-xl bg-indigo-50 dark:bg-[#1E1B4B] space-y-2">
+                <div className="text-xs text-slate-700 dark:text-indigo-200">لغز الأرقام: 2، 6، 12، 20، 30، ______</div>
                 <div className="flex gap-2">
                   <input
                     type="number"
                     value={numGuess}
                     onChange={(e) => setNumGuess(e.target.value)}
                     placeholder="الرقم التالي..."
-                    className="flex-1 px-3 py-1.5 rounded-lg bg-[#2A266A] text-xs font-mono-num"
+                    className="flex-1 px-3 py-1.5 rounded-lg bg-white dark:bg-[#2A266A] border border-indigo-200 dark:border-white/10 text-xs font-mono-num"
                   />
                   <button
                     onClick={() => {
@@ -619,15 +628,15 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                     تحقق
                   </button>
                 </div>
-                {numFeedback && <div className="text-xs text-amber-300">{numFeedback}</div>}
+                {numFeedback && <div className="text-xs text-amber-700 dark:text-amber-300 font-semibold">{numFeedback}</div>}
               </div>
             </div>
 
             {/* Historical Ordering & Matching Game */}
-            <div className="bg-[#2A266A] border border-white/10 rounded-2xl p-5 space-y-4">
-              <h3 className="font-bold text-amber-300">ترتيب الأحداث التاريخية واربط المعلومات</h3>
-              <div className="p-3 rounded-xl bg-[#1E1B4B] space-y-2">
-                <div className="text-xs text-indigo-200">اضغط لترتيب الأحداث من الأقدم إلى الأحدث:</div>
+            <div className="bg-white dark:bg-[#2A266A] border border-indigo-200/80 dark:border-white/10 rounded-2xl p-5 space-y-4 shadow-sm">
+              <h3 className="font-bold text-indigo-950 dark:text-amber-300">ترتيب الأحداث التاريخية واربط المعلومات</h3>
+              <div className="p-3 rounded-xl bg-indigo-50 dark:bg-[#1E1B4B] space-y-2">
+                <div className="text-xs text-slate-700 dark:text-indigo-200">اضغط لترتيب الأحداث من الأقدم إلى الأحدث:</div>
                 <div className="flex flex-wrap gap-2">
                   {historicalEvents.map((ev) => (
                     <button
@@ -642,7 +651,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                         }
                       }}
                       className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
-                        timelineOrder.includes(ev.id) ? 'bg-amber-400 text-slate-950' : 'bg-[#2A266A]'
+                        timelineOrder.includes(ev.id) ? 'bg-amber-400 text-slate-950' : 'bg-white dark:bg-[#2A266A] border border-indigo-200 dark:border-white/10'
                       }`}
                     >
                       {ev.label}
@@ -653,16 +662,16 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                       setTimelineOrder([]);
                       setTimelineFeedback('');
                     }}
-                    className="text-xs text-indigo-300 underline"
+                    className="text-xs text-indigo-700 dark:text-indigo-300 underline"
                   >
                     إعادة
                   </button>
                 </div>
-                {timelineFeedback && <div className="text-xs text-teal-300">{timelineFeedback}</div>}
+                {timelineFeedback && <div className="text-xs text-teal-700 dark:text-teal-300 font-semibold">{timelineFeedback}</div>}
               </div>
 
-              <div className="p-3 rounded-xl bg-[#1E1B4B] space-y-2">
-                <div className="text-xs text-indigo-200">لعبة المطابقة (اختر العالِم ثم مؤلفه):</div>
+              <div className="p-3 rounded-xl bg-indigo-50 dark:bg-[#1E1B4B] space-y-2">
+                <div className="text-xs text-slate-700 dark:text-indigo-200">لعبة المطابقة (اختر العالِم ثم مؤلفه):</div>
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <div className="space-y-1.5">
                     {matchingData.map((m) => (
@@ -672,10 +681,10 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                         disabled={matchedPairs.includes(m.left)}
                         className={`w-full p-2 rounded-lg text-right ${
                           matchedPairs.includes(m.left)
-                            ? 'bg-teal-500 text-slate-950'
+                            ? 'bg-teal-500 text-slate-950 font-bold'
                             : matchLeft === m.left
-                            ? 'bg-amber-400 text-slate-950'
-                            : 'bg-[#2A266A]'
+                            ? 'bg-amber-400 text-slate-950 font-bold'
+                            : 'bg-white dark:bg-[#2A266A] border border-indigo-200 dark:border-white/10'
                         }`}
                       >
                         {m.left}
@@ -697,7 +706,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                             playTone(200, 120);
                           }
                         }}
-                        className="w-full p-2 rounded-lg bg-[#2A266A] hover:bg-indigo-700 text-right"
+                        className="w-full p-2 rounded-lg bg-white dark:bg-[#2A266A] border border-indigo-200 dark:border-white/10 hover:bg-indigo-100 dark:hover:bg-indigo-700 text-right"
                       >
                         {m.right}
                       </button>
@@ -713,15 +722,15 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
         {activeTab === 'tournaments' && (
           <div className="grid lg:grid-cols-12 gap-6">
             <div className="lg:col-span-7 space-y-4">
-              <div className="bg-[#2A266A] border border-white/10 rounded-2xl p-5 space-y-4">
-                <h2 className="font-bold text-lg text-amber-300">البطولات والمسابقات الجماعية</h2>
+              <div className="bg-white dark:bg-[#2A266A] border border-indigo-200/80 dark:border-white/10 rounded-2xl p-5 space-y-4 shadow-sm">
+                <h2 className="font-bold text-lg text-indigo-950 dark:text-amber-300">البطولات والمسابقات الجماعية</h2>
                 <div className="space-y-3">
                   {tournaments.map((t) => (
-                    <div key={t.id} className="p-4 rounded-xl bg-[#1E1B4B] border border-white/10 space-y-3">
+                    <div key={t.id} className="p-4 rounded-xl bg-indigo-50 dark:bg-[#1E1B4B] border border-indigo-200 dark:border-white/10 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                          <div className="font-bold text-white">{t.title}</div>
-                          <div className="text-xs text-indigo-200 mt-0.5">
+                          <div className="font-bold text-indigo-950 dark:text-white">{t.title}</div>
+                          <div className="text-xs text-slate-600 dark:text-indigo-200 mt-0.5">
                             النمط: {t.mode === 'teams' ? 'فرق تلقائية' : 'مواجهات فردية'} · المشاركون: {t.participants?.length || 0}
                           </div>
                         </div>
@@ -739,9 +748,9 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                       </div>
                       <div className="grid grid-cols-2 gap-2 text-xs">
                         {(t.teams || []).map((tm: any, idx: number) => (
-                          <div key={idx} className="p-2.5 rounded-lg bg-[#2A266A]">
-                            <div className="font-bold text-teal-300">{tm.name} ({tm.members?.length || 0})</div>
-                            <div className="text-indigo-200 mt-1">{tm.members?.join('، ') || 'بانتظار اللاعبين'}</div>
+                          <div key={idx} className="p-2.5 rounded-lg bg-white dark:bg-[#2A266A] border border-indigo-200/60 dark:border-white/10">
+                            <div className="font-bold text-teal-700 dark:text-teal-300">{tm.name} ({tm.members?.length || 0})</div>
+                            <div className="text-slate-600 dark:text-indigo-200 mt-1">{tm.members?.join('، ') || 'بانتظار اللاعبين'}</div>
                           </div>
                         ))}
                       </div>
@@ -750,20 +759,20 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                 </div>
               </div>
 
-              <div className="bg-[#2A266A] border border-white/10 rounded-2xl p-5 space-y-3">
-                <h3 className="font-bold text-sm text-amber-300">إنشاء بطولة جديدة</h3>
+              <div className="bg-white dark:bg-[#2A266A] border border-indigo-200/80 dark:border-white/10 rounded-2xl p-5 space-y-3 shadow-sm">
+                <h3 className="font-bold text-sm text-indigo-950 dark:text-amber-300">إنشاء بطولة جديدة</h3>
                 <div className="flex flex-wrap gap-2">
                   <input
                     type="text"
                     value={newTournTitle}
                     onChange={(e) => setNewTournTitle(e.target.value)}
                     placeholder="عنوان البطولة..."
-                    className="flex-1 px-3 py-2 rounded-xl bg-[#1E1B4B] text-xs"
+                    className="flex-1 px-3 py-2 rounded-xl bg-indigo-50 dark:bg-[#1E1B4B] border border-indigo-200 dark:border-white/10 text-xs"
                   />
                   <select
                     value={newTournMode}
                     onChange={(e) => setNewTournMode(e.target.value as any)}
-                    className="px-3 py-2 rounded-xl bg-[#1E1B4B] text-xs"
+                    className="px-3 py-2 rounded-xl bg-indigo-50 dark:bg-[#1E1B4B] border border-indigo-200 dark:border-white/10 text-xs"
                   >
                     <option value="teams">نظام الفرق</option>
                     <option value="1v1">فردي</option>
@@ -787,19 +796,19 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
               </div>
             </div>
 
-            <div className="lg:col-span-5 bg-[#2A266A] border border-white/10 rounded-2xl p-5 space-y-3">
-              <h3 className="font-bold text-amber-300">سجل المباريات وأرشيف النتائج</h3>
+            <div className="lg:col-span-5 bg-white dark:bg-[#2A266A] border border-indigo-200/80 dark:border-white/10 rounded-2xl p-5 space-y-3 shadow-sm">
+              <h3 className="font-bold text-indigo-950 dark:text-amber-300">سجل المباريات وأرشيف النتائج</h3>
               {matches.length === 0 ? (
-                <p className="text-xs text-indigo-200">العب أي مسابقة لتسجيل نتائجك في الأرشيف.</p>
+                <p className="text-xs text-slate-600 dark:text-indigo-200">العب أي مسابقة لتسجيل نتائجك في الأرشيف.</p>
               ) : (
                 <div className="space-y-2 max-h-96 overflow-y-auto">
                   {matches.map((m) => (
-                    <div key={m.id} className="p-3 rounded-xl bg-[#1E1B4B] text-xs flex items-center justify-between">
+                    <div key={m.id} className="p-3 rounded-xl bg-indigo-50 dark:bg-[#1E1B4B] text-xs flex items-center justify-between">
                       <div>
-                        <div className="font-bold text-white">{m.playerName} · {m.gameType}</div>
-                        <div className="text-indigo-300">{m.createdAt.slice(0, 10)}</div>
+                        <div className="font-bold text-indigo-950 dark:text-white">{m.playerName} · {m.gameType}</div>
+                        <div className="text-slate-500 dark:text-indigo-300">{m.createdAt.slice(0, 10)}</div>
                       </div>
-                      <span className="font-mono-num text-amber-300 font-bold">+{m.scoreEarned}</span>
+                      <span className="font-mono-num text-amber-700 dark:text-amber-300 font-bold">+{m.scoreEarned}</span>
                     </div>
                   ))}
                 </div>
@@ -811,17 +820,17 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
         {/* TAB 4: VIRTUAL REWARD SHOP & LEADERBOARD */}
         {activeTab === 'shop_board' && (
           <div className="grid lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-6 bg-[#2A266A] border border-white/10 rounded-2xl p-5 space-y-4">
-              <h2 className="font-bold text-lg text-amber-300">متجر المكافآت الافتراضي</h2>
+            <div className="lg:col-span-6 bg-white dark:bg-[#2A266A] border border-indigo-200/80 dark:border-white/10 rounded-2xl p-5 space-y-4 shadow-sm">
+              <h2 className="font-bold text-lg text-indigo-950 dark:text-amber-300">متجر المكافآت الافتراضي</h2>
               <div className="grid sm:grid-cols-2 gap-3">
                 {rewardShop.map((rw) => {
                   const owned = (user?.ownedRewards || []).includes(rw.id);
                   return (
-                    <div key={rw.id} className="p-4 rounded-xl bg-[#1E1B4B] border border-white/10 flex flex-col justify-between gap-3">
+                    <div key={rw.id} className="p-4 rounded-xl bg-indigo-50 dark:bg-[#1E1B4B] border border-indigo-200 dark:border-white/10 flex flex-col justify-between gap-3">
                       <div>
-                        <div className="font-bold text-white">{rw.name}</div>
-                        <div className="text-xs text-teal-300 mt-0.5">{rw.category} · {rw.cost} نقطة</div>
-                        <p className="text-xs text-indigo-200 mt-2">{rw.description}</p>
+                        <div className="font-bold text-indigo-950 dark:text-white">{rw.name}</div>
+                        <div className="text-xs text-teal-700 dark:text-teal-300 mt-0.5 font-semibold">{rw.category} · {rw.cost} نقطة</div>
+                        <p className="text-xs text-slate-600 dark:text-indigo-200 mt-2">{rw.description}</p>
                       </div>
                       <button
                         disabled={owned}
@@ -850,24 +859,24 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
               </div>
             </div>
 
-            <div className="lg:col-span-6 bg-[#2A266A] border border-white/10 rounded-2xl p-5 space-y-4">
-              <h2 className="font-bold text-lg text-amber-300">لوحة المتصدرين</h2>
+            <div className="lg:col-span-6 bg-white dark:bg-[#2A266A] border border-indigo-200/80 dark:border-white/10 rounded-2xl p-5 space-y-4 shadow-sm">
+              <h2 className="font-bold text-lg text-indigo-950 dark:text-amber-300">لوحة المتصدرين</h2>
               <div className="space-y-2">
                 {leaderboard.length === 0 ? (
-                  <p className="text-xs text-indigo-300/80 py-4 text-center">لا توجد نتائج متصدرين مسجلة بعد.</p>
+                  <p className="text-xs text-slate-500 dark:text-indigo-300/80 py-4 text-center">لا توجد نتائج متصدرين مسجلة بعد.</p>
                 ) : (
                   leaderboard.map((u, idx) => (
-                    <div key={u.uid} className="p-3 rounded-xl bg-[#1E1B4B] flex items-center justify-between text-sm">
+                    <div key={u.uid} className="p-3 rounded-xl bg-indigo-50 dark:bg-[#1E1B4B] flex items-center justify-between text-sm">
                       <div className="flex items-center gap-3">
                         <span className="w-7 h-7 rounded-lg bg-amber-400 text-slate-950 font-mono-num font-bold flex items-center justify-center text-xs">
                           {idx + 1}
                         </span>
                         <div>
-                          <div dir="auto" className="font-bold bidi-safe">{u.displayName}</div>
-                          <div className="text-xs text-indigo-300 font-mono-num">{u.aiId} · مستوى {u.level}</div>
+                          <div dir="auto" className="font-bold bidi-safe text-indigo-950 dark:text-white">{u.displayName}</div>
+                          <div className="text-xs text-slate-500 dark:text-indigo-300 font-mono-num">{u.aiId} · مستوى {u.level}</div>
                         </div>
                       </div>
-                      <span className="font-mono-num font-bold text-amber-300">{u.points} نقطة</span>
+                      <span className="font-mono-num font-bold text-amber-700 dark:text-amber-300">{u.points} نقطة</span>
                     </div>
                   ))
                 )}

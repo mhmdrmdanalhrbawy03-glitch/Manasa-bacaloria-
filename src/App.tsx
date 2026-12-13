@@ -151,7 +151,14 @@ export default function App() {
   const [platformConfig, setPlatformConfig] = useState<PlatformConfig>(DEFAULT_CONFIG);
   const [user, setUser] = useState<UserProfile | null>(null);
   const [permissions, setPermissions] = useState<RolePermissions>(DEFAULT_PERMISSIONS);
-  const [darkMode, setDarkMode] = useState<boolean>(false);
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('manara_dark_mode');
+      return saved === '1';
+    } catch {
+      return false;
+    }
+  });
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem('manara_sidebar_collapsed') === '1';
@@ -179,9 +186,14 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [customPagesModalOpen, setCustomPagesModalOpen] = useState(false);
 
-  // Dark class sync
+  // Dark class sync & persistence
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
+    try {
+      localStorage.setItem('manara_dark_mode', darkMode ? '1' : '0');
+    } catch {
+      // ignore
+    }
   }, [darkMode]);
 
   useEffect(() => {
@@ -349,28 +361,49 @@ export default function App() {
   const isPrivilegedAdmin = Boolean(user && (user.tier >= 1 || user.isTeacher));
   const isMaintenanceBlocked = Boolean(platformConfig.maintenanceMode && user?.tier !== 1);
 
-  const sectionShellClass: Record<MainSectionKey, string> = {
-    quran: 'bg-[#042419] text-[#FAF6EC]',
-    education: 'bg-[#F8FAFC] text-[#0B1F3A]',
-    games: 'bg-[#17153B] text-white',
-    files: 'bg-[#0F1115] text-zinc-100',
-  };
+  const sectionShellClass: Record<MainSectionKey, string> = darkMode
+    ? {
+        quran: 'bg-[#042419] text-[#FAF6EC]',
+        education: 'bg-[#071224] text-slate-100',
+        games: 'bg-[#17153B] text-white',
+        files: 'bg-[#0F1115] text-zinc-100',
+      }
+    : {
+        quran: 'bg-[#F7F3E9] text-[#0B2E1E]',
+        education: 'bg-[#F8FAFC] text-[#0B1F3A]',
+        games: 'bg-[#F3F4FE] text-[#1E1B4B]',
+        files: 'bg-[#F4F5F7] text-slate-900',
+      };
 
-  const sectionHeaderAccent: Record<MainSectionKey, string> = {
-    quran: 'border-[#D4AF37]/25 bg-[#042419]/92 text-[#FAF6EC]',
-    education: 'border-slate-200 bg-white/95 text-[#0B1F3A]',
-    games: 'border-amber-400/25 bg-[#17153B]/92 text-white',
-    files: 'border-amber-500/20 bg-[#0F1115]/95 text-zinc-100',
-  };
+  const sectionHeaderAccent: Record<MainSectionKey, string> = darkMode
+    ? {
+        quran: 'border-[#D4AF37]/25 bg-[#042419]/92 text-[#FAF6EC]',
+        education: 'border-slate-800 bg-[#071224]/95 text-slate-100',
+        games: 'border-amber-400/25 bg-[#17153B]/92 text-white',
+        files: 'border-amber-500/20 bg-[#0F1115]/95 text-zinc-100',
+      }
+    : {
+        quran: 'border-[#D4AF37]/30 bg-white/95 text-[#0B2E1E]',
+        education: 'border-slate-200 bg-white/95 text-[#0B1F3A]',
+        games: 'border-indigo-200 bg-white/95 text-[#1E1B4B]',
+        files: 'border-slate-200 bg-white/95 text-slate-900',
+      };
 
-  const sidebarSurfaceAccent: Record<MainSectionKey, string> = {
-    quran: 'border-[#D4AF37]/20 bg-[#031B12] text-[#FAF6EC]',
-    education: 'border-slate-200 bg-white text-[#0B1F3A]',
-    games: 'border-amber-400/20 bg-[#121030] text-white',
-    files: 'border-white/10 bg-[#0B0D11] text-zinc-100',
-  };
+  const sidebarSurfaceAccent: Record<MainSectionKey, string> = darkMode
+    ? {
+        quran: 'border-[#D4AF37]/20 bg-[#031B12] text-[#FAF6EC]',
+        education: 'border-slate-800 bg-[#050E1C] text-slate-100',
+        games: 'border-amber-400/20 bg-[#121030] text-white',
+        files: 'border-white/10 bg-[#0B0D11] text-zinc-100',
+      }
+    : {
+        quran: 'border-[#D4AF37]/30 bg-[#FBF8EF] text-[#0B2E1E]',
+        education: 'border-slate-200 bg-white text-[#0B1F3A]',
+        games: 'border-indigo-200 bg-white text-[#1E1B4B]',
+        files: 'border-slate-200 bg-white text-slate-900',
+      };
 
-  const isLightEdu = activeSection === 'education';
+  const isLightEdu = !darkMode;
 
   const iconForSection = (key: string) => {
     if (key === 'quran') return BookOpen;
