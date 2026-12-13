@@ -5,6 +5,29 @@ const STATIC_DB_KEY = 'almanara_static_db_v2';
 const LEGACY_STATIC_DB_KEY = 'almanara_static_db_v1';
 const OWNER_EMAIL = 'alherbawy550@gmail.com';
 
+function normalizeUsernameStatic(raw: string): string {
+  return String(raw || '')
+    .trim()
+    .normalize('NFC')
+    .replace(/\s+/g, '_')
+    .replace(/[^\u0600-\u06FFa-zA-Z0-9_.-]/g, '')
+    .replace(/^[._-]+|[._-]+$/g, '')
+    .replace(/_{2,}/g, '_')
+    .slice(0, 32);
+}
+
+function generateUniqueUsernameStatic(preferredRaw: string, db: any): string {
+  const base = normalizeUsernameStatic(preferredRaw) || 'عضو_المنارة';
+  const taken = (cand: string) =>
+    Object.values(db.users || {}).some((u: any) => (u.username || '').toLowerCase() === cand.toLowerCase());
+  if (!taken(base)) return base;
+  for (let i = 2; i <= 999; i++) {
+    const candidate = `${base.slice(0, 26)}_${i}`;
+    if (!taken(candidate)) return candidate;
+  }
+  return `${base.slice(0, 22)}_${Math.floor(1000 + Math.random() * 8999)}`;
+}
+
 const RECITERS_CATALOG = [
   { id: 'ar.alafasy', name: 'مشاري بن راشد العفاسي', riwayah: 'حفص عن عاصم', style: 'مرتل', alquranCloudEdition: 'ar.alafasy', everyAyahFolder: 'Alafasy_128kbps', surahServerBase: 'https://server8.mp3quran.net/afs' },
   { id: 'ar.abdulbasitmurattal', name: 'عبد الباسط عبد الصمد', riwayah: 'حفص عن عاصم', style: 'مرتل', alquranCloudEdition: 'ar.abdulbasitmurattal', everyAyahFolder: 'Abdul_Basit_Murattal_192kbps', surahServerBase: 'https://server7.mp3quran.net/basit' },
@@ -130,6 +153,7 @@ function createSeededState() {
       maintenanceMode: false,
       registrationOpen: true,
     },
+    subjects: [],
     courses: [],
     assignments: [],
     submissions: [],
@@ -366,12 +390,16 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     const isOwner = email === OWNER_EMAIL;
     const uid = `usr_${Date.now()}`;
     const aiId = `MNR-${Math.floor(100000 + Math.random() * 899999)}`;
-    const baseSlug = email.split('@')[0].replace(/[^a-z0-9_.-]/g, '').slice(0, 16) || 'user';
+    const requestedUser = normalizeUsernameStatic(String(body.username || ''));
+    if (requestedUser && Object.values(db.users).some((u: any) => (u.username || '').toLowerCase() === requestedUser.toLowerCase())) {
+      throw new Error('اسم المستخدم محجوز بالفعل، اختر اسماً آخر.');
+    }
+    const username = requestedUser || generateUniqueUsernameStatic(displayName, db);
     const user = {
       uid,
       email,
       aiId,
-      username: `${baseSlug}_${Math.floor(100 + Math.random() * 899)}`,
+      username,
       displayName,
       avatarUrl: '',
       coverUrl: '/src/assets/images/digital_city_cover_1797110255819.jpg',
@@ -425,20 +453,20 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
 
   if (path === '/platform/auth/ai-id-register') {
     const displayName = String(body.displayName || '').trim().replace(/\s+/g, ' ').normalize('NFC').slice(0, 80);
-    const rawUser = String(body.username || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
+    const rawUser = normalizeUsernameStatic(String(body.username || ''));
     const pin = String(body.pin || '').trim();
     if (displayName.length < 2 || pin.length < 4) {
       throw new Error('يرجى إدخال الاسم الكامل (حرفين فأكثر) ورمز PIN لا يقل عن 4 خانات.');
     }
-    const cleanUser = rawUser.length >= 3 ? rawUser.slice(0, 24) : `mnr_${Math.floor(1000 + Math.random() * 8999)}`;
-    if (Object.values(db.users).some((u: any) => u.username?.toLowerCase() === cleanUser)) {
+    if (rawUser && rawUser.length >= 2 && Object.values(db.users).some((u: any) => u.username?.toLowerCase() === rawUser.toLowerCase())) {
       throw new Error('اسم المستخدم محجوز بالفعل، اختر اسماً آخر.');
     }
+    const cleanUser = rawUser.length >= 2 ? rawUser : generateUniqueUsernameStatic(displayName, db);
     const aiId = `MNR-${Math.floor(100000 + Math.random() * 899999)}`;
     const uid = `usr_${Date.now()}`;
     const user = {
       uid,
-      email: `${cleanUser}@aiid.almanara.local`,
+      email: `${aiId.toLowerCase()}@aiid.almanara.local`,
       aiId,
       username: cleanUser,
       displayName,
@@ -490,6 +518,14 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     if (typeof patch.displayName === 'string') {
       patch.displayName = patch.displayName.trim().replace(/\s+/g, ' ').normalize('NFC').slice(0, 80);
     }
+    if (typeof patch.username === 'string' && patch.username.trim()) {
+      const normalized = normalizeUsernameStatic(patch.username);
+      if (normalized.length < 2) throw new Error('اسم المستخدم قصير جداً (حرفان فأكثر).');
+      if (Object.values(db.users).some((u: any) => u.uid !== currentUser.uid && (u.username || '').toLowerCase() === normalized.toLowerCase())) {
+        throw new Error('اسم المستخدم مستخدم من قبل عضو آخر.');
+      }
+      patch.username = normalized;
+    }
     Object.assign(currentUser, patch, { updatedAt: new Date().toISOString() });
     saveStaticDB(db);
     return { user: currentUser };
@@ -531,6 +567,7 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
   // ==================== EDUCATION ====================
   if (path === '/platform/education/overview') {
     return {
+      subjects: db.subjects || [],
       courses: db.courses,
       assignments: db.assignments,
       submissions: db.submissions,
@@ -540,6 +577,34 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
       certificates: db.certificates,
       attendance: db.attendance,
     };
+  }
+  if (path === '/platform/education/subjects' && method === 'POST') {
+    const name = String(body.name || '').trim().normalize('NFC').slice(0, 80);
+    if (name.length < 2) throw new Error('اسم المادة الدراسية مطلوب (حرفان فأكثر).');
+    db.subjects = Array.isArray(db.subjects) ? db.subjects : [];
+    if (db.subjects.some((s: any) => String(s.name || '').toLowerCase() === name.toLowerCase())) {
+      throw new Error('هذه المادة مضافة بالفعل.');
+    }
+    const subject = {
+      id: `sub_${Date.now()}`,
+      name,
+      stage: String(body.stage || 'الكل'),
+      grade: String(body.grade || 'جميع الصفوف'),
+      description: String(body.description || ''),
+      accentColor: String(body.accentColor || '#2563EB'),
+      authorUid: currentUid,
+      authorName: currentUser?.displayName || 'المعلم',
+      createdAt: new Date().toISOString(),
+    };
+    db.subjects.push(subject);
+    saveStaticDB(db);
+    return { subject, subjects: db.subjects };
+  }
+  if (path.startsWith('/platform/education/subjects/') && method === 'DELETE') {
+    const sid = path.split('/').pop();
+    db.subjects = (db.subjects || []).filter((s: any) => s.id !== sid);
+    saveStaticDB(db);
+    return { deleted: true, subjects: db.subjects };
   }
   if (path === '/platform/education/courses' && method === 'POST') {
     const course = {

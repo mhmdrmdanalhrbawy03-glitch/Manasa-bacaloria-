@@ -313,7 +313,7 @@ export default function FilesExamsSection({
   const quotaMb = ((user?.storageQuotaBytes || 50 * 1024 * 1024) / (1024 * 1024)).toFixed(0);
 
   return (
-    <div className="min-h-screen bg-[#0F1115] text-slate-100 pb-24">
+    <div className="min-h-screen bg-[#0F1115] text-slate-100 pb-12">
       {/* Obsidian Black, Gray & Gold Hero Banner */}
       <div className="relative overflow-hidden border-b border-[#D4AF37]/25 bg-[#0A0C0F]">
         <img
@@ -321,7 +321,7 @@ export default function FilesExamsSection({
           alt="الملفات والامتحانات"
           loading="lazy"
           referrerPolicy="no-referrer"
-          className="w-full h-48 sm:h-60 object-cover opacity-45"
+          className="w-full h-44 sm:h-56 object-cover opacity-45"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-[#0F1115] via-[#0F1115]/70 to-[#0F1115]/20" />
         <div className="absolute inset-0 max-w-7xl mx-auto px-4 sm:px-6 flex flex-col justify-end pb-6">
@@ -332,7 +332,7 @@ export default function FilesExamsSection({
                 <span>·</span>
                 <span>المكتبة المركزية للملفات وبوابة الامتحانات الذكية</span>
               </div>
-              <h1 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
+              <h1 className="text-2xl sm:text-4xl font-extrabold text-white">
                 المكتبة الرقمية وبوابة الامتحانات
               </h1>
             </div>

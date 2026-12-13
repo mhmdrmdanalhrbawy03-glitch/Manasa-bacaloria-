@@ -275,7 +275,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
   ];
 
   return (
-    <div className="min-h-screen bg-[#1E1B4B] text-white pb-24">
+    <div className="min-h-screen bg-[#1E1B4B] text-white pb-12">
       {/* Vibrant Harmonious Hero Banner */}
       <div className="relative overflow-hidden border-b border-amber-400/25 bg-[#151238]">
         <img
@@ -283,7 +283,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
           alt="الألعاب والمسابقات"
           loading="lazy"
           referrerPolicy="no-referrer"
-          className="w-full h-48 sm:h-60 object-cover opacity-45"
+          className="w-full h-44 sm:h-56 object-cover opacity-45"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-[#1E1B4B] via-[#1E1B4B]/65 to-[#1E1B4B]/20" />
         <div className="absolute inset-0 max-w-7xl mx-auto px-4 sm:px-6 flex flex-col justify-end pb-6">
@@ -294,7 +294,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                 <span>·</span>
                 <span>تحديات المعرفة، البطولات، والمتجر التنافسي</span>
               </div>
-              <h1 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
+              <h1 className="text-2xl sm:text-4xl font-extrabold text-white">
                 ساحة الألعاب التعليمية والبطولات
               </h1>
             </div>

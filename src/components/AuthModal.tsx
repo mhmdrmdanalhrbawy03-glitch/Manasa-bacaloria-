@@ -33,6 +33,7 @@ export default function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModa
   const [aiId, setAiId] = useState('');
   const [pin, setPin] = useState('');
   const [emailDisplayName, setEmailDisplayName] = useState('');
+  const [emailUsername, setEmailUsername] = useState('');
   const [aiDisplayName, setAiDisplayName] = useState('');
   const [username, setUsername] = useState('');
 
@@ -88,7 +89,12 @@ export default function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModa
 
       const payload =
         emailAction === 'register'
-          ? { displayName: emailDisplayName.trim().replace(/\s+/g, ' '), email: email.trim(), password }
+          ? {
+              displayName: emailDisplayName.trim().replace(/\s+/g, ' '),
+              username: emailUsername.trim(),
+              email: email.trim(),
+              password,
+            }
           : { email: email.trim(), password };
 
       const res = await apiFetch(endpoint, {
@@ -158,7 +164,7 @@ export default function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModa
                 <Sparkles className="h-5 w-5" />
               </div>
               <div>
-                <h2 className="text-lg font-bold tracking-tight">بوابة الدخول والهوية الرقمية</h2>
+                <h2 className="text-lg font-bold">بوابة الدخول والهوية الرقمية</h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   حفظ تلقائي للجلسة · إصدار معرّف AI ID فوري
                 </p>
@@ -253,19 +259,29 @@ export default function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModa
 
               <form onSubmit={handleEmailAuth} className="space-y-3">
                 {emailAction === 'register' && (
-                  <div className="relative">
-                    <User className="w-4 h-4 text-slate-400 absolute right-3.5 top-3" />
+                  <>
+                    <div className="relative">
+                      <User className="w-4 h-4 text-slate-400 absolute right-3.5 top-3" />
+                      <input
+                        type="text"
+                        required
+                        minLength={2}
+                        dir="auto"
+                        value={emailDisplayName}
+                        onChange={(e) => setEmailDisplayName(e.target.value)}
+                        placeholder="الاسم الكامل (مثل: محمد رمضان)"
+                        className="w-full pr-10 pl-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 text-sm text-right bidi-safe focus:border-amber-500 focus:outline-none"
+                      />
+                    </div>
                     <input
                       type="text"
-                      required
-                      minLength={2}
                       dir="auto"
-                      value={emailDisplayName}
-                      onChange={(e) => setEmailDisplayName(e.target.value)}
-                      placeholder="الاسم الكامل (مثل: محمد رمضان)"
-                      className="w-full pr-10 pl-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 text-sm text-right bidi-safe focus:border-amber-500 focus:outline-none"
+                      value={emailUsername}
+                      onChange={(e) => setEmailUsername(e.target.value)}
+                      placeholder="اسم المستخدم بالعربية أو الإنجليزية (اختياري)"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 text-sm text-right bidi-safe focus:border-amber-500 focus:outline-none"
                     />
-                  </div>
+                  </>
                 )}
 
                 <div className="relative">
@@ -388,11 +404,11 @@ export default function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModa
               />
               <input
                 type="text"
+                dir="auto"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="اسم المستخدم بالإنجليزية (اختياري، مثال: ahmad_99)"
-                dir="ltr"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 text-sm text-left font-mono-num focus:border-emerald-500 focus:outline-none"
+                placeholder="اسم المستخدم بالعربية أو الإنجليزية (اختياري)"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 text-sm text-right bidi-safe focus:border-emerald-500 focus:outline-none"
               />
               <input
                 type="password"

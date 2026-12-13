@@ -129,8 +129,12 @@ export default function DigitalCityModal({
               <div className="md:col-span-4 space-y-4">
                 <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3 text-center">
                   <div className="text-xs text-slate-500">معرف المنصة الدائم</div>
-                  <div className="text-lg font-bold font-mono-num text-amber-600 dark:text-amber-400">{cityData.profile.aiId}</div>
-                  <div className="text-xs text-slate-500 font-mono-num">@{cityData.profile.username} · {cityData.profile.roleName}</div>
+                  <div className="text-lg font-bold font-code-ltr text-amber-600 dark:text-amber-400">{cityData.profile.aiId}</div>
+                  <div className="text-xs text-slate-500">
+                    <span dir="auto" className="bidi-safe font-semibold">@{cityData.profile.username}</span>
+                    <span> · </span>
+                    <span>{cityData.profile.roleName}</span>
+                  </div>
                   {qrSvgUrl && (
                     <img src={qrSvgUrl} alt="رمز QR للحساب" className="w-36 h-36 mx-auto rounded-xl border border-slate-200 p-1 bg-white" />
                   )}
@@ -188,11 +192,11 @@ export default function DigitalCityModal({
                     />
                     <input
                       type="text"
-                      dir="ltr"
+                      dir="auto"
                       value={editForm.username}
                       onChange={(e) => setEditForm({ ...editForm, username: e.target.value })}
-                      placeholder="username"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent text-left font-mono-num"
+                      placeholder="اسم المستخدم"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent text-right bidi-safe"
                     />
                     <textarea
                       rows={2}

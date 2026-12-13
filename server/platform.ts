@@ -5,8 +5,10 @@ import {
   createRateLimiter,
   ensureFirebaseUserInDB,
   generateAiId,
+  generateUniqueUsername,
   hashSecret,
   isOwnerSecondaryPinConfigured,
+  normalizeUsername,
   optionalAuth,
   requireAuth,
   requireOwner,
@@ -60,7 +62,7 @@ router.post('/auth/firebase-sync', authRateLimiter, async (req, res) => {
 
 // Register with Email & Password
 router.post('/auth/email-register', authRateLimiter, (req, res) => {
-  const { displayName, email, password } = req.body || {};
+  const { displayName, username: rawUsername, email, password } = req.body || {};
   const cleanName = String(displayName || '').trim().replace(/\s+/g, ' ').normalize('NFC').slice(0, 80);
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanPass = String(password || '');
@@ -85,12 +87,17 @@ router.post('/auth/email-register', authRateLimiter, (req, res) => {
     return;
   }
 
+  const requestedUser = normalizeUsername(String(rawUsername || ''));
+  if (requestedUser && Object.values(db.users).some((u) => u.username.toLowerCase() === requestedUser.toLowerCase())) {
+    res.status(409).json({ error: 'اسم المستخدم محجوز بالفعل، اختر اسماً آخر.' });
+    return;
+  }
+
   const uid = `usr_${crypto.randomBytes(8).toString('hex')}`;
   const aiId = generateAiId();
   const { hash, salt } = hashSecret(cleanPass);
   const now = new Date().toISOString();
-  const baseSlug = cleanEmail.split('@')[0].replace(/[^a-z0-9_.-]/g, '').slice(0, 18) || 'user';
-  const username = `${baseSlug}_${crypto.randomInt(100, 999)}`;
+  const username = requestedUser || generateUniqueUsername(cleanName, db);
 
   const user: ServerUser = {
     uid,
@@ -182,7 +189,7 @@ router.post('/auth/logout', (req, res) => {
 router.post('/auth/ai-id-register', authRateLimiter, (req, res) => {
   const { displayName, username, pin } = req.body || {};
   const cleanName = String(displayName || '').trim().replace(/\s+/g, ' ').normalize('NFC').slice(0, 80);
-  const rawUser = String(username || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
+  const rawUser = normalizeUsername(String(username || ''));
   const cleanPin = String(pin || '').trim();
 
   if (cleanName.length < 2 || cleanPin.length < 4) {
@@ -195,13 +202,14 @@ router.post('/auth/ai-id-register', authRateLimiter, (req, res) => {
     res.status(403).json({ error: 'تم إغلاق التسجيل الجديد مؤقتاً من قِبل إدارة المنصة.' });
     return;
   }
-  const cleanUser =
-    rawUser.length >= 3 ? rawUser.slice(0, 24) : `mnr_${crypto.randomBytes(3).toString('hex')}`;
-  const usernameTaken = Object.values(db.users).some((u) => u.username.toLowerCase() === cleanUser);
-  if (usernameTaken) {
-    res.status(409).json({ error: 'اسم المستخدم محجوز بالفعل، اختر اسماً آخر أو اتركه ليتم توليده تلقائياً.' });
-    return;
+  if (rawUser && rawUser.length >= 2) {
+    const usernameTaken = Object.values(db.users).some((u) => u.username.toLowerCase() === rawUser.toLowerCase());
+    if (usernameTaken) {
+      res.status(409).json({ error: 'اسم المستخدم محجوز بالفعل، اختر اسماً آخر أو اتركه ليتم توليده من اسمك.' });
+      return;
+    }
   }
+  const cleanUser = rawUser.length >= 2 ? rawUser : generateUniqueUsername(cleanName, db);
 
   const uid = `usr_${crypto.randomBytes(8).toString('hex')}`;
   const aiId = generateAiId();
@@ -210,7 +218,7 @@ router.post('/auth/ai-id-register', authRateLimiter, (req, res) => {
 
   const user: ServerUser = {
     uid,
-    email: `${cleanUser}@aiid.almanara.local`,
+    email: `${aiId.toLowerCase()}@aiid.almanara.local`,
     aiId,
     username: cleanUser,
     displayName: cleanName,
@@ -316,12 +324,12 @@ router.patch('/users/me', requireAuth, (req: AuthenticatedRequest, res) => {
   const { displayName, username, bio, avatarUrl, coverUrl, privacyLevel, wirdReminderTime } = req.body || {};
 
   if (username && username !== user.username) {
-    const clean = String(username).trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
+    const clean = normalizeUsername(String(username));
     if (clean.length < 2) {
-      res.status(400).json({ error: 'اسم المستخدم قصير جداً.' });
+      res.status(400).json({ error: 'اسم المستخدم قصير جداً (حرفان فأكثر).' });
       return;
     }
-    const taken = Object.values(db.users).some((u) => u.uid !== user.uid && u.username.toLowerCase() === clean);
+    const taken = Object.values(db.users).some((u) => u.uid !== user.uid && u.username.toLowerCase() === clean.toLowerCase());
     if (taken) {
       res.status(409).json({ error: 'اسم المستخدم مستخدم من قبل عضو آخر.' });
       return;
@@ -429,6 +437,7 @@ router.get('/education/overview', optionalAuth, (req: AuthenticatedRequest, res)
   const db = getDB();
   const uid = req.user?.uid || '';
   res.json({
+    subjects: db.subjects || [],
     courses: db.courses,
     assignments: db.assignments,
     submissions: uid ? db.submissions.filter((s) => s.studentUid === uid || req.permissions?.canManageCourses) : [],
@@ -438,6 +447,62 @@ router.get('/education/overview', optionalAuth, (req: AuthenticatedRequest, res)
     certificates: uid ? db.certificates.filter((c) => c.userId === uid) : [],
     attendance: uid ? db.attendance.filter((a) => a.userId === uid || req.permissions?.canManageCourses) : [],
   });
+});
+
+router.post('/education/subjects', requireAuth, (req: AuthenticatedRequest, res) => {
+  const { name, stage, grade, description, accentColor } = req.body || {};
+  const cleanName = String(name || '').trim().normalize('NFC').slice(0, 80);
+  if (cleanName.length < 2) {
+    res.status(400).json({ error: 'اسم المادة الدراسية مطلوب (حرفان فأكثر).' });
+    return;
+  }
+  const db = getDB();
+  db.subjects = Array.isArray(db.subjects) ? db.subjects : [];
+  if (db.subjects.length >= 120) {
+    res.status(400).json({ error: 'تم الوصول إلى الحد الأقصى لعدد المواد.' });
+    return;
+  }
+  const exists = db.subjects.find((s) => String(s.name || '').toLowerCase() === cleanName.toLowerCase());
+  if (exists) {
+    res.status(409).json({ error: 'هذه المادة مضافة بالفعل.' });
+    return;
+  }
+  const subject = {
+    id: `sub_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+    name: cleanName,
+    stage: String(stage || 'الكل').trim().slice(0, 64),
+    grade: String(grade || 'جميع الصفوف').trim().slice(0, 64),
+    description: String(description || '').trim().slice(0, 400),
+    accentColor: String(accentColor || '#2563EB').trim().slice(0, 24),
+    authorUid: req.user!.uid,
+    authorName: req.user!.displayName,
+    createdAt: new Date().toISOString(),
+  };
+  db.subjects.push(subject);
+  saveDB(db);
+  res.status(201).json({ subject, subjects: db.subjects });
+});
+
+router.delete('/education/subjects/:id', requireAuth, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  db.subjects = Array.isArray(db.subjects) ? db.subjects : [];
+  const idx = db.subjects.findIndex((s) => s.id === req.params.id);
+  if (idx < 0) {
+    res.status(404).json({ error: 'المادة غير موجودة.' });
+    return;
+  }
+  const target = db.subjects[idx];
+  const isAllowed =
+    req.user!.tier === 1 ||
+    Boolean(req.permissions?.canManageCourses) ||
+    target.authorUid === req.user!.uid;
+  if (!isAllowed) {
+    res.status(403).json({ error: 'يمكن لمنشئ المادة أو المعلمين والإدارة فقط حذفها.' });
+    return;
+  }
+  db.subjects.splice(idx, 1);
+  saveDB(db);
+  res.json({ ok: true, deleted: true, subjects: db.subjects });
 });
 
 router.post('/education/courses', requirePermission('canManageCourses'), (req: AuthenticatedRequest, res) => {
@@ -1288,11 +1353,22 @@ router.post('/community/calendar', requireAuth, (req: AuthenticatedRequest, res)
 });
 
 router.post('/reports', requireAuth, (req: AuthenticatedRequest, res) => {
-  const { kind, targetId, reason } = req.body || {};
-  if (!reason) {
-    res.status(400).json({ error: 'تفاصيل البلاغ أو الاقتراح مطلوبة.' });
+  const { kind, targetId, reason, attachments } = req.body || {};
+  const cleanReason = typeof reason === 'string' ? reason.trim() : '';
+  const rawAtts = Array.isArray(attachments) ? attachments.slice(0, 4) : [];
+  if (!cleanReason && rawAtts.length === 0) {
+    res.status(400).json({ error: 'يرجى كتابة تفاصيل البلاغ أو إرفاق ملف أو صورة.' });
     return;
   }
+  const safeAttachments = rawAtts
+    .filter((a: any) => a && typeof a === 'object' && typeof a.dataUrl === 'string' && a.dataUrl.length <= 4_500_000)
+    .map((a: any) => ({
+      name: String(a.name || 'مرفق').slice(0, 120),
+      mimeType: String(a.mimeType || 'application/octet-stream').slice(0, 100),
+      size: Number(a.size) || 0,
+      dataUrl: String(a.dataUrl),
+    }));
+
   const db = getDB();
   const item = {
     id: `rep_${Date.now()}`,
@@ -1301,7 +1377,8 @@ router.post('/reports', requireAuth, (req: AuthenticatedRequest, res) => {
     reporterAiId: req.user!.aiId,
     kind: kind || 'report',
     targetId: targetId || '',
-    reason: String(reason).slice(0, 1000),
+    reason: (cleanReason || 'مرفق بدون وصف نصي').slice(0, 1000),
+    attachments: safeAttachments,
     status: 'open',
     createdAt: new Date().toISOString(),
   };

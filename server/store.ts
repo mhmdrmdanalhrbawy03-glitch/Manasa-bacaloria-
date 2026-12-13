@@ -162,6 +162,7 @@ export interface ServerDB {
   platformConfig: PlatformConfigState;
   auditLogs: AuditLogEntry[];
   aiUsageDaily: Record<string, Record<string, number>>; // date -> uid -> count
+  subjects: any[];
   courses: any[];
   assignments: any[];
   submissions: any[];
@@ -458,6 +459,7 @@ function createInitialDB(): ServerDB {
     },
     auditLogs: [],
     aiUsageDaily: {},
+    subjects: [],
     courses: [],
     assignments: [],
     submissions: [],

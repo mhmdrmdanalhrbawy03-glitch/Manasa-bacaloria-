@@ -7,12 +7,19 @@
     scroll-behavior: smooth;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    letter-spacing: 0;
   }
 
   body {
     direction: rtl;
     text-align: right;
     overflow-x: hidden;
+    letter-spacing: 0;
+    font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
+  }
+
+  h1, h2, h3, h4, h5, h6, p, span, a, button, input, textarea, select, label {
+    letter-spacing: 0 !important;
   }
 
   ::selection {
@@ -24,11 +31,20 @@
 .font-quran {
   font-family: 'Amiri', 'Cairo', serif;
   line-height: 2.3;
+  letter-spacing: 0 !important;
 }
 
 .font-mono-num {
+  font-family: 'Cairo', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0 !important;
+}
+
+.font-code-ltr {
   font-family: 'IBM Plex Mono', monospace;
   font-variant-numeric: tabular-nums;
+  direction: ltr;
+  unicode-bidi: isolate;
 }
 
 .tabular-nums {

@@ -46,7 +46,62 @@ function checkAndIncrementAiQuota(req: AuthenticatedRequest): { ok: boolean; err
   return { ok: true, remaining: limit - (used + 1) };
 }
 
-// Central AI Assistant, In-Lesson, In-Exam, Quran & Tafsir Scholar
+const ALLOWED_INLINE_MIMES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+  'application/pdf',
+  'audio/mpeg',
+  'audio/wav',
+  'audio/webm',
+]);
+
+interface AiAttachmentInput {
+  name?: string;
+  mimeType?: string;
+  base64Data?: string;
+  textContent?: string;
+}
+
+function buildMultimodalParts(promptText: string, attachments?: AiAttachmentInput[]): any[] {
+  const parts: any[] = [];
+  const safeList = Array.isArray(attachments) ? attachments.slice(0, 4) : [];
+  let combinedText = promptText;
+
+  for (const att of safeList) {
+    if (!att || typeof att !== 'object') continue;
+    const safeName = String(att.name || 'ملف_مرفق').slice(0, 120);
+    let mime = String(att.mimeType || '').toLowerCase().trim();
+    if (mime === 'image/jpg') mime = 'image/jpeg';
+
+    const rawB64 = typeof att.base64Data === 'string' ? att.base64Data.replace(/^data:[^;]+;base64,/, '').trim() : '';
+    if (rawB64 && rawB64.length <= 8_500_000) {
+      if (ALLOWED_INLINE_MIMES.has(mime)) {
+        parts.push({ inlineData: { mimeType: mime, data: rawB64 } });
+        continue;
+      }
+      if (mime.startsWith('text/') || mime === 'application/json') {
+        try {
+          const decoded = Buffer.from(rawB64, 'base64').toString('utf8').slice(0, 12000);
+          combinedText += `\n\n--- محتوى الملف المرفق (${safeName}) ---\n${decoded}`;
+        } catch {
+          // ignore unreadable text decode
+        }
+        continue;
+      }
+    }
+
+    if (typeof att.textContent === 'string' && att.textContent.trim()) {
+      combinedText += `\n\n--- محتوى الملف المرفق (${safeName}) ---\n${att.textContent.slice(0, 12000)}`;
+    }
+  }
+
+  parts.push({ text: combinedText || 'يرجى فحص المرفقات والإجابة بوضوح.' });
+  return parts;
+}
+
+// Central AI Assistant, Technical Support, In-Lesson, In-Exam, Quran & Tafsir Scholar
 router.post('/chat', optionalAuth, async (req: AuthenticatedRequest, res) => {
   const quota = checkAndIncrementAiQuota(req);
   if (!quota.ok) {
@@ -54,9 +109,11 @@ router.post('/chat', optionalAuth, async (req: AuthenticatedRequest, res) => {
     return;
   }
 
-  const { message, mode, contextText } = req.body || {};
-  if (!message || typeof message !== 'string') {
-    res.status(400).json({ error: 'نص الرسالة مطلوب.' });
+  const { message, mode, contextText, attachments } = req.body || {};
+  const msgStr = typeof message === 'string' ? message.trim() : '';
+  const hasAttachments = Array.isArray(attachments) && attachments.length > 0;
+  if (!msgStr && !hasAttachments) {
+    res.status(400).json({ error: 'يرجى كتابة رسالة أو إرفاق ملف أو صورة.' });
     return;
   }
 
@@ -67,20 +124,24 @@ router.post('/chat', optionalAuth, async (req: AuthenticatedRequest, res) => {
   }
 
   const modeInstructions: Record<string, string> = {
-    central: `${db.platformConfig.aiSettings.systemDirective} ساعد المستخدم في التنقل والبحث والفهم عبر كافة أقسام المنصة.`,
-    lesson: 'أنت معلم ذكي داخل الدرس التعليمي. اشرح المفاهيم بأمثلة مبسطة، واربطها بخرائط ذهنية أو بطاقات مراجعة.',
+    central: `${db.platformConfig.aiSettings.systemDirective} ساعد المستخدم في التنقل والبحث والفهم وتحليل الصور والملفات عبر كافة أقسام المنصة.`,
+    support: 'أنت مهندس الدعم الفني الذكي في منصة المنارة الشاملة. حلل لقطات الشاشة والصور والملفات المرفقة بدقة، وشخص المشكلة التقنية أو الأكاديمية، وقدّم خطوات حل واضحة ومباشرة باللغة العربية.',
+    lesson: 'أنت معلم ذكي داخل الدرس التعليمي. اشرح المفاهيم والصور والملفات الدراسية بأمثلة مبسطة، واربطها بخرائط ذهنية أو بطاقات مراجعة.',
     exam: 'أنت مساعد داخل قاعة الامتحان: اشرح صياغة السؤال والمفاهيم الأساسية والتوجيه العلمي دون إعطاء الإجابة المباشرة للسؤال الاختباري.',
     quran: 'أنت باحث في علوم القرآن والتفسير. استند حصراً إلى كتب التفسير الموثوقة (ابن كثير، الطبري، السعدي، القرطبي) واذكر المرجع بوضوح.',
   };
 
   try {
-    const prompt = contextText
-      ? `السياق الحالي:\n${String(contextText).slice(0, 4000)}\n\nسؤال المستخدم:\n${message}`
-      : message;
+    const promptText = contextText
+      ? `السياق الحالي:\n${String(contextText).slice(0, 4000)}\n\nطلب المستخدم:\n${msgStr || 'يرجى فحص الملفات أو الصور المرفقة وتقديم المساعدة.'}`
+      : (msgStr || 'يرجى فحص الملفات أو الصور المرفقة وتقديم المساعدة.');
+
+    const parts = buildMultimodalParts(promptText, attachments);
+    const hasBinaryMedia = parts.some((p) => Boolean(p.inlineData));
 
     const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: prompt,
+      model: hasBinaryMedia ? 'gemini-3.5-flash-lite' : 'gemini-4-hydrogen',
+      contents: { parts },
       config: {
         systemInstruction: modeInstructions[mode] || modeInstructions.central,
       },
@@ -99,19 +160,25 @@ router.post('/summarize', optionalAuth, async (req: AuthenticatedRequest, res) =
     return;
   }
 
-  const rawContent = req.body?.content ?? req.body?.text;
+  const rawContent = req.body?.content ?? req.body?.text ?? '';
+  const attachments = req.body?.attachments as AiAttachmentInput[] | undefined;
   const outputType = req.body?.outputType ?? req.body?.style ?? 'summary';
-  if (!rawContent || typeof rawContent !== 'string') {
-    res.status(400).json({ error: 'المحتوى المطلوب تلخيصه غير موجود.' });
+  const hasAttachments = Array.isArray(attachments) && attachments.length > 0;
+  if ((!rawContent || typeof rawContent !== 'string' || !rawContent.trim()) && !hasAttachments) {
+    res.status(400).json({ error: 'المحتوى أو الملف المطلوب تلخيصه غير موجود.' });
     return;
   }
-  const content = rawContent;
+  const content = String(rawContent || '');
 
   try {
     if (outputType === 'flashcards') {
+      const parts = buildMultimodalParts(
+        `أنشئ 5 بطاقات تعليمية عربية (كل بطاقة تحتوي على front وهو السؤال و back وهو الإجابة معاً في نفس الكائن) من المحتوى التالي:\n${content.slice(0, 8000)}`,
+        attachments
+      );
       const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: `أنشئ 5 بطاقات تعليمية عربية (كل بطاقة تحتوي على front وهو السؤال و back وهو الإجابة معاً في نفس الكائن) من النص التالي:\n${content.slice(0, 8000)}`,
+        model: parts.some((p) => Boolean(p.inlineData)) ? 'gemini-3.5-flash-lite' : 'gemini-4-hydrogen',
+        contents: { parts },
         config: {
           responseMimeType: 'application/json',
           responseSchema: {
@@ -142,9 +209,13 @@ router.post('/summarize', optionalAuth, async (req: AuthenticatedRequest, res) =
     }
 
     if (outputType === 'mindmap') {
+      const parts = buildMultimodalParts(
+        `حوّل المحتوى التالي إلى خريطة ذهنية عربية منظمة (عنوان رئيسي وفروع):\n${content.slice(0, 8000)}`,
+        attachments
+      );
       const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: `حوّل النص التالي إلى خريطة ذهنية عربية منظمة (عنوان رئيسي وفروع):\n${content.slice(0, 8000)}`,
+        model: parts.some((p) => Boolean(p.inlineData)) ? 'gemini-3.5-flash-lite' : 'gemini-4-hydrogen',
+        contents: { parts },
         config: {
           responseMimeType: 'application/json',
           responseSchema: {
@@ -177,9 +248,13 @@ router.post('/summarize', optionalAuth, async (req: AuthenticatedRequest, res) =
       return;
     }
 
+    const parts = buildMultimodalParts(
+      `لخّص المحتوى والمرفقات التالية في نقاط عربية واضحة ومنظمة مع استخراج أهم المفاهيم:\n${content.slice(0, 12000)}`,
+      attachments
+    );
     const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: `لخّص النص التالي في نقاط واضحة ومنظمة مع استخراج أهم المفاهيم:\n${content.slice(0, 12000)}`,
+      model: parts.some((p) => Boolean(p.inlineData)) ? 'gemini-3.5-flash-lite' : 'gemini-4-hydrogen',
+      contents: { parts },
     });
     res.json({ result: response.text || '' });
   } catch (err: any) {

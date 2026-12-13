@@ -212,6 +212,29 @@ export function sanitizeUserForClient(user: ServerUser, includePrivate = false):
   return { ...rest, hasPinConfigured: Boolean(pinHash) };
 }
 
+export function normalizeUsername(raw: string): string {
+  return String(raw || '')
+    .trim()
+    .normalize('NFC')
+    .replace(/\s+/g, '_')
+    .replace(/[^\u0600-\u06FFa-zA-Z0-9_.-]/g, '')
+    .replace(/^[._-]+|[._-]+$/g, '')
+    .replace(/_{2,}/g, '_')
+    .slice(0, 32);
+}
+
+export function generateUniqueUsername(preferredRaw: string, db: ReturnType<typeof getDB>): string {
+  const base = normalizeUsername(preferredRaw) || 'عضو_المنارة';
+  const taken = (cand: string) =>
+    Object.values(db.users).some((u) => (u.username || '').toLowerCase() === cand.toLowerCase());
+  if (!taken(base)) return base;
+  for (let i = 2; i <= 999; i++) {
+    const candidate = `${base.slice(0, 26)}_${i}`;
+    if (!taken(candidate)) return candidate;
+  }
+  return `${base.slice(0, 22)}_${crypto.randomInt(1000, 9999)}`;
+}
+
 export function ensureFirebaseUserInDB(info: {
   uid: string;
   email: string;
@@ -249,15 +272,16 @@ export function ensureFirebaseUserInDB(info: {
   }
 
   const aiId = generateAiId();
-  const baseSlug = (info.email.split('@')[0] || 'member').replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 20) || 'user';
-  const username = `${baseSlug}_${crypto.randomInt(100, 999)}`;
+  const emailHandle = (info.email.split('@')[0] || '').trim();
+  const displayOrHandle = cleanDisplayName || emailHandle || 'عضو المنارة';
+  const username = generateUniqueUsername(displayOrHandle, db);
 
   const created: ServerUser = {
     uid: info.uid,
     email: info.email,
     aiId,
     username,
-    displayName: cleanDisplayName || baseSlug,
+    displayName: cleanDisplayName || emailHandle || 'عضو المنارة',
     avatarUrl: info.photoUrl || '',
     coverUrl: '/src/assets/images/digital_city_cover_1797110255819.jpg',
     bio: isOwnerEmail ? 'المالك المؤسس لمنصة المنارة الشاملة' : 'عضو في منصة المنارة الشاملة',

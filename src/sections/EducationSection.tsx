@@ -79,6 +79,7 @@ export default function EducationSection({
   onUserStatsUpdate,
 }: EducationSectionProps) {
   const [activeTab, setActiveTab] = useState<EduTab>('courses');
+  const [subjects, setSubjects] = useState<any[]>([]);
   const [courses, setCourses] = useState<any[]>([]);
   const [assignments, setAssignments] = useState<any[]>([]);
   const [submissions, setSubmissions] = useState<any[]>([]);
@@ -91,6 +92,7 @@ export default function EducationSection({
   // Course Catalog & Player Navigation
   const [courseViewMode, setCourseViewMode] = useState<CourseViewMode>('catalog');
   const [courseSearch, setCourseSearch] = useState('');
+  const [subjectFilter, setSubjectFilter] = useState('الكل');
   const [stageFilter, setStageFilter] = useState('الكل');
   const [levelFilter, setLevelFilter] = useState('الكل');
   const [onlyMyCourses, setOnlyMyCourses] = useState(false);
@@ -98,6 +100,14 @@ export default function EducationSection({
   const [selectedLesson, setSelectedLesson] = useState<any>(null);
   const [lessonDetailTab, setLessonDetailTab] = useState<LessonDetailTab>('summary');
   const [showCreateCoursePanel, setShowCreateCoursePanel] = useState(false);
+  const [showAddSubjectForm, setShowAddSubjectForm] = useState(false);
+  const [newSubjectForm, setNewSubjectForm] = useState({
+    name: '',
+    stage: 'المرحلة الثانوية',
+    grade: 'عام',
+    description: '',
+    accentColor: '#2563EB',
+  });
   const [showAddLessonForm, setShowAddLessonForm] = useState(false);
 
   // Video Player & Timestamped Notes
@@ -210,6 +220,7 @@ export default function EducationSection({
     apiFetch('/api/platform/education/overview')
       .then((res) => {
         const loadedCourses = res.courses || [];
+        setSubjects(res.subjects || []);
         setCourses(loadedCourses);
         setAssignments(res.assignments || []);
         setSubmissions(res.submissions || []);
@@ -286,13 +297,25 @@ export default function EducationSection({
   const canTeachOrManage = Boolean(user && (user.tier === 1 || user.isTeacher || permissions?.canManageCourses));
 
   const stages = useMemo(
-    () => ['الكل', ...Array.from(new Set(courses.map((c) => c.stage).filter(Boolean)))],
-    [courses]
+    () => ['الكل', ...Array.from(new Set([...subjects.map((s) => s.stage), ...courses.map((c) => c.stage)].filter(Boolean)))],
+    [subjects, courses]
   );
+
+  const allSubjectNames = useMemo(() => {
+    const names = new Set<string>();
+    subjects.forEach((s) => {
+      if (s?.name) names.add(String(s.name).trim());
+    });
+    courses.forEach((c) => {
+      if (c?.subject) names.add(String(c.subject).trim());
+    });
+    return Array.from(names);
+  }, [subjects, courses]);
 
   const visibleCourses = useMemo(() => {
     const q = courseSearch.trim().toLowerCase();
     return courses.filter((c) => {
+      if (subjectFilter !== 'الكل' && String(c.subject || '').trim() !== subjectFilter) return false;
       if (stageFilter !== 'الكل' && c.stage !== stageFilter) return false;
       if (levelFilter !== 'الكل' && (c.level || 'متوسط') !== levelFilter) return false;
       if (onlyMyCourses && user) {
@@ -305,7 +328,7 @@ export default function EducationSection({
         .toLowerCase()
         .includes(q);
     });
-  }, [courses, courseSearch, stageFilter, levelFilter, onlyMyCourses, user]);
+  }, [courses, courseSearch, subjectFilter, stageFilter, levelFilter, onlyMyCourses, user]);
 
   const getCourseStats = (course: any) => {
     const units = Array.isArray(course?.units) ? course.units : [];
@@ -458,6 +481,67 @@ export default function EducationSection({
     }
   };
 
+  const handleAddSubject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return onRequireAuth();
+    const cleanName = newSubjectForm.name.trim();
+    if (!cleanName) return;
+    try {
+      await apiFetch('/api/platform/education/subjects', {
+        method: 'POST',
+        body: JSON.stringify({ ...newSubjectForm, name: cleanName }),
+      });
+      setNewSubjectForm({
+        name: '',
+        stage: 'المرحلة الثانوية',
+        grade: 'عام',
+        description: '',
+        accentColor: '#2563EB',
+      });
+      setShowAddSubjectForm(false);
+      setSubjectFilter(cleanName);
+      setStatusMsg(`تمت إضافة مادة «${cleanName}» إلى قائمة المواد الدراسية بنجاح.`);
+      loadOverview();
+    } catch (err: any) {
+      setStatusMsg(err.message || 'تعذر إضافة المادة الدراسية.');
+    }
+  };
+
+  const handleDeleteSubject = async (subjectId: string, subjectName: string) => {
+    try {
+      await apiFetch(`/api/platform/education/subjects/${subjectId}`, { method: 'DELETE' });
+      if (subjectFilter === subjectName) setSubjectFilter('الكل');
+      setStatusMsg(`تم حذف مادة «${subjectName}».`);
+      loadOverview();
+    } catch (err: any) {
+      setStatusMsg(err.message || 'تعذر حذف المادة.');
+    }
+  };
+
+  const handleCreateStarterSubjects = async () => {
+    if (!user) return onRequireAuth();
+    const starter = [
+      { name: 'اللغة العربية', stage: 'المرحلة الثانوية', grade: 'عام', accentColor: '#059669' },
+      { name: 'الرياضيات', stage: 'المرحلة الثانوية', grade: 'عام', accentColor: '#2563EB' },
+      { name: 'الفيزياء', stage: 'المرحلة الثانوية', grade: 'علمي', accentColor: '#7C3AED' },
+      { name: 'الكيمياء', stage: 'المرحلة الثانوية', grade: 'علمي', accentColor: '#D97706' },
+      { name: 'الأحياء', stage: 'المرحلة الثانوية', grade: 'علمي', accentColor: '#16A34A' },
+      { name: 'اللغة الإنجليزية', stage: 'المرحلة الثانوية', grade: 'عام', accentColor: '#0284C7' },
+    ];
+    try {
+      for (const item of starter) {
+        await apiFetch('/api/platform/education/subjects', {
+          method: 'POST',
+          body: JSON.stringify(item),
+        });
+      }
+      setStatusMsg('تمت إضافة حزمة المواد الأساسية بنجاح، ويمكنك تعديلها أو إضافة مواد جديدة بحرية.');
+      loadOverview();
+    } catch (err: any) {
+      setStatusMsg(err.message || 'تعذر إضافة المواد الأساسية.');
+    }
+  };
+
   const handleDeleteCourse = async (courseId: string) => {
     try {
       await apiFetch(`/api/platform/education/courses/${courseId}`, { method: 'DELETE' });
@@ -590,7 +674,7 @@ export default function EducationSection({
   const alreadyHasCert = Boolean(selectedCourse && certificates.some((c) => c.courseId === selectedCourse.id));
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0B1F3A] pb-24">
+    <div className="min-h-screen bg-[#F8FAFC] text-[#0B1F3A] pb-12">
       {/* Navy & Crisp White Hero Banner */}
       <div className="relative bg-[#08172E] text-white overflow-hidden border-b border-slate-200">
         <img
@@ -598,7 +682,7 @@ export default function EducationSection({
           alt="التعليم والأكاديمية الذكية"
           loading="lazy"
           referrerPolicy="no-referrer"
-          className="w-full h-48 sm:h-60 object-cover opacity-40"
+          className="w-full h-44 sm:h-56 object-cover opacity-40"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-[#0B1F3A] via-[#0B1F3A]/75 to-[#0B1F3A]/20" />
         <div className="absolute inset-0 max-w-7xl mx-auto px-4 sm:px-6 flex flex-col justify-end pb-6">
@@ -607,10 +691,10 @@ export default function EducationSection({
               <div className="inline-flex items-center gap-2 rounded-lg border border-sky-400/35 bg-[#0B1F3A]/85 px-2.5 py-1 text-[11px] font-bold text-sky-300 backdrop-blur-sm">
                 <span>القسم الثاني</span>
                 <span>·</span>
-                <span>نظام الكورسات الأكاديمية، الشهادات، والأكاديمية الذكية</span>
+                <span>نظام المواد الدراسية والكورسات الأكاديمية والأكاديمية الذكية</span>
               </div>
-              <h1 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
-                أكاديمية المنارة ونظام الكورسات الاحترافي
+              <h1 className="text-2xl sm:text-4xl font-extrabold text-white">
+                أكاديمية المنارة والمواد والكورسات
               </h1>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -697,6 +781,140 @@ export default function EducationSection({
 
             {courseViewMode === 'catalog' || !selectedCourse ? (
               <div className="space-y-5">
+                {/* Dynamic Subjects Directory (User/Teacher Managed) */}
+                <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="font-extrabold text-sm sm:text-base text-[#0B1F3A] flex items-center gap-2">
+                        <BookMarked className="w-4 h-4 text-blue-600" />
+                        المواد الدراسية المخصصة ({allSubjectNames.length})
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        أضف موادك الدراسية الخاصة وقم بتصفية الكورسات والدروس حسب كل مادة
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {subjects.length === 0 && (
+                        <button
+                          type="button"
+                          onClick={handleCreateStarterSubjects}
+                          className="px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 text-xs font-bold whitespace-nowrap shrink-0 transition"
+                        >
+                          + إضافة حزمة المواد الأساسية
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!user) return onRequireAuth();
+                          setShowAddSubjectForm((v) => !v);
+                        }}
+                        className="px-3.5 py-2 rounded-xl bg-[#0B1F3A] hover:bg-blue-900 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition"
+                      >
+                        {showAddSubjectForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                        {showAddSubjectForm ? 'إغلاق' : 'إضافة مادة دراسية'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {showAddSubjectForm && (
+                    <form onSubmit={handleAddSubject} className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 grid sm:grid-cols-12 gap-2.5 text-xs">
+                      <input
+                        type="text"
+                        required
+                        value={newSubjectForm.name}
+                        onChange={(e) => setNewSubjectForm({ ...newSubjectForm, name: e.target.value })}
+                        placeholder="اسم المادة (مثلاً: التفاضل والتكامل، اللغة الإنجليزية، الفيزياء...)"
+                        className="sm:col-span-4 px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold"
+                      />
+                      <input
+                        type="text"
+                        value={newSubjectForm.stage}
+                        onChange={(e) => setNewSubjectForm({ ...newSubjectForm, stage: e.target.value })}
+                        placeholder="المرحلة (مثلاً: المرحلة الثانوية)"
+                        className="sm:col-span-3 px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                      />
+                      <input
+                        type="text"
+                        value={newSubjectForm.description}
+                        onChange={(e) => setNewSubjectForm({ ...newSubjectForm, description: e.target.value })}
+                        placeholder="وصف مختصر للمادة (اختياري)"
+                        className="sm:col-span-3 px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                      />
+                      <button
+                        type="submit"
+                        className="sm:col-span-2 py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold whitespace-nowrap"
+                      >
+                        حفظ المادة
+                      </button>
+                    </form>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSubjectFilter('الكل')}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 border transition ${
+                        subjectFilter === 'الكل'
+                          ? 'bg-[#0B1F3A] text-white border-[#0B1F3A] shadow-sm'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-blue-400'
+                      }`}
+                    >
+                      كل المواد ({courses.length})
+                    </button>
+
+                    {allSubjectNames.map((subName) => {
+                      const subObj = subjects.find((s) => String(s.name).trim() === subName);
+                      const count = courses.filter((c) => String(c.subject || '').trim() === subName).length;
+                      const active = subjectFilter === subName;
+                      const canDel = Boolean(
+                        subObj &&
+                          user &&
+                          (user.tier === 1 || permissions?.canManageCourses || subObj.authorUid === user.uid)
+                      );
+                      return (
+                        <div
+                          key={subName}
+                          className={`inline-flex items-center rounded-xl border text-xs font-bold transition ${
+                            active
+                              ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                              : 'bg-slate-50 text-[#0B1F3A] border-slate-200 hover:border-blue-400'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setSubjectFilter(subName)}
+                            className="px-3 py-2 flex items-center gap-2 whitespace-nowrap"
+                          >
+                            {subObj?.accentColor && (
+                              <span
+                                className="w-2 h-2 rounded-full shrink-0"
+                                style={{ backgroundColor: active ? '#FFFFFF' : subObj.accentColor }}
+                              />
+                            )}
+                            <span dir="auto" className="bidi-safe">{subName}</span>
+                            <span className={`font-mono-num text-[11px] ${active ? 'text-blue-100' : 'text-slate-500'}`}>
+                              ({count})
+                            </span>
+                          </button>
+                          {canDel && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteSubject(subObj.id, subName)}
+                              title={`حذف مادة ${subName}`}
+                              className={`pl-2.5 pr-1 py-2 opacity-75 hover:opacity-100 ${
+                                active ? 'text-white' : 'text-rose-600'
+                              }`}
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 {/* Catalog Filter & Builder Bar */}
                 <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-3">
@@ -789,11 +1007,17 @@ export default function EducationSection({
                         />
                         <input
                           type="text"
+                          list="education-subjects-list"
                           value={newCourseForm.subject}
                           onChange={(e) => setNewCourseForm({ ...newCourseForm, subject: e.target.value })}
-                          placeholder="التخصص / المادة (مثلاً: الرياضيات)"
+                          placeholder="اختر المادة أو اكتب مادة جديدة"
                           className="px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50"
                         />
+                        <datalist id="education-subjects-list">
+                          {allSubjectNames.map((subName) => (
+                            <option key={subName} value={subName} />
+                          ))}
+                        </datalist>
                         <select
                           value={newCourseForm.level}
                           onChange={(e) => setNewCourseForm({ ...newCourseForm, level: e.target.value })}
@@ -1764,10 +1988,9 @@ export default function EducationSection({
                     onChange={(e) => setFocusSubject(e.target.value)}
                     className="px-3 py-2 rounded-xl bg-white/10 border border-white/20 text-white"
                   >
-                    <option value="اللغة العربية" className="text-slate-900">اللغة العربية</option>
-                    <option value="العلوم والفيزياء" className="text-slate-900">العلوم والفيزياء</option>
-                    <option value="الرياضيات" className="text-slate-900">الرياضيات</option>
-                    <option value="القرآن الكريم" className="text-slate-900">القرآن الكريم</option>
+                    {Array.from(new Set(['اللغة العربية', 'العلوم والفيزياء', 'الرياضيات', 'القرآن الكريم', ...allSubjectNames])).map((subName) => (
+                      <option key={subName} value={subName} className="text-slate-900">{subName}</option>
+                    ))}
                   </select>
                   <select
                     value={focusMinutes}

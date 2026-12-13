@@ -495,7 +495,7 @@ export default function QuranSection({
   }, [reciters, selectedRiwayah, reciterSearch]);
 
   return (
-    <div className="min-h-screen bg-[#042419] text-[#F5EFE0] pb-24">
+    <div className="min-h-screen bg-[#042419] text-[#F5EFE0] pb-12">
       <audio ref={audioRef} onEnded={handleAudioEnded} onPause={() => setIsPlaying(false)} onPlay={() => setIsPlaying(true)} />
 
       {/* Section Hero Banner */}
@@ -505,7 +505,7 @@ export default function QuranSection({
           alt="القرآن الكريم"
           loading="lazy"
           referrerPolicy="no-referrer"
-          className="w-full h-48 sm:h-60 object-cover opacity-50"
+          className="w-full h-44 sm:h-56 object-cover opacity-50"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-[#042419] via-[#042419]/65 to-[#042419]/20" />
         <div className="absolute inset-0 max-w-7xl mx-auto px-4 sm:px-6 flex flex-col justify-end pb-6">
@@ -516,7 +516,7 @@ export default function QuranSection({
                 <span>·</span>
                 <span>المصحف العثماني والتفسير والتحفيظ</span>
               </div>
-              <h1 className="text-2xl sm:text-4xl font-bold text-white font-quran tracking-tight">
+              <h1 className="text-2xl sm:text-4xl font-bold text-white font-quran">
                 القرآن الكريم والعلوم الإسلامية
               </h1>
             </div>

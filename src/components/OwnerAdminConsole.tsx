@@ -653,8 +653,8 @@ export default function OwnerAdminConsole({
                             {isTargetOwner && <Crown className="h-4 w-4 text-amber-400" />}
                             {u.isVerified && <Check className="h-4 w-4 text-emerald-400" />}
                           </div>
-                          <div className="mt-1 text-xs text-zinc-400 font-mono">
-                            {u.aiId} · {u.roleName} · {u.email || 'AI ID'} · {u.points} نقطة
+                          <div className="mt-1 text-xs text-zinc-400">
+                            <span className="font-code-ltr">{u.aiId}</span> · @{u.username} · {u.roleName} · <span className="font-code-ltr">{u.email || 'AI ID'}</span> · <span className="tabular-nums">{u.points}</span> نقطة
                           </div>
                         </div>
 
@@ -1276,11 +1276,34 @@ export default function OwnerAdminConsole({
                   <div className="space-y-2.5">
                     {reports.map((r) => (
                       <div key={r.id} className="rounded-2xl border border-zinc-800 bg-[#121622] p-4 text-sm">
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold">{r.reporterName} ({r.reporterAiId})</span>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold">
+                            <span dir="auto" className="bidi-safe">{r.reporterName}</span>{' '}
+                            <span className="font-code-ltr text-xs text-zinc-400">({r.reporterAiId})</span>
+                          </span>
                           <span className="text-xs text-amber-400">{r.status === 'resolved' ? 'تمت المعالجة' : 'مفتوح'}</span>
                         </div>
-                        <p className="mt-2 text-xs text-zinc-300">{r.reason}</p>
+                        <p dir="auto" className="mt-2 text-xs text-zinc-300 bidi-safe">{r.reason}</p>
+                        {Array.isArray(r.attachments) && r.attachments.length > 0 && (
+                          <div className="mt-2.5 flex flex-wrap gap-2">
+                            {r.attachments.map((att: any, idx: number) =>
+                              String(att.mimeType || '').startsWith('image/') ? (
+                                <a key={idx} href={att.dataUrl} download={att.name} className="block overflow-hidden rounded-lg border border-zinc-700">
+                                  <img src={att.dataUrl} alt={att.name} className="h-16 w-24 object-cover" />
+                                </a>
+                              ) : (
+                                <a
+                                  key={idx}
+                                  href={att.dataUrl}
+                                  download={att.name}
+                                  className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] text-amber-300 hover:border-amber-400"
+                                >
+                                  📎 {att.name}
+                                </a>
+                              )
+                            )}
+                          </div>
+                        )}
                         {r.status !== 'resolved' && (
                           <button
                             onClick={() => resolveReport(r.id)}
@@ -1300,11 +1323,31 @@ export default function OwnerAdminConsole({
                   <div className="space-y-2.5">
                     {suggestions.map((s) => (
                       <div key={s.id} className="rounded-2xl border border-zinc-800 bg-[#121622] p-4 text-sm">
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold">{s.reporterName}</span>
+                        <div className="flex items-center justify-between gap-2">
+                          <span dir="auto" className="font-bold bidi-safe">{s.reporterName}</span>
                           <span className="text-xs text-emerald-400">{s.status === 'resolved' ? 'تم الاعتماد' : 'قيد المراجعة'}</span>
                         </div>
-                        <p className="mt-2 text-xs text-zinc-300">{s.reason}</p>
+                        <p dir="auto" className="mt-2 text-xs text-zinc-300 bidi-safe">{s.reason}</p>
+                        {Array.isArray(s.attachments) && s.attachments.length > 0 && (
+                          <div className="mt-2.5 flex flex-wrap gap-2">
+                            {s.attachments.map((att: any, idx: number) =>
+                              String(att.mimeType || '').startsWith('image/') ? (
+                                <a key={idx} href={att.dataUrl} download={att.name} className="block overflow-hidden rounded-lg border border-zinc-700">
+                                  <img src={att.dataUrl} alt={att.name} className="h-16 w-24 object-cover" />
+                                </a>
+                              ) : (
+                                <a
+                                  key={idx}
+                                  href={att.dataUrl}
+                                  download={att.name}
+                                  className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] text-emerald-300 hover:border-emerald-400"
+                                >
+                                  📎 {att.name}
+                                </a>
+                              )
+                            )}
+                          </div>
+                        )}
                         {s.status !== 'resolved' && (
                           <button
                             onClick={() => resolveReport(s.id)}
