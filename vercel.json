@@ -10,6 +10,10 @@
   },
   "rewrites": [
     {
+      "source": "/api/:path*",
+      "destination": "/api/index?__vpath=:path*"
+    },
+    {
       "source": "/((?!api/|assets/|robots\\.txt|sitemap\\.xml|favicon).*)",
       "destination": "/index.html"
     }
