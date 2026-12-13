@@ -84,6 +84,7 @@ export default function OwnerAdminConsole({
   const [rolesList, setRolesList] = useState<any[]>([]);
   const [reports, setReports] = useState<any[]>([]);
   const [suggestions, setSuggestions] = useState<any[]>([]);
+  const [ticketNoteMap, setTicketNoteMap] = useState<Record<string, string>>({});
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [ownerPinConfigured, setOwnerPinConfigured] = useState(false);
 
@@ -320,13 +321,19 @@ export default function OwnerAdminConsole({
 
   const resolveReport = async (id: string) => {
     try {
+      const customNote = (ticketNoteMap[id] || '').trim() || 'تمت المراجعة والاعتماد من الإدارة';
       const res = await apiFetch<any>(`/api/platform/admin/reports/${id}/resolve`, {
         method: 'POST',
-        body: JSON.stringify({ note: 'تمت المراجعة والاعتماد من الإدارة' }),
+        body: JSON.stringify({ note: customNote }),
       });
       setReports((prev) => prev.map((r) => (r.id === id ? res.item : r)));
       setSuggestions((prev) => prev.map((s) => (s.id === id ? res.item : s)));
-      setNotice('تم تحديث حالة البلاغ/الاقتراح.');
+      setTicketNoteMap((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      setNotice('تم تحديث حالة التذكرة وإرسال الرد.');
     } catch (e: any) {
       setError(e.message);
     }
@@ -1268,26 +1275,38 @@ export default function OwnerAdminConsole({
               </div>
             )}
 
-            {/* TAB 8: REPORTS & SUGGESTIONS */}
+            {/* TAB 8: REPORTS, SUPPORT TICKETS & SUGGESTIONS */}
             {tab === 'reports' && (
               <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                 <div>
-                  <h3 className="mb-3 font-bold text-rose-300">البلاغات ({reports.length})</h3>
+                  <h3 className="mb-3 font-bold text-rose-300">تذاكر الدعم الفني والبلاغات ({reports.length})</h3>
                   <div className="space-y-2.5">
                     {reports.map((r) => (
-                      <div key={r.id} className="rounded-2xl border border-zinc-800 bg-[#121622] p-4 text-sm">
+                      <div key={r.id} className="rounded-2xl border border-zinc-800 bg-[#121622] p-4 text-sm space-y-2">
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-bold">
                             <span dir="auto" className="bidi-safe">{r.reporterName}</span>{' '}
                             <span className="font-code-ltr text-xs text-zinc-400">({r.reporterAiId})</span>
                           </span>
-                          <span className="text-xs text-amber-400">{r.status === 'resolved' ? 'تمت المعالجة' : 'مفتوح'}</span>
+                          <span className="text-xs text-amber-400">
+                            {r.status === 'resolved' ? 'تمت المعالجة ✓' : 'مفتوح'}
+                          </span>
                         </div>
-                        <p dir="auto" className="mt-2 text-xs text-zinc-300 bidi-safe">{r.reason}</p>
+                        {(r.category || r.priority) && (
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
+                            {r.category && <span>{r.category}</span>}
+                            {r.priority && (
+                              <span className={r.priority === 'urgent' ? 'text-rose-400 font-bold' : r.priority === 'high' ? 'text-amber-300 font-bold' : ''}>
+                                · الأولوية: {r.priority === 'urgent' ? 'طارئ' : r.priority === 'high' ? 'مهم' : 'عادي'}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        <p dir="auto" className="text-xs text-zinc-300 bidi-safe whitespace-pre-wrap">{r.reason}</p>
                         {Array.isArray(r.attachments) && r.attachments.length > 0 && (
-                          <div className="mt-2.5 flex flex-wrap gap-2">
+                          <div className="flex flex-wrap gap-2">
                             {r.attachments.map((att: any, idx: number) =>
-                              String(att.mimeType || '').startsWith('image/') ? (
+                              String(att.mimeType || '').startsWith('image/') && String(att.dataUrl || '').startsWith('data:') ? (
                                 <a key={idx} href={att.dataUrl} download={att.name} className="block overflow-hidden rounded-lg border border-zinc-700">
                                   <img src={att.dataUrl} alt={att.name} className="h-16 w-24 object-cover" />
                                 </a>
@@ -1304,17 +1323,31 @@ export default function OwnerAdminConsole({
                             )}
                           </div>
                         )}
+                        {r.resolutionNote && (
+                          <div className="rounded-xl bg-emerald-950/50 border border-emerald-800/60 px-3 py-2 text-xs text-emerald-200">
+                            الرد المرسل: {r.resolutionNote}
+                          </div>
+                        )}
                         {r.status !== 'resolved' && (
-                          <button
-                            onClick={() => resolveReport(r.id)}
-                            className="mt-2.5 rounded-xl bg-emerald-700 px-3 py-1.5 text-xs text-white"
-                          >
-                            اعتماد وحل البلاغ
-                          </button>
+                          <div className="flex gap-2 pt-1">
+                            <input
+                              type="text"
+                              value={ticketNoteMap[r.id] || ''}
+                              onChange={(e) => setTicketNoteMap((prev) => ({ ...prev, [r.id]: e.target.value }))}
+                              placeholder="اكتب رد الإدارة لصاحب التذكرة..."
+                              className="flex-1 rounded-xl border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-white"
+                            />
+                            <button
+                              onClick={() => resolveReport(r.id)}
+                              className="rounded-xl bg-emerald-700 hover:bg-emerald-600 px-3 py-1.5 text-xs text-white font-bold shrink-0"
+                            >
+                              اعتماد وإرسال الرد
+                            </button>
+                          </div>
                         )}
                       </div>
                     ))}
-                    {reports.length === 0 && <div className="text-xs text-zinc-500">لا توجد بلاغات مسجلة.</div>}
+                    {reports.length === 0 && <div className="text-xs text-zinc-500">لا توجد تذاكر أو بلاغات مسجلة.</div>}
                   </div>
                 </div>
 
@@ -1322,16 +1355,16 @@ export default function OwnerAdminConsole({
                   <h3 className="mb-3 font-bold text-emerald-300">اقتراحات التطوير ({suggestions.length})</h3>
                   <div className="space-y-2.5">
                     {suggestions.map((s) => (
-                      <div key={s.id} className="rounded-2xl border border-zinc-800 bg-[#121622] p-4 text-sm">
+                      <div key={s.id} className="rounded-2xl border border-zinc-800 bg-[#121622] p-4 text-sm space-y-2">
                         <div className="flex items-center justify-between gap-2">
                           <span dir="auto" className="font-bold bidi-safe">{s.reporterName}</span>
-                          <span className="text-xs text-emerald-400">{s.status === 'resolved' ? 'تم الاعتماد' : 'قيد المراجعة'}</span>
+                          <span className="text-xs text-emerald-400">{s.status === 'resolved' ? 'تم الاعتماد ✓' : 'قيد المراجعة'}</span>
                         </div>
-                        <p dir="auto" className="mt-2 text-xs text-zinc-300 bidi-safe">{s.reason}</p>
+                        <p dir="auto" className="text-xs text-zinc-300 bidi-safe whitespace-pre-wrap">{s.reason}</p>
                         {Array.isArray(s.attachments) && s.attachments.length > 0 && (
-                          <div className="mt-2.5 flex flex-wrap gap-2">
+                          <div className="flex flex-wrap gap-2">
                             {s.attachments.map((att: any, idx: number) =>
-                              String(att.mimeType || '').startsWith('image/') ? (
+                              String(att.mimeType || '').startsWith('image/') && String(att.dataUrl || '').startsWith('data:') ? (
                                 <a key={idx} href={att.dataUrl} download={att.name} className="block overflow-hidden rounded-lg border border-zinc-700">
                                   <img src={att.dataUrl} alt={att.name} className="h-16 w-24 object-cover" />
                                 </a>
@@ -1348,13 +1381,27 @@ export default function OwnerAdminConsole({
                             )}
                           </div>
                         )}
+                        {s.resolutionNote && (
+                          <div className="rounded-xl bg-emerald-950/50 border border-emerald-800/60 px-3 py-2 text-xs text-emerald-200">
+                            الرد المرسل: {s.resolutionNote}
+                          </div>
+                        )}
                         {s.status !== 'resolved' && (
-                          <button
-                            onClick={() => resolveReport(s.id)}
-                            className="mt-2.5 rounded-xl bg-emerald-700 px-3 py-1.5 text-xs text-white"
-                          >
-                            تأكيد الاستلام
-                          </button>
+                          <div className="flex gap-2 pt-1">
+                            <input
+                              type="text"
+                              value={ticketNoteMap[s.id] || ''}
+                              onChange={(e) => setTicketNoteMap((prev) => ({ ...prev, [s.id]: e.target.value }))}
+                              placeholder="رسالة شكر أو ملاحظة لصاحب الاقتراح..."
+                              className="flex-1 rounded-xl border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-white"
+                            />
+                            <button
+                              onClick={() => resolveReport(s.id)}
+                              className="rounded-xl bg-emerald-700 hover:bg-emerald-600 px-3 py-1.5 text-xs text-white font-bold shrink-0"
+                            >
+                              تأكيد والرد
+                            </button>
+                          </div>
                         )}
                       </div>
                     ))}

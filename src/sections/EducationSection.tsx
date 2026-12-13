@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { apiFetch, getApiBaseUrl } from '../lib/api';
 import { resolveAssetUrl } from '../lib/assets';
+import { resolveMediaPlayableUrl, uploadMediaSmart } from '../lib/mediaStorage';
 import ProtectedVideoPlayer from '../components/ProtectedVideoPlayer';
 import { AnimatedProgressRing, DynamicBackdrop } from '../components/DynamicBackdrop';
 import type { RolePermissions, UserProfile } from '../types';
@@ -55,19 +56,6 @@ function resolveMediaUrl(raw?: string): string {
     return base ? `${base}${val}` : val;
   }
   return val;
-}
-
-function fileToBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = String(reader.result || '');
-      const idx = result.indexOf(',');
-      resolve(idx >= 0 ? result.slice(idx + 1) : result);
-    };
-    reader.onerror = () => reject(new Error('تعذر قراءة ملف الفيديو.'));
-    reader.readAsDataURL(file);
-  });
 }
 
 export default function EducationSection({
@@ -99,6 +87,7 @@ export default function EducationSection({
   const [onlyMyCourses, setOnlyMyCourses] = useState(false);
   const [selectedCourseId, setSelectedCourseId] = useState<string>('');
   const [selectedLesson, setSelectedLesson] = useState<any>(null);
+  const [resolvedLessonVideoSrc, setResolvedLessonVideoSrc] = useState<string>('');
   const [lessonDetailTab, setLessonDetailTab] = useState<LessonDetailTab>('summary');
   const [showCreateCoursePanel, setShowCreateCoursePanel] = useState(false);
   const [showAddSubjectForm, setShowAddSubjectForm] = useState(false);
@@ -266,15 +255,44 @@ export default function EducationSection({
     loadOverview();
   }, [user?.uid]);
 
-  // Video resume from last timestamp
+  // Video resume from last timestamp + idb:// media resolution + quick-resume save
   useEffect(() => {
-    if (!selectedLesson || !videoRef.current) return;
-    const savedPos = Number(localStorage.getItem(`manara_video_pos_${selectedLesson.id}`) || '0');
-    if (savedPos > 1) {
-      videoRef.current.currentTime = savedPos;
+    let active = true;
+    const rawUrl = selectedLesson?.videoUrl || '';
+    if (!rawUrl) {
+      setResolvedLessonVideoSrc('');
+    } else if (rawUrl.startsWith('idb://')) {
+      resolveMediaPlayableUrl(rawUrl)
+        .then((u) => {
+          if (active) setResolvedLessonVideoSrc(u || '');
+        })
+        .catch(() => {
+          if (active) setResolvedLessonVideoSrc('');
+        });
+    } else {
+      setResolvedLessonVideoSrc(resolveMediaUrl(rawUrl));
     }
-    videoRef.current.playbackRate = videoSpeed;
-  }, [selectedLesson?.id]);
+
+    if (selectedLesson?.title) {
+      try {
+        localStorage.setItem('manara_last_lesson_title', selectedLesson.title);
+      } catch {
+        // ignore
+      }
+    }
+
+    if (selectedLesson && videoRef.current) {
+      const savedPos = Number(localStorage.getItem(`manara_video_pos_${selectedLesson.id}`) || '0');
+      if (savedPos > 1) {
+        videoRef.current.currentTime = savedPos;
+      }
+      videoRef.current.playbackRate = videoSpeed;
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [selectedLesson?.id, selectedLesson?.videoUrl]);
 
   useEffect(() => {
     if (videoRef.current) {
@@ -403,26 +421,16 @@ export default function EducationSection({
 
   const handleUploadCourseVideo = async (file: File, target: 'newCourse' | 'newLesson') => {
     if (!user) return onRequireAuth();
-    if (file.size > 14 * 1024 * 1024) {
-      setStatusMsg('الحد الأقصى لحجم الفيديو المرفوع مباشرة هو 14 ميجابايت. للفيديوهات الأكبر استخدم رابط فيديو مباشر.');
-      return;
-    }
     if (target === 'newCourse') setCourseVideoUploading(true);
     else setLessonVideoUploading(true);
     try {
-      const base64Data = await fileToBase64(file);
-      const res = await apiFetch('/api/files/upload', {
-        method: 'POST',
-        body: JSON.stringify({
-          title: file.name.replace(/\.[^.]+$/, ''),
-          fileName: file.name,
-          mimeType: file.type || 'video/mp4',
-          base64Data,
-          category: 'فيديوهات تعليمية',
-          stage: newCourseForm.stage || 'عام',
-          folderId: 'folder_root',
-          visibility: 'public',
-        }),
+      const res = await uploadMediaSmart({
+        file,
+        title: file.name.replace(/\.[^.]+$/, ''),
+        category: 'فيديوهات تعليمية',
+        stage: newCourseForm.stage || 'عام',
+        folderId: 'folder_root',
+        visibility: 'public',
       });
       const url = res.file?.downloadUrl || `/api/files/${res.file?.id}/content`;
       if (target === 'newCourse') {
@@ -430,7 +438,7 @@ export default function EducationSection({
       } else {
         setNewLessonForm((prev) => ({ ...prev, videoUrl: url }));
       }
-      setStatusMsg('تم رفع ملف الفيديو المحمي وربطه بالدرس بنجاح.');
+      setStatusMsg('تم رفع ملف الفيديو المحمي بدون قيود حجم وربطه بالدرس بنجاح.');
     } catch (err: any) {
       setStatusMsg(err.message || 'تعذر رفع ملف الفيديو.');
     } finally {
@@ -1544,7 +1552,7 @@ export default function EducationSection({
                           {/* Protected Video Player OR Rich Lesson Text Stage */}
                           {selectedLesson.videoUrl ? (
                             <ProtectedVideoPlayer
-                              src={resolveMediaUrl(selectedLesson.videoUrl)}
+                              src={resolvedLessonVideoSrc || resolveMediaUrl(selectedLesson.videoUrl)}
                               title={`${selectedCourse.title} — ${selectedLesson.title}`}
                               storageKey={`manara_video_pos_${selectedLesson.id}`}
                               viewerName={user?.displayName || 'طالب / زائر المنارة'}

@@ -3,11 +3,13 @@ import {
   BookmarkPlus,
   Expand,
   FastForward,
+  Keyboard,
   Lock,
   Minimize2,
   Monitor,
   Pause,
   Play,
+  Repeat,
   Rewind,
   ShieldCheck,
   Volume2,
@@ -63,6 +65,9 @@ export default function ProtectedVideoPlayer({
   const [theaterMode, setTheaterMode] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [securityNotice, setSecurityNotice] = useState('');
+  const [loopA, setLoopA] = useState<number | null>(null);
+  const [loopB, setLoopB] = useState<number | null>(null);
+  const [showShortcuts, setShowShortcuts] = useState(false);
 
   // Dynamic moving anti-piracy watermark coordinates (inside safe inner area)
   const [wmPos, setWmPos] = useState({ top: 14, right: 10 });
@@ -185,6 +190,8 @@ export default function ProtectedVideoPlayer({
       toggleMute();
     } else if (e.key.toLowerCase() === 'f') {
       toggleFullscreen();
+    } else if (e.key === '?' || e.key.toLowerCase() === 'h') {
+      setShowShortcuts((s) => !s);
     } else if (e.key === 'PrintScreen' || ((e.ctrlKey || e.metaKey) && ['s', 'u'].includes(e.key.toLowerCase()))) {
       e.preventDefault();
       triggerNotice('المحتوى المرئي محمي بعلامة مائية ولا يُسمح بتنزيله.');
@@ -240,6 +247,11 @@ export default function ProtectedVideoPlayer({
           onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
           onTimeUpdate={(e) => {
             const t = e.currentTarget.currentTime;
+            if (loopA !== null && loopB !== null && loopB > loopA && t >= loopB) {
+              e.currentTarget.currentTime = loopA;
+              setCurrentTime(loopA);
+              return;
+            }
             setCurrentTime(t);
             if (storageKey && t > 1) {
               localStorage.setItem(storageKey, String(t));
@@ -288,6 +300,27 @@ export default function ProtectedVideoPlayer({
         {securityNotice && (
           <div className="pointer-events-none absolute top-3 left-3 z-20 rounded-xl border border-rose-500/60 bg-rose-950/90 px-3 py-1.5 text-xs font-bold text-rose-100 shadow-lg">
             {securityNotice}
+          </div>
+        )}
+
+        {/* Keyboard Shortcuts Overlay */}
+        {showShortcuts && (
+          <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+            <div className="w-full max-w-xs rounded-2xl border border-amber-400/40 bg-slate-900 p-4 text-xs space-y-2.5 shadow-2xl">
+              <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                <span className="font-bold text-amber-300">اختصارات المشغل المحمي</span>
+                <button type="button" onClick={() => setShowShortcuts(false)} className="text-slate-400 hover:text-white">
+                  إغلاق
+                </button>
+              </div>
+              <div className="space-y-1.5 text-slate-200">
+                <div className="flex justify-between"><span>تشغيل / إيقاف</span><kbd className="font-code-ltr bg-white/10 px-1.5 py-0.5 rounded">Space</kbd></div>
+                <div className="flex justify-between"><span>تقديم / تراجع 10ث</span><kbd className="font-code-ltr bg-white/10 px-1.5 py-0.5 rounded">← / →</kbd></div>
+                <div className="flex justify-between"><span>كتم الصوت</span><kbd className="font-code-ltr bg-white/10 px-1.5 py-0.5 rounded">M</kbd></div>
+                <div className="flex justify-between"><span>ملء الشاشة</span><kbd className="font-code-ltr bg-white/10 px-1.5 py-0.5 rounded">F</kbd></div>
+                <div className="flex justify-between"><span>هذه القائمة</span><kbd className="font-code-ltr bg-white/10 px-1.5 py-0.5 rounded">H / ?</kbd></div>
+              </div>
+            </div>
           </div>
         )}
       </div>
@@ -398,6 +431,46 @@ export default function ProtectedVideoPlayer({
               </button>
             )}
 
+            {/* A-B Segment Loop */}
+            <div className="flex items-center gap-1 rounded-lg bg-white/10 p-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  if (loopA === null) {
+                    setLoopA(currentTime);
+                  } else if (loopB === null && currentTime > loopA) {
+                    setLoopB(currentTime);
+                  } else {
+                    setLoopA(null);
+                    setLoopB(null);
+                  }
+                }}
+                title={
+                  loopA === null
+                    ? 'تحديد بداية التكرار (A)'
+                    : loopB === null
+                    ? 'تحديد نهاية التكرار (B)'
+                    : 'إلغاء تكرار المقطع'
+                }
+                className={`flex items-center gap-1 rounded px-2 py-1 font-mono text-[10px] font-bold transition ${
+                  loopA !== null && loopB !== null
+                    ? 'bg-emerald-500 text-slate-950'
+                    : loopA !== null
+                    ? 'bg-amber-400 text-slate-950'
+                    : 'text-slate-200 hover:text-white'
+                }`}
+              >
+                <Repeat className="w-3 h-3" />
+                <span>
+                  {loopA === null
+                    ? 'A-B'
+                    : loopB === null
+                    ? `A ${formatClock(loopA)}`
+                    : `${formatClock(loopA)}-${formatClock(loopB)}`}
+                </span>
+              </button>
+            </div>
+
             <div className="flex items-center gap-0.5 rounded-lg bg-white/10 p-0.5">
               {[0.75, 1, 1.25, 1.5, 2].map((sp) => (
                 <button
@@ -412,6 +485,15 @@ export default function ProtectedVideoPlayer({
                 </button>
               ))}
             </div>
+
+            <button
+              type="button"
+              onClick={() => setShowShortcuts((s) => !s)}
+              className={`rounded-lg p-1.5 transition ${showShortcuts ? 'bg-amber-400 text-slate-950' : 'bg-white/10 hover:bg-white/20'}`}
+              title="اختصارات لوحة المفاتيح (?)"
+            >
+              <Keyboard className="w-4 h-4" />
+            </button>
 
             <button
               type="button"

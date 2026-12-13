@@ -17,6 +17,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { apiFetch, getSessionToken, isStaticHostMode } from '../lib/api';
+import { prepareAttachmentForWire } from '../lib/mediaStorage';
 import type { UserProfile } from '../types';
 
 interface Props {
@@ -331,24 +332,14 @@ export default function CommunityModal({
 
   const handlePickReportFiles = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
-    const picked = Array.from(fileList).slice(0, 4 - reportAttachments.length);
+    const picked = Array.from(fileList);
+    const items: Array<{ name: string; mimeType: string; size: number; dataUrl: string }> = [];
     for (const file of picked) {
-      if (file.size > 3 * 1024 * 1024) {
-        setError(`الملف "${file.name}" يتجاوز الحد الأقصى للمرفقات (3 ميجابايت).`);
-        continue;
-      }
-      const dataUrl = await new Promise<string>((resolve) => {
-        const r = new FileReader();
-        r.onload = () => resolve(String(r.result || ''));
-        r.onerror = () => resolve('');
-        r.readAsDataURL(file);
-      });
-      if (dataUrl) {
-        setReportAttachments((prev) => [
-          ...prev.slice(0, 3),
-          { name: file.name, mimeType: file.type || 'application/octet-stream', size: file.size, dataUrl },
-        ]);
-      }
+      const item = await prepareAttachmentForWire(file);
+      items.push({ name: item.name, mimeType: item.mimeType, size: item.size, dataUrl: item.dataUrl });
+    }
+    if (items.length > 0) {
+      setReportAttachments((prev) => [...prev, ...items].slice(0, 10));
     }
   };
 
@@ -869,11 +860,11 @@ export default function CommunityModal({
                   <div className="flex flex-wrap items-center gap-2">
                     <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold hover:border-amber-500 dark:border-slate-700 dark:bg-slate-900">
                       <Paperclip className="h-3.5 w-3.5 text-amber-600" />
-                      <span>إرفاق صورة أو ملف (حتى 4 مرفقات)</span>
+                      <span>إرفاق صور أو ملفات (بلا حد للحجم)</span>
                       <input
                         type="file"
                         multiple
-                        accept="image/*,.pdf,.txt,.md,.csv,.json"
+                        accept="*/*"
                         className="hidden"
                         onChange={(e) => {
                           handlePickReportFiles(e.target.files);
@@ -881,7 +872,7 @@ export default function CommunityModal({
                         }}
                       />
                     </label>
-                    <span className="text-[11px] text-slate-500">يدعم الصور، لقطات الشاشة، PDF والملفات النصية</span>
+                    <span className="text-[11px] text-slate-500">يدعم الصور والفيديوهات والمستندات بأي حجم</span>
                   </div>
 
                   {reportAttachments.length > 0 && (

@@ -30,6 +30,7 @@ import {
   saveDB,
   type ServerUser,
 } from './store.ts';
+import { repairArabicMojibake } from './textSanitize.ts';
 
 const router = Router();
 const authRateLimiter = createRateLimiter('auth', 15, 5 * 60 * 1000);
@@ -63,7 +64,11 @@ router.post('/auth/firebase-sync', authRateLimiter, async (req, res) => {
 // Register with Email & Password
 router.post('/auth/email-register', authRateLimiter, (req, res) => {
   const { displayName, username: rawUsername, email, password } = req.body || {};
-  const cleanName = String(displayName || '').trim().replace(/\s+/g, ' ').normalize('NFC').slice(0, 80);
+  const cleanName = repairArabicMojibake(String(displayName || ''), '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .normalize('NFC')
+    .slice(0, 80);
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanPass = String(password || '');
 
@@ -188,7 +193,11 @@ router.post('/auth/logout', (req, res) => {
 // Independent AI ID Account Registration (for independent account system)
 router.post('/auth/ai-id-register', authRateLimiter, (req, res) => {
   const { displayName, username, pin } = req.body || {};
-  const cleanName = String(displayName || '').trim().replace(/\s+/g, ' ').normalize('NFC').slice(0, 80);
+  const cleanName = repairArabicMojibake(String(displayName || ''), '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .normalize('NFC')
+    .slice(0, 80);
   const rawUser = normalizeUsername(String(username || ''));
   const cleanPin = String(pin || '').trim();
 
@@ -337,7 +346,7 @@ router.patch('/users/me', requireAuth, (req: AuthenticatedRequest, res) => {
     user.username = clean;
   }
   if (typeof displayName === 'string') {
-    const normalized = displayName.trim().replace(/\s+/g, ' ').normalize('NFC').slice(0, 80);
+    const normalized = repairArabicMojibake(displayName, '').trim().replace(/\s+/g, ' ').normalize('NFC').slice(0, 80);
     if (normalized.length >= 2) user.displayName = normalized;
   }
   if (typeof bio === 'string') user.bio = bio.slice(0, 500);
@@ -1352,21 +1361,30 @@ router.post('/community/calendar', requireAuth, (req: AuthenticatedRequest, res)
   res.status(201).json({ event: ev });
 });
 
+router.get('/my-reports', requireAuth, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const uid = req.user!.uid;
+  const items = [...db.reports, ...db.suggestions]
+    .filter((r) => r.reporterUid === uid)
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  res.json({ tickets: items });
+});
+
 router.post('/reports', requireAuth, (req: AuthenticatedRequest, res) => {
-  const { kind, targetId, reason, attachments } = req.body || {};
+  const { kind, category, priority, targetId, reason, attachments } = req.body || {};
   const cleanReason = typeof reason === 'string' ? reason.trim() : '';
-  const rawAtts = Array.isArray(attachments) ? attachments.slice(0, 4) : [];
+  const rawAtts = Array.isArray(attachments) ? attachments.slice(0, 12) : [];
   if (!cleanReason && rawAtts.length === 0) {
-    res.status(400).json({ error: 'يرجى كتابة تفاصيل البلاغ أو إرفاق ملف أو صورة.' });
+    res.status(400).json({ error: 'يرجى كتابة تفاصيل التذكرة أو إرفاق ملف أو صورة.' });
     return;
   }
   const safeAttachments = rawAtts
-    .filter((a: any) => a && typeof a === 'object' && typeof a.dataUrl === 'string' && a.dataUrl.length <= 4_500_000)
+    .filter((a: any) => a && typeof a === 'object')
     .map((a: any) => ({
       name: String(a.name || 'مرفق').slice(0, 120),
       mimeType: String(a.mimeType || 'application/octet-stream').slice(0, 100),
       size: Number(a.size) || 0,
-      dataUrl: String(a.dataUrl),
+      dataUrl: typeof a.dataUrl === 'string' ? String(a.dataUrl) : '',
     }));
 
   const db = getDB();
@@ -1376,8 +1394,10 @@ router.post('/reports', requireAuth, (req: AuthenticatedRequest, res) => {
     reporterName: req.user!.displayName,
     reporterAiId: req.user!.aiId,
     kind: kind || 'report',
+    category: String(category || (kind === 'suggestion' ? 'اقتراح تطوير' : 'مشكلة تقنية')).slice(0, 60),
+    priority: priority === 'urgent' || priority === 'high' ? priority : 'normal',
     targetId: targetId || '',
-    reason: (cleanReason || 'مرفق بدون وصف نصي').slice(0, 1000),
+    reason: (cleanReason || 'مرفق بدون وصف نصي').slice(0, 2000),
     attachments: safeAttachments,
     status: 'open',
     createdAt: new Date().toISOString(),

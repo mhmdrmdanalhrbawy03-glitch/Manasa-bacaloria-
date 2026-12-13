@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { isLikelyMojibake, repairArabicMojibake } from './textSanitize.ts';
 
 const IS_SERVERLESS = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
 export const DATA_DIR = IS_SERVERLESS
@@ -501,6 +502,29 @@ function createInitialDB(): ServerDB {
 
 let cachedDB: ServerDB | null = null;
 
+function repairLoadedDbNames(db: ServerDB): boolean {
+  let modified = false;
+  for (const user of Object.values(db.users || {})) {
+    const emailHandle = (user.email || '').split('@')[0] || 'عضو المنارة';
+    const fixedDisplay = repairArabicMojibake(user.displayName || '', emailHandle);
+    if (fixedDisplay && fixedDisplay !== user.displayName) {
+      user.displayName = fixedDisplay;
+      modified = true;
+    }
+    const fixedUser = repairArabicMojibake(user.username || '', '');
+    if (user.username && isLikelyMojibake(user.username)) {
+      user.username =
+        (fixedUser && !isLikelyMojibake(fixedUser) ? fixedUser : fixedDisplay)
+          .trim()
+          .replace(/\s+/g, '_')
+          .replace(/[^\u0600-\u06FFa-zA-Z0-9_.-]/g, '')
+          .slice(0, 32) || 'عضو_المنارة';
+      modified = true;
+    }
+  }
+  return modified;
+}
+
 export function getDB(): ServerDB {
   if (cachedDB) return cachedDB;
   if (fs.existsSync(DB_FILE)) {
@@ -512,6 +536,9 @@ export function getDB(): ServerDB {
         ...parsed,
         roles: { ...DEFAULT_ROLES, ...(parsed.roles || {}) },
       };
+      if (repairLoadedDbNames(cachedDB)) {
+        saveDB(cachedDB);
+      }
       return cachedDB;
     } catch (err) {
       console.error('Failed reading server-db.json, initializing fresh DB:', err);

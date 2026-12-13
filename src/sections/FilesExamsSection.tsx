@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { resolveAssetUrl } from '../lib/assets';
+import { resolveMediaPlayableUrl, uploadMediaSmart } from '../lib/mediaStorage';
 import ProtectedVideoPlayer from '../components/ProtectedVideoPlayer';
 import { AnimatedProgressRing, DynamicBackdrop } from '../components/DynamicBackdrop';
 import type { RolePermissions, UserProfile } from '../types';
@@ -74,6 +75,8 @@ export default function FilesExamsSection({
     }
   });
   const [previewFile, setPreviewFile] = useState<any>(null);
+  const [resolvedPreviewUrl, setResolvedPreviewUrl] = useState('');
+  const [resolvedUrlsMap, setResolvedUrlsMap] = useState<Record<string, string>>({});
   const [aiFileSummary, setAiFileSummary] = useState('');
   const [loadingFileSummary, setLoadingFileSummary] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
@@ -84,7 +87,7 @@ export default function FilesExamsSection({
     visibility: 'public',
     textContent: '',
   });
-  const [selectedUploadFile, setSelectedUploadFile] = useState<File | null>(null);
+  const [selectedUploadFiles, setSelectedUploadFiles] = useState<File[]>([]);
   const [uploading, setUploading] = useState(false);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [filesViewMode, setFilesViewMode] = useState<'grid' | 'list'>('grid');
@@ -199,20 +202,42 @@ export default function FilesExamsSection({
     }
   }, [answers, runningExam?.id]);
 
-  const pickUploadFile = (file: File | null) => {
-    setSelectedUploadFile(file);
-    if (!file) return;
-    const autoCategory = file.type.startsWith('video/')
+  useEffect(() => {
+    let active = true;
+    const resolveLocalDownloads = async () => {
+      const next: Record<string, string> = {};
+      for (const f of files) {
+        if (typeof f.downloadUrl === 'string' && f.downloadUrl.startsWith('idb://')) {
+          const url = await resolveMediaPlayableUrl(f.downloadUrl).catch(() => '');
+          if (url) next[f.id] = url;
+        }
+      }
+      if (active && Object.keys(next).length > 0) {
+        setResolvedUrlsMap((prev) => ({ ...prev, ...next }));
+      }
+    };
+    resolveLocalDownloads();
+    return () => {
+      active = false;
+    };
+  }, [files]);
+
+  const pickUploadFiles = (fileList: FileList | File[] | null) => {
+    const arr = fileList ? Array.from(fileList) : [];
+    setSelectedUploadFiles(arr);
+    const first = arr[0];
+    if (!first) return;
+    const autoCategory = first.type.startsWith('video/')
       ? 'فيديوهات تعليمية'
-      : file.type.startsWith('audio/')
+      : first.type.startsWith('audio/')
       ? 'صوتيات'
-      : file.type.startsWith('image/')
+      : first.type.startsWith('image/')
       ? 'صور ورسوم'
       : uploadForm.category;
-    const baseName = file.name.replace(/\.[^.]+$/, '');
+    const baseName = first.name.replace(/\.[^.]+$/, '');
     setUploadForm((prev) => ({
       ...prev,
-      title: prev.title.trim() ? prev.title : baseName,
+      title: arr.length === 1 && !prev.title.trim() ? baseName : prev.title,
       category: autoCategory,
     }));
   };
@@ -220,46 +245,61 @@ export default function FilesExamsSection({
   const handleFileUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return onRequireAuth();
-    if (!selectedUploadFile) {
-      setStatusMsg('يرجى اختيار ملف أو سحبه إلى منطقة الرفع.');
+    if (selectedUploadFiles.length === 0) {
+      setStatusMsg('يرجى اختيار ملف واحد على الأقل أو سحبه إلى منطقة الرفع.');
       return;
     }
     setUploading(true);
     try {
-      const base64Data = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || '').split(',')[1] || '');
-        reader.onerror = () => reject(new Error('تعذر قراءة الملف'));
-        reader.readAsDataURL(selectedUploadFile);
-      });
-      await apiFetch('/api/files/upload', {
-        method: 'POST',
-        body: JSON.stringify({
-          title: uploadForm.title || selectedUploadFile.name,
-          fileName: selectedUploadFile.name,
-          mimeType: selectedUploadFile.type || 'application/octet-stream',
-          base64Data,
-          category: uploadForm.category,
+      let uploadedCount = 0;
+      for (const file of selectedUploadFiles) {
+        const autoCat = file.type.startsWith('video/')
+          ? 'فيديوهات تعليمية'
+          : file.type.startsWith('audio/')
+          ? 'صوتيات'
+          : file.type.startsWith('image/')
+          ? 'صور ورسوم'
+          : uploadForm.category;
+        const resolvedTitle =
+          selectedUploadFiles.length === 1 && uploadForm.title.trim()
+            ? uploadForm.title.trim()
+            : file.name.replace(/\.[^.]+$/, '') || file.name;
+
+        await uploadMediaSmart({
+          file,
+          title: resolvedTitle,
+          category: autoCat,
           stage: uploadForm.stage,
           folderId: selectedFolderId === 'all' ? 'folder_root' : selectedFolderId,
           visibility: uploadForm.visibility,
           textContent: uploadForm.textContent,
-        }),
-      });
+        });
+        uploadedCount += 1;
+      }
       setUploadForm({ title: '', category: 'ملفات تعليمية', stage: 'المرحلة الثانوية', visibility: 'public', textContent: '' });
-      setSelectedUploadFile(null);
-      setStatusMsg('تم رفع الملف وحفظه في المكتبة المركزية بنجاح.');
+      setSelectedUploadFiles([]);
+      setStatusMsg(
+        uploadedCount === 1
+          ? 'تم رفع الملف وحفظه في المكتبة المركزية بنجاح.'
+          : `تم رفع وحفظ ${uploadedCount} ملفات بنجاح في المكتبة المركزية.`
+      );
       loadFiles();
     } catch (err: any) {
-      setStatusMsg(err.message);
+      setStatusMsg(err.message || 'تعذر رفع الملفات.');
     } finally {
       setUploading(false);
     }
   };
 
-  const openFilePreview = (f: any) => {
+  const openFilePreview = async (f: any) => {
     setPreviewFile(f);
     setAiFileSummary('');
+    if (typeof f.downloadUrl === 'string' && f.downloadUrl.startsWith('idb://')) {
+      const url = await resolveMediaPlayableUrl(f.downloadUrl).catch(() => '');
+      setResolvedPreviewUrl(url || '');
+    } else {
+      setResolvedPreviewUrl(f.downloadUrl || '');
+    }
     const nextRecent = [f.id, ...recentFileIds.filter((id) => id !== f.id)].slice(0, 10);
     setRecentFileIds(nextRecent);
     localStorage.setItem('manara_recent_files', JSON.stringify(nextRecent));
@@ -318,10 +358,7 @@ export default function FilesExamsSection({
   );
 
   const usedBytes = user?.storageUsedBytes || 0;
-  const quotaBytes = user?.storageQuotaBytes || 50 * 1024 * 1024;
   const usedMb = (usedBytes / (1024 * 1024)).toFixed(2);
-  const quotaMb = (quotaBytes / (1024 * 1024)).toFixed(0);
-  const storagePct = quotaBytes > 0 ? Math.min(100, Math.round((usedBytes / quotaBytes) * 100)) : 0;
 
   const handleAddManualQuestion = () => {
     const prompt = manualQ.prompt.trim();
@@ -394,16 +431,16 @@ export default function FilesExamsSection({
             {user && (
               <div className="px-4 py-2 rounded-xl bg-[#1C2028]/90 border border-[#D4AF37]/35 text-xs font-mono-num text-white backdrop-blur-sm shadow-lg flex items-center gap-3">
                 <AnimatedProgressRing
-                  percent={storagePct}
+                  percent={Math.min(100, Math.max(12, filesTotal * 8))}
                   size={44}
                   strokeWidth={4}
                   colorClass="text-[#D4AF37]"
                   trackClass="text-[#D4AF37]/20"
                 />
                 <div>
-                  <div className="text-[11px] text-slate-300">المساحة التخزينية</div>
+                  <div className="text-[11px] text-slate-300">المكتبة المفتوحة (بلا حد)</div>
                   <div className="font-bold">
-                    <span className="text-[#D4AF37]">{usedMb}</span> / {quotaMb} MB
+                    <span className="text-[#D4AF37]">{usedMb} MB</span> · {filesTotal} ملف
                   </div>
                 </div>
               </div>
@@ -526,7 +563,7 @@ export default function FilesExamsSection({
                     <Upload className="w-4 h-4 text-[#9A7409] dark:text-[#D4AF37]" />
                     مركز رفع الملفات
                   </h3>
-                  <span className="text-[11px] font-mono-num text-slate-500 dark:text-slate-400">حد أقصى 15MB</span>
+                  <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">بلا حد مقيد · رفع متعدد</span>
                 </div>
 
                 <label
@@ -535,8 +572,7 @@ export default function FilesExamsSection({
                   onDrop={(e) => {
                     e.preventDefault();
                     setIsDraggingFile(false);
-                    const f = e.dataTransfer.files?.[0] || null;
-                    pickUploadFile(f);
+                    pickUploadFiles(e.dataTransfer.files);
                   }}
                   className={`block cursor-pointer rounded-xl border-2 border-dashed p-4 text-center transition ${
                     isDraggingFile
@@ -546,24 +582,35 @@ export default function FilesExamsSection({
                 >
                   <input
                     type="file"
-                    accept=".pdf,.doc,.docx,.ppt,.pptx,.png,.jpg,.jpeg,.webp,.mp3,.wav,.ogg,.mp4,.webm,.txt,.md"
-                    onChange={(e) => pickUploadFile(e.target.files?.[0] || null)}
+                    multiple
+                    accept="*/*"
+                    onChange={(e) => {
+                      pickUploadFiles(e.target.files);
+                      e.target.value = '';
+                    }}
                     className="hidden"
                   />
-                  {selectedUploadFile ? (
+                  {selectedUploadFiles.length > 0 ? (
                     <div className="space-y-1">
-                      <div className="text-xs font-bold text-[#9A7409] dark:text-[#D4AF37] truncate">{selectedUploadFile.name}</div>
+                      <div dir="auto" className="text-xs font-bold text-[#9A7409] dark:text-[#D4AF37] truncate bidi-safe">
+                        {selectedUploadFiles.length === 1
+                          ? selectedUploadFiles[0].name
+                          : `تم تحديد ${selectedUploadFiles.length} ملفات للرفع`}
+                      </div>
                       <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">
-                        {(selectedUploadFile.size / (1024 * 1024) >= 1
-                          ? `${(selectedUploadFile.size / (1024 * 1024)).toFixed(2)} MB`
-                          : `${(selectedUploadFile.size / 1024).toFixed(1)} KB`)}
+                        {(() => {
+                          const totalSz = selectedUploadFiles.reduce((s, f) => s + f.size, 0);
+                          return totalSz / (1024 * 1024) >= 1
+                            ? `${(totalSz / (1024 * 1024)).toFixed(2)} MB`
+                            : `${(totalSz / 1024).toFixed(1)} KB`;
+                        })()}
                       </div>
                     </div>
                   ) : (
                     <div className="space-y-1 text-xs text-slate-500 dark:text-slate-400">
                       <Upload className="w-5 h-5 mx-auto text-[#9A7409] dark:text-[#D4AF37]" />
-                      <div className="font-semibold text-slate-800 dark:text-slate-200">اسحب الملف هنا أو اضغط للاختيار</div>
-                      <div className="text-[11px]">PDF, Word, PPT, فيديو محمي MP4/WebM, صوت, صور</div>
+                      <div className="font-semibold text-slate-800 dark:text-slate-200">اسحب ملفاتك هنا أو اضغط للاختيار</div>
+                      <div className="text-[11px]">صور، فيديوهات HD، PDF، مستندات، صوتيات — أي حجم</div>
                     </div>
                   )}
                 </label>
@@ -807,7 +854,13 @@ export default function FilesExamsSection({
                           </button>
                           {!isVideo && (
                             <a
-                              href={String(f.downloadUrl || '').startsWith('data:') ? f.downloadUrl : `${f.downloadUrl}?download=1`}
+                              href={
+                                resolvedUrlsMap[f.id]
+                                  ? resolvedUrlsMap[f.id]
+                                  : String(f.downloadUrl || '').startsWith('data:')
+                                  ? f.downloadUrl
+                                  : `${f.downloadUrl}?download=1`
+                              }
                               download={f.fileName || f.title}
                               className="px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/15 hover:border-[#D4AF37] text-slate-800 dark:text-slate-100 flex items-center gap-1 whitespace-nowrap"
                             >
@@ -921,23 +974,23 @@ export default function FilesExamsSection({
                     </div>
                   </div>
 
-                  {previewFile.mimeType.startsWith('image/') && (
-                    <img src={previewFile.downloadUrl} alt={previewFile.title} className="max-h-80 rounded-xl mx-auto" />
+                  {previewFile.mimeType.startsWith('image/') && (resolvedPreviewUrl || previewFile.downloadUrl) && (
+                    <img src={resolvedPreviewUrl || previewFile.downloadUrl} alt={previewFile.title} className="max-h-80 rounded-xl mx-auto" />
                   )}
-                  {previewFile.mimeType.startsWith('video/') && (
+                  {previewFile.mimeType.startsWith('video/') && (resolvedPreviewUrl || previewFile.downloadUrl) && (
                     <ProtectedVideoPlayer
-                      src={previewFile.downloadUrl}
+                      src={resolvedPreviewUrl || previewFile.downloadUrl}
                       title={previewFile.title}
                       storageKey={`manara_file_video_${previewFile.id}`}
                       viewerName={user?.displayName || 'مستخدم المنارة'}
                       viewerAiId={user?.aiId || 'MNR-GUEST'}
                     />
                   )}
-                  {previewFile.mimeType.startsWith('audio/') && (
-                    <audio controls src={previewFile.downloadUrl} className="w-full" />
+                  {previewFile.mimeType.startsWith('audio/') && (resolvedPreviewUrl || previewFile.downloadUrl) && (
+                    <audio controls src={resolvedPreviewUrl || previewFile.downloadUrl} className="w-full" />
                   )}
-                  {previewFile.mimeType === 'application/pdf' && (
-                    <iframe src={previewFile.downloadUrl} title={previewFile.title} className="w-full h-96 rounded-xl bg-white" />
+                  {previewFile.mimeType === 'application/pdf' && (resolvedPreviewUrl || previewFile.downloadUrl) && (
+                    <iframe src={resolvedPreviewUrl || previewFile.downloadUrl} title={previewFile.title} className="w-full h-96 rounded-xl bg-white" />
                   )}
                   {previewFile.textPreview && (
                     <div dir="auto" className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0F1115] text-xs text-slate-800 dark:text-slate-200 whitespace-pre-wrap max-h-48 overflow-y-auto bidi-safe">

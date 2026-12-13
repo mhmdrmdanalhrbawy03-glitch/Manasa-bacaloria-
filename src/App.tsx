@@ -7,6 +7,7 @@ import {
   Crown,
   ExternalLink,
   FileText,
+  Flame,
   Gamepad2,
   Globe,
   GraduationCap,
@@ -17,6 +18,7 @@ import {
   Moon,
   PanelRightClose,
   PanelRightOpen,
+  Play,
   Search,
   Settings,
   ShieldAlert,
@@ -30,6 +32,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import type { AiModalMode } from './components/CentralAiModal';
 import { auth, signOutFirebase } from './firebase';
 import { apiFetch, getSessionToken, setSessionToken } from './lib/api';
+import { sanitizeUserNamesOnClient } from './lib/textSanitize';
 import type { MainSectionKey, PlatformConfig, RolePermissions, UserProfile } from './types';
 
 // Code-split 4 core sections and all shell modals
@@ -40,6 +43,7 @@ const FilesExamsSection = lazy(() => import('./sections/FilesExamsSection'));
 
 const AuthModal = lazy(() => import('./components/AuthModal'));
 const CentralAiModal = lazy(() => import('./components/CentralAiModal'));
+const TechnicalSupportModal = lazy(() => import('./components/TechnicalSupportModal'));
 const DigitalCityModal = lazy(() => import('./components/DigitalCityModal'));
 const CommunityModal = lazy(() => import('./components/CommunityModal'));
 const OwnerAdminConsole = lazy(() => import('./components/OwnerAdminConsole'));
@@ -177,6 +181,7 @@ export default function App() {
   const [aiOpen, setAiOpen] = useState(false);
   const [aiMode, setAiMode] = useState<AiModalMode>('central');
   const [aiContext, setAiContext] = useState('');
+  const [supportOpen, setSupportOpen] = useState(false);
   const [cityOpen, setCityOpen] = useState(false);
   const [cityTargetId, setCityTargetId] = useState<string>('');
   const [communityOpen, setCommunityOpen] = useState(false);
@@ -185,6 +190,13 @@ export default function App() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [customPagesModalOpen, setCustomPagesModalOpen] = useState(false);
+  const [dailyStreak, setDailyStreak] = useState<number>(1);
+  const [lastSurahNum, setLastSurahNum] = useState<number | null>(null);
+  const [lastLessonTitle, setLastLessonTitle] = useState<string>('');
+
+  const setCleanUser = (next: UserProfile | null) => {
+    setUser(sanitizeUserNamesOnClient(next));
+  };
 
   // Dark class sync & persistence
   useEffect(() => {
@@ -245,13 +257,34 @@ export default function App() {
       });
   }, []);
 
+  // Daily streak & Quick-Resume sync
+  useEffect(() => {
+    try {
+      const today = new Date().toISOString().slice(0, 10);
+      const raw = JSON.parse(localStorage.getItem('manara_daily_streak_v1') || '{}');
+      let count = Number(raw.count) || 0;
+      if (raw.lastDate !== today) {
+        const yest = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+        count = raw.lastDate === yest ? count + 1 : 1;
+        localStorage.setItem('manara_daily_streak_v1', JSON.stringify({ lastDate: today, count }));
+      }
+      setDailyStreak(Math.max(1, count));
+      const surahSaved = Number(localStorage.getItem('manara_last_surah') || '0');
+      if (surahSaved >= 1 && surahSaved <= 114) setLastSurahNum(surahSaved);
+      const lessonSaved = localStorage.getItem('manara_last_lesson_title') || '';
+      if (lessonSaved) setLastLessonTitle(lessonSaved);
+    } catch {
+      // ignore storage errors
+    }
+  }, [activeSection]);
+
   // Restore persisted server cookie or localStorage session token immediately on boot
   useEffect(() => {
     apiFetch<any>('/api/platform/auth/me')
       .then((res) => {
         if (res?.user) {
           if (res.sessionToken) setSessionToken(res.sessionToken);
-          setUser(res.user);
+          setCleanUser(res.user);
           setPermissions(res.permissions || DEFAULT_PERMISSIONS);
         }
       })
@@ -272,7 +305,7 @@ export default function App() {
           body: JSON.stringify({ idToken }),
         });
         if (res?.sessionToken) setSessionToken(res.sessionToken);
-        setUser(res.user);
+        setCleanUser(res.user);
         setPermissions(res.permissions || DEFAULT_PERMISSIONS);
       } catch {
         // ignore silent restore error
@@ -312,6 +345,11 @@ export default function App() {
     setAiMode(mode);
     setAiContext(contextText);
     setAiOpen(true);
+    setMobileDrawerOpen(false);
+  };
+
+  const handleOpenSupport = () => {
+    setSupportOpen(true);
     setMobileDrawerOpen(false);
   };
 
@@ -504,7 +542,7 @@ export default function App() {
           })}
         </div>
 
-        {/* Navigation Group 2: Smart Tools, Technical Support & Platform Services */}
+        {/* Navigation Group 2: Separated Support, AI Assistant & Community */}
         <div className={`px-2.5 pt-3 border-t ${isLightEdu ? 'border-slate-200' : 'border-white/10'} space-y-1`}>
           {!compact && (
             <div
@@ -512,45 +550,43 @@ export default function App() {
                 isLightEdu ? 'text-slate-400' : 'text-white/45'
               }`}
             >
-              الخدمات والأدوات
+              المساعدة والتواصل
             </div>
           )}
 
           {platformConfig.aiSettings.enabled && (
-            <>
-              <button
-                type="button"
-                onClick={() => handleOpenAi('central', '')}
-                title="المساعد الذكي المركزي"
-                className={`w-full flex items-center ${
-                  compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3 py-2.5 text-right'
-                } rounded-xl text-xs font-bold transition ${
-                  isLightEdu
-                    ? 'text-blue-700 bg-blue-50/70 hover:bg-blue-100/80'
-                    : 'text-amber-300 bg-amber-400/10 hover:bg-amber-400/20'
-                }`}
-              >
-                <Sparkles className="h-4 w-4 shrink-0" />
-                {!compact && <span className="truncate">المساعد الذكي</span>}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleOpenAi('support', '')}
-                title="الدعم الفني الذكي (صور وملفات)"
-                className={`w-full flex items-center ${
-                  compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3 py-2 text-right'
-                } rounded-xl text-xs font-semibold transition ${
-                  isLightEdu
-                    ? 'text-slate-700 hover:bg-slate-100'
-                    : 'text-white/80 hover:bg-white/10'
-                }`}
-              >
-                <Headphones className="h-4 w-4 shrink-0 text-emerald-500" />
-                {!compact && <span className="truncate">الدعم الفني (ملفات وصور)</span>}
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={() => handleOpenAi('central', '')}
+              title="المساعد الذكي المركزي"
+              className={`w-full flex items-center ${
+                compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3 py-2.5 text-right'
+              } rounded-xl text-xs font-bold transition ${
+                isLightEdu
+                  ? 'text-blue-700 bg-blue-50/70 hover:bg-blue-100/80'
+                  : 'text-amber-300 bg-amber-400/10 hover:bg-amber-400/20'
+              }`}
+            >
+              <Sparkles className="h-4 w-4 shrink-0" />
+              {!compact && <span className="truncate">المساعد الذكي</span>}
+            </button>
           )}
+
+          <button
+            type="button"
+            onClick={handleOpenSupport}
+            title="مركز الدعم الفني والتذاكر"
+            className={`w-full flex items-center ${
+              compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3 py-2 text-right'
+            } rounded-xl text-xs font-bold transition ${
+              isLightEdu
+                ? 'text-emerald-800 bg-emerald-50/75 hover:bg-emerald-100/80'
+                : 'text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20'
+            }`}
+          >
+            <Headphones className="h-4 w-4 shrink-0 text-emerald-500" />
+            {!compact && <span className="truncate">مركز الدعم الفني</span>}
+          </button>
 
           <button
             type="button"
@@ -568,6 +604,19 @@ export default function App() {
             <Users className="h-4 w-4 shrink-0" />
             {!compact && <span className="truncate">المجتمع والغرف</span>}
           </button>
+        </div>
+
+        {/* Navigation Group 3: Digital Identity, Admin & Settings */}
+        <div className={`px-2.5 pt-3 border-t ${isLightEdu ? 'border-slate-200' : 'border-white/10'} space-y-1`}>
+          {!compact && (
+            <div
+              className={`px-2 pb-1 text-[11px] font-bold ${
+                isLightEdu ? 'text-slate-400' : 'text-white/45'
+              }`}
+            >
+              الهوية والإدارة
+            </div>
+          )}
 
           <button
             type="button"
@@ -809,31 +858,30 @@ export default function App() {
                   <Search className="h-4 w-4" />
                 </button>
 
+                <button
+                  type="button"
+                  onClick={handleOpenSupport}
+                  className={`hidden sm:flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold whitespace-nowrap shrink-0 transition ${
+                    isLightEdu
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                      : 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                  }`}
+                  title="مركز الدعم الفني والتذاكر المستقل"
+                >
+                  <Headphones className="h-3.5 w-3.5" />
+                  <span>الدعم الفني</span>
+                </button>
+
                 {platformConfig.aiSettings.enabled && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenAi('support', '')}
-                      className={`hidden sm:flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold whitespace-nowrap shrink-0 transition ${
-                        isLightEdu
-                          ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                          : 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
-                      }`}
-                      title="الدعم الفني الذكي (إرسال صور وملفات)"
-                    >
-                      <Headphones className="h-3.5 w-3.5" />
-                      <span>الدعم الفني</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenAi('central', '')}
-                      className="flex items-center gap-1.5 rounded-xl bg-gradient-to-l from-amber-400 to-amber-500 px-2.5 py-1.5 text-xs font-extrabold text-slate-950 hover:opacity-95 whitespace-nowrap shrink-0 shadow-sm transition"
-                      title="المساعد الذكي المركزي"
-                    >
-                      <Sparkles className="h-3.5 w-3.5" />
-                      <span className="hidden sm:inline">المساعد الذكي</span>
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenAi('central', '')}
+                    className="flex items-center gap-1.5 rounded-xl bg-gradient-to-l from-amber-400 to-amber-500 px-2.5 py-1.5 text-xs font-extrabold text-slate-950 hover:opacity-95 whitespace-nowrap shrink-0 shadow-sm transition"
+                    title="المساعد الذكي المركزي"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">المساعد الذكي</span>
+                  </button>
                 )}
 
                 <button
@@ -887,6 +935,73 @@ export default function App() {
             </div>
           )}
 
+          {/* Quick-Resume & Daily Streak Bar */}
+          <div
+            className={`border-b px-3 sm:px-6 py-1.5 text-[11px] flex flex-wrap items-center justify-between gap-2 ${
+              isLightEdu
+                ? 'border-slate-200/80 bg-white/75 text-slate-700'
+                : 'border-white/10 bg-black/25 text-slate-200'
+            }`}
+          >
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="inline-flex items-center gap-1 font-bold text-amber-600 dark:text-amber-300">
+                <Flame className="h-3.5 w-3.5" />
+                <span className="font-mono-num">سلسلة حضور {dailyStreak} {dailyStreak === 1 ? 'يوم' : 'أيام'}</span>
+              </span>
+              {user && (
+                <>
+                  <span className="opacity-40">·</span>
+                  <span dir="auto" className="font-semibold bidi-safe">أهلاً {user.displayName}</span>
+                  <span className="opacity-40">·</span>
+                  <span className="font-mono-num font-bold">{user.points || 0} نقطة</span>
+                </>
+              )}
+              {lastSurahNum && (
+                <>
+                  <span className="opacity-40">·</span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('quran')}
+                    className="inline-flex items-center gap-1 font-bold text-emerald-700 dark:text-emerald-300 hover:underline"
+                  >
+                    <Play className="h-3 w-3" />
+                    <span>متابعة سورة رقم {lastSurahNum}</span>
+                  </button>
+                </>
+              )}
+              {lastLessonTitle && (
+                <>
+                  <span className="opacity-40">·</span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('education')}
+                    className="inline-flex items-center gap-1 font-bold text-blue-700 dark:text-sky-300 hover:underline max-w-[200px] truncate"
+                  >
+                    <GraduationCap className="h-3 w-3 shrink-0" />
+                    <span dir="auto" className="truncate bidi-safe">متابعة: {lastLessonTitle}</span>
+                  </button>
+                </>
+              )}
+            </div>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={handleOpenSupport}
+                className="sm:hidden inline-flex items-center gap-1 font-bold text-emerald-700 dark:text-emerald-300"
+              >
+                <Headphones className="h-3 w-3" />
+                <span>الدعم الفني</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveSection('files')}
+                className="font-semibold hover:text-amber-500 transition"
+              >
+                رفع ملفات بلا قيود ↑
+              </button>
+            </div>
+          </div>
+
           {/* Maintenance Mode Banner for OWNER */}
           {platformConfig.maintenanceMode && user?.tier === 1 && (
             <div className="bg-rose-900/80 border-b border-rose-500/40 px-4 py-1.5 text-center text-xs font-bold text-rose-100">
@@ -914,50 +1029,52 @@ export default function App() {
             </main>
           ) : (
             <main className="w-full flex-1">
-              <Suspense fallback={<SectionLoader />}>
-                {activeSection === 'quran' && (
-                  <QuranSection
-                    user={user}
-                    onRequireAuth={() => setAuthOpen(true)}
-                    onShareToCommunity={handleShareToCommunity}
-                    onOpenAiWithContext={(mode, text) => handleOpenAi(mode, text)}
-                  />
-                )}
+              <div key={activeSection} className="animate-section-enter">
+                <Suspense fallback={<SectionLoader />}>
+                  {activeSection === 'quran' && (
+                    <QuranSection
+                      user={user}
+                      onRequireAuth={() => setAuthOpen(true)}
+                      onShareToCommunity={handleShareToCommunity}
+                      onOpenAiWithContext={(mode, text) => handleOpenAi(mode, text)}
+                    />
+                  )}
 
-                {activeSection === 'education' && (
-                  <EducationSection
-                    user={user}
-                    permissions={permissions}
-                    onRequireAuth={() => setAuthOpen(true)}
-                    onOpenAiWithContext={(mode, text) => handleOpenAi(mode, text)}
-                    onOpenExamSection={() => setActiveSection('files')}
-                    onOpenCommunityChat={() => setCommunityOpen(true)}
-                    onUserStatsUpdate={(patch) =>
-                      setUser((prev) => (prev ? { ...prev, ...patch } : prev))
-                    }
-                  />
-                )}
+                  {activeSection === 'education' && (
+                    <EducationSection
+                      user={user}
+                      permissions={permissions}
+                      onRequireAuth={() => setAuthOpen(true)}
+                      onOpenAiWithContext={(mode, text) => handleOpenAi(mode, text)}
+                      onOpenExamSection={() => setActiveSection('files')}
+                      onOpenCommunityChat={() => setCommunityOpen(true)}
+                      onUserStatsUpdate={(patch) =>
+                        setUser((prev) => (prev ? sanitizeUserNamesOnClient({ ...prev, ...patch }) : prev))
+                      }
+                    />
+                  )}
 
-                {activeSection === 'games' && (
-                  <GamesSection
-                    user={user}
-                    onRequireAuth={() => setAuthOpen(true)}
-                    onUserStatsUpdate={(patch) =>
-                      setUser((prev) => (prev ? { ...prev, ...patch } : prev))
-                    }
-                  />
-                )}
+                  {activeSection === 'games' && (
+                    <GamesSection
+                      user={user}
+                      onRequireAuth={() => setAuthOpen(true)}
+                      onUserStatsUpdate={(patch) =>
+                        setUser((prev) => (prev ? sanitizeUserNamesOnClient({ ...prev, ...patch }) : prev))
+                      }
+                    />
+                  )}
 
-                {activeSection === 'files' && (
-                  <FilesExamsSection
-                    user={user}
-                    permissions={permissions}
-                    onRequireAuth={() => setAuthOpen(true)}
-                    onOpenAiWithContext={(mode, text) => handleOpenAi(mode, text)}
-                    onShareToCommunity={handleShareToCommunity}
-                  />
-                )}
-              </Suspense>
+                  {activeSection === 'files' && (
+                    <FilesExamsSection
+                      user={user}
+                      permissions={permissions}
+                      onRequireAuth={() => setAuthOpen(true)}
+                      onOpenAiWithContext={(mode, text) => handleOpenAi(mode, text)}
+                      onShareToCommunity={handleShareToCommunity}
+                    />
+                  )}
+                </Suspense>
+              </div>
             </main>
           )}
         </div>
@@ -1008,7 +1125,7 @@ export default function App() {
               isOpen={authOpen}
               onClose={() => setAuthOpen(false)}
               onAuthenticated={(u, perms) => {
-                setUser(u);
+                setCleanUser(u);
                 setPermissions(perms);
               }}
             />
@@ -1023,8 +1140,24 @@ export default function App() {
                 setAiOpen(false);
                 setAuthOpen(true);
               }}
+              onOpenSupport={() => {
+                setAiOpen(false);
+                setSupportOpen(true);
+              }}
               initialMode={aiMode}
               initialContext={aiContext}
+            />
+          )}
+
+          {supportOpen && (
+            <TechnicalSupportModal
+              isOpen={supportOpen}
+              onClose={() => setSupportOpen(false)}
+              user={user}
+              onRequireAuth={() => {
+                setSupportOpen(false);
+                setAuthOpen(true);
+              }}
             />
           )}
 
@@ -1035,7 +1168,7 @@ export default function App() {
               currentUser={user}
               initialTargetId={cityTargetId}
               onUserUpdated={(patch) =>
-                setUser((prev) => (prev ? { ...prev, ...patch } : prev))
+                setUser((prev) => (prev ? sanitizeUserNamesOnClient({ ...prev, ...patch }) : prev))
               }
             />
           )}
@@ -1093,10 +1226,10 @@ export default function App() {
               user={user}
               darkMode={darkMode}
               onToggleDarkMode={() => setDarkMode((d) => !d)}
-              onUserUpdated={(u) => setUser(u)}
+              onUserUpdated={(u) => setCleanUser(u)}
               onOpenCommunityHelp={() => {
                 setSettingsOpen(false);
-                handleOpenAi('support', '');
+                setSupportOpen(true);
               }}
             />
           )}

@@ -190,7 +190,7 @@ export default function SettingsModal({
               className="flex items-center gap-2 rounded-lg border border-slate-300 px-3.5 py-2 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
             >
               <RefreshCw className="h-4 w-4 text-emerald-600" />
-              <span>الدعم الفني والاقتراحات</span>
+              <span>مركز الدعم الفني والتذاكر</span>
             </button>
           </div>
         </div>

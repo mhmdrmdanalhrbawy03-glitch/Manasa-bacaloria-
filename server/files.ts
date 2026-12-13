@@ -12,19 +12,50 @@ const ALLOWED_MIME_TYPES = new Set([
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'application/vnd.ms-powerpoint',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/zip',
+  'application/x-rar-compressed',
+  'application/x-7z-compressed',
+  'application/octet-stream',
   'image/png',
   'image/jpeg',
+  'image/jpg',
   'image/webp',
+  'image/gif',
+  'image/bmp',
+  'image/svg+xml',
+  'image/heic',
   'video/mp4',
   'video/webm',
   'video/ogg',
+  'video/quicktime',
+  'video/x-msvideo',
+  'video/x-matroska',
   'audio/mpeg',
   'audio/mp3',
   'audio/wav',
+  'audio/ogg',
+  'audio/aac',
   'audio/webm',
+  'audio/mp4',
   'text/plain',
   'text/markdown',
+  'text/csv',
+  'application/json',
 ]);
+
+function isMimeAllowed(mime: string): boolean {
+  const clean = String(mime || '').toLowerCase().trim();
+  if (!clean) return true;
+  if (ALLOWED_MIME_TYPES.has(clean)) return true;
+  return (
+    clean.startsWith('image/') ||
+    clean.startsWith('video/') ||
+    clean.startsWith('audio/') ||
+    clean.startsWith('text/')
+  );
+}
 
 // List files with filtering, pagination, and in-content search
 router.get('/', optionalAuth, (req: AuthenticatedRequest, res) => {
@@ -85,40 +116,51 @@ router.post('/folders', requireAuth, (req: AuthenticatedRequest, res) => {
   res.status(201).json({ folder });
 });
 
-// Upload file (base64 payload up to 15MB)
+// Upload file (no artificial file size or quota restrictions)
 router.post('/upload', requireAuth, (req: AuthenticatedRequest, res) => {
-  const { title, fileName, mimeType, base64Data, category, stage, folderId, visibility, textContent } = req.body || {};
-  if (!title || !mimeType || !base64Data) {
+  const {
+    title,
+    fileName,
+    mimeType,
+    base64Data,
+    externalLocalUrl,
+    sizeBytes: reportedSizeBytes,
+    category,
+    stage,
+    folderId,
+    visibility,
+    textContent,
+  } = req.body || {};
+  const cleanMime = String(mimeType || 'application/octet-stream').trim();
+  if (!title || (!base64Data && !externalLocalUrl)) {
     res.status(400).json({ error: 'بيانات الملف مطلوبة.' });
     return;
   }
-  if (!ALLOWED_MIME_TYPES.has(mimeType)) {
-    res.status(400).json({ error: 'نوع الملف غير مدعوم. الأنواع المدعومة: PDF, Word, PowerPoint, صور, صوتيات, نصوص.' });
-    return;
-  }
-
-  const buffer = Buffer.from(String(base64Data), 'base64');
-  if (buffer.byteLength > 15 * 1024 * 1024) {
-    res.status(413).json({ error: 'الحد الأقصى لحجم الملف الواحد هو 15 ميجابايت.' });
+  if (!isMimeAllowed(cleanMime)) {
+    res.status(400).json({ error: 'صيغة الملف غير مسموح بها أمنياً.' });
     return;
   }
 
   const db = getDB();
   const user = db.users[req.user!.uid];
-  if (user && user.storageUsedBytes + buffer.byteLength > user.storageQuotaBytes) {
-    res.status(403).json({ error: 'تجاوزت المساحة التخزينية المخصصة لحسابك.' });
-    return;
-  }
-
   const id = `file_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
   const ext = String(fileName || 'file.bin').split('.').pop()?.replace(/[^a-zA-Z0-9]/g, '').slice(0, 10) || 'bin';
   const storedName = `${id}.${ext}`;
-  const targetPath = safeResolveInDir(UPLOADS_DIR, storedName);
-  fs.writeFileSync(targetPath, buffer);
 
+  let actualBytes = Number(reportedSizeBytes) || 0;
   let extractedPreview = String(textContent || '').slice(0, 10000);
-  if (!extractedPreview && (mimeType === 'text/plain' || mimeType === 'text/markdown')) {
-    extractedPreview = buffer.toString('utf8').slice(0, 10000);
+  let resolvedDownloadUrl = `/api/files/${id}/content`;
+
+  if (externalLocalUrl && String(externalLocalUrl).startsWith('idb://')) {
+    resolvedDownloadUrl = String(externalLocalUrl);
+  } else {
+    const buffer = Buffer.from(String(base64Data || ''), 'base64');
+    actualBytes = buffer.byteLength;
+    const targetPath = safeResolveInDir(UPLOADS_DIR, storedName);
+    fs.writeFileSync(targetPath, buffer);
+    if (!extractedPreview && (cleanMime === 'text/plain' || cleanMime === 'text/markdown' || cleanMime === 'text/csv')) {
+      extractedPreview = buffer.toString('utf8').slice(0, 10000);
+    }
   }
 
   const record = {
@@ -129,8 +171,8 @@ router.post('/upload', requireAuth, (req: AuthenticatedRequest, res) => {
     category: String(category || 'ملفات تعليمية').slice(0, 64),
     stage: String(stage || 'عام').slice(0, 64),
     folderId: String(folderId || 'folder_root'),
-    mimeType,
-    sizeBytes: buffer.byteLength,
+    mimeType: cleanMime,
+    sizeBytes: actualBytes,
     textPreview: extractedPreview,
     ownerUid: req.user!.uid,
     ownerName: req.user!.displayName,
@@ -139,13 +181,13 @@ router.post('/upload', requireAuth, (req: AuthenticatedRequest, res) => {
     favoritedBy: [] as string[],
     recentViewedBy: [] as string[],
     downloadsCount: 0,
-    downloadUrl: `/api/files/${id}/content`,
+    downloadUrl: resolvedDownloadUrl,
     createdAt: new Date().toISOString(),
   };
 
   db.files.unshift(record);
   if (user) {
-    user.storageUsedBytes += buffer.byteLength;
+    user.storageUsedBytes += actualBytes;
     user.updatedAt = new Date().toISOString();
   }
   saveDB(db);

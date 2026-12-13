@@ -12,6 +12,7 @@ import {
   type RolePermissions,
   type ServerUser,
 } from './store.ts';
+import { isLikelyMojibake, repairArabicMojibake } from './textSanitize.ts';
 
 const OWNER_EMAIL = 'alherbawy550@gmail.com';
 function getSessionSecret(): string {
@@ -96,8 +97,8 @@ export function verifySessionToken(token: string): SessionClaims | null {
     return {
       uid: String(parsed.uid),
       email: parsed.email ? String(parsed.email) : undefined,
-      displayName: parsed.displayName ? String(parsed.displayName) : undefined,
-      username: parsed.username ? String(parsed.username) : undefined,
+      displayName: parsed.displayName ? repairArabicMojibake(String(parsed.displayName)) : undefined,
+      username: parsed.username ? repairArabicMojibake(String(parsed.username)) : undefined,
       aiId: parsed.aiId ? String(parsed.aiId) : undefined,
       tier: typeof parsed.tier === 'number' ? parsed.tier : undefined,
       isTeacher: typeof parsed.isTeacher === 'boolean' ? parsed.isTeacher : undefined,
@@ -241,15 +242,20 @@ export function resolveUserPermissions(user: ServerUser): RolePermissions {
 
 export function sanitizeUserForClient(user: ServerUser, includePrivate = false): any {
   const { pinHash, pinSalt, passwordHash, passwordSalt, ...rest } = user;
+  const emailHandle = (user.email || '').split('@')[0] || 'عضو المنارة';
+  const cleanDisplay = repairArabicMojibake(rest.displayName || '', emailHandle);
+  const cleanUser = normalizeUsername(rest.username || cleanDisplay) || 'عضو_المنارة';
+  const patched = { ...rest, displayName: cleanDisplay, username: cleanUser };
   if (!includePrivate) {
-    const { email, storageQuotaBytes, storageUsedBytes, wirdReminderTime, ...pub } = rest;
+    const { email, storageQuotaBytes, storageUsedBytes, wirdReminderTime, ...pub } = patched;
     return { ...pub, hasPinConfigured: Boolean(pinHash) };
   }
-  return { ...rest, hasPinConfigured: Boolean(pinHash) };
+  return { ...patched, hasPinConfigured: Boolean(pinHash) };
 }
 
 export function normalizeUsername(raw: string): string {
-  return String(raw || '')
+  const repaired = repairArabicMojibake(String(raw || ''), '');
+  return repaired
     .trim()
     .normalize('NFC')
     .replace(/\s+/g, '_')
@@ -283,8 +289,13 @@ export function ensureFirebaseUserInDB(info: {
   const isOwnerEmail = info.email.toLowerCase() === OWNER_EMAIL && info.emailVerified;
   const now = new Date().toISOString();
 
+  const emailHandle = (info.email.split('@')[0] || '').trim();
   const cleanDisplayName = info.displayName
-    ? String(info.displayName).trim().replace(/\s+/g, ' ').normalize('NFC').slice(0, 80)
+    ? repairArabicMojibake(String(info.displayName), emailHandle)
+        .trim()
+        .replace(/\s+/g, ' ')
+        .normalize('NFC')
+        .slice(0, 80)
     : '';
 
   if (existing) {
@@ -296,8 +307,15 @@ export function ensureFirebaseUserInDB(info: {
       existing.isSuspended = false;
       changed = true;
     }
-    if (cleanDisplayName && (!existing.displayName || existing.displayName === existing.username.split('_')[0])) {
+    if (
+      cleanDisplayName &&
+      (!existing.displayName || isLikelyMojibake(existing.displayName) || existing.displayName === existing.username.split('_')[0])
+    ) {
       existing.displayName = cleanDisplayName;
+      changed = true;
+    }
+    if (isLikelyMojibake(existing.username || '')) {
+      existing.username = generateUniqueUsername(cleanDisplayName || existing.displayName || emailHandle, db);
       changed = true;
     }
     if (changed) {
@@ -308,7 +326,6 @@ export function ensureFirebaseUserInDB(info: {
   }
 
   const aiId = generateAiId();
-  const emailHandle = (info.email.split('@')[0] || '').trim();
   const displayOrHandle = cleanDisplayName || emailHandle || 'عضو المنارة';
   const username = generateUniqueUsername(displayOrHandle, db);
 
@@ -334,7 +351,7 @@ export function ensureFirebaseUserInDB(info: {
     badges: isOwnerEmail ? ['تاج المالك', 'مؤسس المنارة'] : ['عضو جديد'],
     ownedRewards: [],
     storageUsedBytes: 0,
-    storageQuotaBytes: isOwnerEmail ? 500 * 1024 * 1024 : 50 * 1024 * 1024,
+    storageQuotaBytes: 10 * 1024 * 1024 * 1024,
     wirdReminderTime: '06:00',
     createdAt: now,
     updatedAt: now,

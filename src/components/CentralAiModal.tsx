@@ -12,16 +12,16 @@ import {
   Mic,
   Paperclip,
   Send,
-  ShieldAlert,
   Sparkles,
   Trash2,
   Volume2,
   X,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
+import { prepareAttachmentForWire } from '../lib/mediaStorage';
 import type { UserProfile } from '../types';
 
-export type AiModalMode = 'central' | 'support' | 'quran' | 'lesson' | 'exam';
+export type AiModalMode = 'central' | 'quran' | 'lesson' | 'exam';
 
 interface AttachedFileItem {
   id: string;
@@ -30,6 +30,7 @@ interface AttachedFileItem {
   size: number;
   dataUrl: string;
   base64Data: string;
+  storedLocally?: boolean;
 }
 
 interface ChatMessage {
@@ -43,6 +44,7 @@ interface CentralAiModalProps {
   onClose: () => void;
   user: UserProfile | null;
   onRequireAuth: () => void;
+  onOpenSupport?: () => void;
   initialMode: AiModalMode;
   initialContext: string;
 }
@@ -52,11 +54,6 @@ const MODE_PROMPTS: Record<AiModalMode, string[]> = {
     'نظم لي خطة مذاكرة يومية متوازنة بين القرآن والمواد العلمية',
     'حلل الصورة أو الملف المرفق واستخرج أهم الأفكار والشرح',
     'لخص أهم قواعد التركيز والمراجعة قبل الامتحانات',
-  ],
-  support: [
-    'أرفقت لقطة شاشة لمشكلة أواجهها — ما السبب وكيف أحلها؟',
-    'كيف أرفع ملفات الكورسات وأنشئ مواد دراسية جديدة؟',
-    'لا تظهر نتائج الامتحان أو أحتاج تعديل بيانات حسابي',
   ],
   quran: [
     'ما سبب نزول هذه الآية وما أبرز لطائفها التدبرية؟',
@@ -75,32 +72,12 @@ const MODE_PROMPTS: Record<AiModalMode, string[]> = {
   ],
 };
 
-function readFileAsAttachment(file: File): Promise<AttachedFileItem | null> {
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result || '');
-      const commaIdx = dataUrl.indexOf(',');
-      const base64Data = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : '';
-      resolve({
-        id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        name: file.name || 'ملف_مرفق',
-        mimeType: file.type || 'application/octet-stream',
-        size: file.size,
-        dataUrl,
-        base64Data,
-      });
-    };
-    reader.onerror = () => resolve(null);
-    reader.readAsDataURL(file);
-  });
-}
-
 export default function CentralAiModal({
   isOpen,
   onClose,
   user,
   onRequireAuth,
+  onOpenSupport,
   initialMode,
   initialContext,
 }: CentralAiModalProps) {
@@ -110,7 +87,6 @@ export default function CentralAiModal({
   const [attachments, setAttachments] = useState<AttachedFileItem[]>([]);
   const [dragActive, setDragActive] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [ticketSubmitting, setTicketSubmitting] = useState(false);
   const [statusBanner, setStatusBanner] = useState('');
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
@@ -141,29 +117,18 @@ export default function CentralAiModal({
   const addFilesToTarget = async (filesList: FileList | File[] | null, target: 'chat' | 'tools') => {
     if (!filesList || filesList.length === 0) return;
     const filesArr = Array.from(filesList);
-    const currentCount = target === 'chat' ? attachments.length : toolAttachments.length;
-    const availableSlots = Math.max(0, 4 - currentCount);
-    if (availableSlots === 0) {
-      setStatusBanner('الحد الأقصى 4 مرفقات في الرسالة الواحدة.');
-      return;
-    }
-
     const accepted: AttachedFileItem[] = [];
-    for (const file of filesArr.slice(0, availableSlots)) {
-      if (file.size > 5 * 1024 * 1024) {
-        setStatusBanner(`الملف «${file.name}» يتجاوز الحد المسموح (5 ميجابايت).`);
-        continue;
-      }
-      const item = await readFileAsAttachment(file);
-      if (item) accepted.push(item);
+    for (const file of filesArr) {
+      const item = await prepareAttachmentForWire(file);
+      accepted.push(item);
     }
 
     if (accepted.length > 0) {
       setStatusBanner('');
       if (target === 'chat') {
-        setAttachments((prev) => [...prev, ...accepted].slice(0, 4));
+        setAttachments((prev) => [...prev, ...accepted].slice(0, 10));
       } else {
-        setToolAttachments((prev) => [...prev, ...accepted].slice(0, 4));
+        setToolAttachments((prev) => [...prev, ...accepted].slice(0, 10));
       }
     }
   };
@@ -204,11 +169,13 @@ export default function CentralAiModal({
           message: displayUserText,
           mode: mode === 'tools' ? 'central' : mode,
           contextText: initialContext,
-          attachments: pendingAttachments.map((a) => ({
-            name: a.name,
-            mimeType: a.mimeType,
-            base64Data: a.base64Data,
-          })),
+          attachments: pendingAttachments
+            .filter((a) => Boolean(a.base64Data))
+            .map((a) => ({
+              name: a.name,
+              mimeType: a.mimeType,
+              base64Data: a.base64Data,
+            })),
         }),
       });
       setMessages((m) => [...m, { role: 'ai', text: res.reply || 'تمت المعالجة.' }]);
@@ -219,45 +186,6 @@ export default function CentralAiModal({
       ]);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const submitOfficialSupportTicket = async () => {
-    if (!user) {
-      onRequireAuth();
-      return;
-    }
-    const lastUserMessage = [...messages].reverse().find((m) => m.role === 'user');
-    const summaryText = input.trim() || lastUserMessage?.text || '';
-    const ticketFiles = (attachments.length > 0 ? attachments : lastUserMessage?.attachments || []).slice(0, 4);
-
-    if (!summaryText && ticketFiles.length === 0) {
-      setStatusBanner('اكتب وصف المشكلة أو أرفق صورة/ملفاً قبل رفع البلاغ الرسمي لإدارة المنصة.');
-      return;
-    }
-
-    setTicketSubmitting(true);
-    try {
-      await apiFetch('/api/platform/reports', {
-        method: 'POST',
-        body: JSON.stringify({
-          kind: 'report',
-          reason: `[دعم فني مرفق] ${summaryText}`.slice(0, 1000),
-          attachments: ticketFiles.map((a) => ({
-            name: a.name,
-            mimeType: a.mimeType,
-            size: a.size,
-            dataUrl: a.dataUrl,
-          })),
-        }),
-      });
-      setInput('');
-      setAttachments([]);
-      setStatusBanner('تم إرسال تذكرة الدعم الفني مع المرفقات إلى إدارة المنصة بنجاح.');
-    } catch (err: any) {
-      setStatusBanner(err.message || 'تعذر إرسال التذكرة للإدارة.');
-    } finally {
-      setTicketSubmitting(false);
     }
   };
 
@@ -388,7 +316,7 @@ export default function CentralAiModal({
           setDragActive(false);
           addFilesToTarget(e.dataTransfer.files, mode === 'tools' ? 'tools' : 'chat');
         }}
-        className={`relative bg-white dark:bg-[#0D131F] border rounded-t-3xl sm:rounded-3xl max-w-3xl w-full h-[90vh] flex flex-col text-slate-900 dark:text-slate-100 shadow-2xl overflow-hidden transition-colors ${
+        className={`animate-modal-pop relative bg-white dark:bg-[#0D131F] border rounded-t-3xl sm:rounded-3xl max-w-3xl w-full h-[90vh] flex flex-col text-slate-900 dark:text-slate-100 shadow-2xl overflow-hidden transition-colors ${
           dragActive ? 'border-amber-400 ring-2 ring-amber-400/50' : 'border-slate-200 dark:border-amber-500/30'
         }`}
       >
@@ -396,21 +324,31 @@ export default function CentralAiModal({
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 bg-gradient-to-l from-slate-900 to-[#0F1E36] text-white flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-amber-400/50 bg-amber-400/15 text-amber-300">
-              {mode === 'support' ? <Headphones className="w-5 h-5" /> : <Sparkles className="w-5 h-5" />}
+              <Sparkles className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <h2 className="font-bold text-sm sm:text-base truncate">
-                {mode === 'support' ? 'الدعم الفني والمساعد الذكي (يدعم الصور والملفات)' : 'المساعد الذكي المركزي لمنصة المنارة'}
+                المساعد الذكي المركزي لمنصة المنارة
               </h2>
               <p dir="auto" className="text-[11px] text-slate-300 truncate bidi-safe">
                 {user
-                  ? `متصل كـ ${user.displayName} · إرسال صور، PDF، ومستندات للتحليل الفوري`
+                  ? `متصل كـ ${user.displayName} · تحليل الصور والملفات والتلخيص الذكي`
                   : 'وضع التجربة المباشر · يدعم تحليل الصور والملفات والأسئلة الدراسية'}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {onOpenSupport && (
+              <button
+                type="button"
+                onClick={onOpenSupport}
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-200 hover:bg-emerald-500/25 whitespace-nowrap"
+              >
+                <Headphones className="w-3.5 h-3.5" />
+                <span>الدعم الفني</span>
+              </button>
+            )}
             {!user && (
               <button
                 onClick={onRequireAuth}
@@ -438,7 +376,6 @@ export default function CentralAiModal({
         <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-950/90 border-b border-slate-200 dark:border-slate-800 flex gap-1.5 overflow-x-auto text-xs font-bold">
           {[
             { id: 'central', label: 'المساعد العام', icon: Sparkles },
-            { id: 'support', label: 'الدعم الفني الذكي', icon: Headphones },
             { id: 'quran', label: 'القرآن والتفسير', icon: BookOpen },
             { id: 'lesson', label: 'المعلم الذكي للدروس', icon: GraduationCap },
             { id: 'exam', label: 'مدرب الامتحانات', icon: FileText },
@@ -602,37 +539,13 @@ export default function CentralAiModal({
                 </div>
               )}
 
-              {mode === 'support' && (
-                <div className="p-3.5 rounded-2xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/60 text-xs flex flex-wrap items-center justify-between gap-2.5">
-                  <div className="space-y-0.5">
-                    <div className="font-bold text-blue-900 dark:text-blue-200 flex items-center gap-1.5">
-                      <ShieldAlert className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                      مركز الدعم الفني الذكي والمرفقات
-                    </div>
-                    <p className="text-slate-600 dark:text-slate-300">
-                      أرفق أو الصق (Ctrl+V) لقطة شاشة أو ملفاً لتحليله فوراً، أو أرسله كتذكرة رسمية لإدارة المنصة.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={ticketSubmitting}
-                    onClick={submitOfficialSupportTicket}
-                    className="px-3 py-1.5 rounded-xl bg-blue-700 hover:bg-blue-600 text-white font-bold whitespace-nowrap shrink-0 disabled:opacity-50"
-                  >
-                    {ticketSubmitting ? 'جاري الرفع...' : 'رفع كبلاغ رسمي للإدارة'}
-                  </button>
-                </div>
-              )}
-
               {messages.length === 0 && (
                 <div className="py-6 space-y-5">
                   <div className="text-center space-y-1.5">
                     <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-500">
-                      {mode === 'support' ? <Headphones className="h-6 w-6" /> : <Sparkles className="h-6 w-6" />}
+                      <Sparkles className="h-6 w-6" />
                     </div>
-                    <h3 className="font-bold text-base">
-                      {mode === 'support' ? 'أهلاً بك في الدعم الفني الذكي' : 'كيف يمكنني مساعدتك الآن؟'}
-                    </h3>
+                    <h3 className="font-bold text-base">كيف يمكنني مساعدتك الآن؟</h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
                       يمكنك سحب وإفلات الصور وملفات PDF هنا أو اختيار سؤال سريع أدناه
                     </p>
@@ -783,11 +696,7 @@ export default function CentralAiModal({
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   onPaste={handlePasteInComposer}
-                  placeholder={
-                    mode === 'support'
-                      ? 'صف مشكلتك أو أرفق/الصق لقطة شاشة هنا...'
-                      : 'اكتب سؤالك أو أرفق صورة/ملفاً للتحليل الفوري...'
-                  }
+                  placeholder="اكتب سؤالك أو أرفق صورة/ملفاً للتحليل الفوري..."
                   className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm focus:border-amber-500 focus:outline-none"
                 />
                 <button

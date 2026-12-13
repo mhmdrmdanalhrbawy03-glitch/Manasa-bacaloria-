@@ -121,6 +121,44 @@
   animation: pulseSoft 6s ease-in-out infinite;
 }
 
+@keyframes sectionEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes modalPop {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-section-enter {
+  animation: sectionEnter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-modal-pop {
+  animation: modalPop 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.card-interactive {
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 200ms ease, box-shadow 200ms ease;
+}
+
+.card-interactive:hover {
+  transform: translate3d(0, -2px, 0);
+}
+
 /* Refined Executive Scrollbar */
 ::-webkit-scrollbar {
   width: 7px;

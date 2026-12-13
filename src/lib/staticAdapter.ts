@@ -1,12 +1,14 @@
 // Browser-side fallback adapter so the entire platform also works on static hosting (e.g. GitHub Pages)
 // when no Express backend is attached. Full-stack Express (/api/*) is always preferred when reachable.
+import { decodeJwtPayloadUtf8, isLikelyMojibake, repairArabicMojibake, sanitizeUserNamesOnClient } from './textSanitize';
 
 const STATIC_DB_KEY = 'almanara_static_db_v2';
 const LEGACY_STATIC_DB_KEY = 'almanara_static_db_v1';
 const OWNER_EMAIL = 'alherbawy550@gmail.com';
 
 function normalizeUsernameStatic(raw: string): string {
-  return String(raw || '')
+  const repaired = repairArabicMojibake(String(raw || ''), '');
+  return repaired
     .trim()
     .normalize('NFC')
     .replace(/\s+/g, '_')
@@ -189,7 +191,18 @@ function loadStaticDB(): any {
     localStorage.removeItem(LEGACY_STATIC_DB_KEY);
     const raw = localStorage.getItem(STATIC_DB_KEY);
     if (raw) {
-      return { ...createSeededState(), ...JSON.parse(raw) };
+      const db = { ...createSeededState(), ...JSON.parse(raw) };
+      let repaired = false;
+      for (const uid of Object.keys(db.users || {})) {
+        const u = db.users[uid];
+        if (!u) continue;
+        if (isLikelyMojibake(u.displayName || '') || isLikelyMojibake(u.username || '')) {
+          db.users[uid] = sanitizeUserNamesOnClient(u);
+          repaired = true;
+        }
+      }
+      if (repaired) saveStaticDB(db);
+      return db;
     }
   } catch {
     // ignore corrupted storage
@@ -332,24 +345,34 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     let fbUid = `fb_${Date.now()}`;
     let email = '';
     let displayName = 'عضو المنارة';
-    try {
-      const payload = JSON.parse(atob(idToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    const payload = decodeJwtPayloadUtf8(idToken);
+    if (payload) {
       if (payload.user_id || payload.sub) fbUid = String(payload.user_id || payload.sub);
       if (payload.email) email = String(payload.email);
-      if (payload.name) displayName = String(payload.name).trim().replace(/\s+/g, ' ').normalize('NFC');
-    } catch {
-      // ignore non-JWT
+      if (payload.name) {
+        displayName = repairArabicMojibake(String(payload.name), email.split('@')[0] || 'عضو المنارة')
+          .trim()
+          .replace(/\s+/g, ' ')
+          .normalize('NFC');
+      }
     }
     const isOwner = email.toLowerCase() === OWNER_EMAIL;
     let user = db.users[fbUid] || Object.values(db.users).find((u: any) => email && u.email?.toLowerCase() === email.toLowerCase());
+    if (user && (isLikelyMojibake(user.displayName || '') || isLikelyMojibake(user.username || ''))) {
+      if (displayName && !isLikelyMojibake(displayName)) user.displayName = displayName;
+      Object.assign(user, sanitizeUserNamesOnClient(user));
+      saveStaticDB(db);
+    }
     if (!user) {
       const aiId = `MNR-${Math.floor(100000 + Math.random() * 899999)}`;
+      const fallbackHandle = (email.split('@')[0] || 'member').trim();
+      const safeDisplay = displayName || fallbackHandle || 'عضو المنارة';
       user = {
         uid: fbUid,
         email,
         aiId,
-        username: (email.split('@')[0] || 'member').replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 16) || 'member',
-        displayName,
+        username: generateUniqueUsernameStatic(safeDisplay, db),
+        displayName: safeDisplay,
         avatarUrl: '',
         coverUrl: '/src/assets/images/digital_city_cover_1797110255819.jpg',
         bio: isOwner ? 'المالك الرئيسي لمنصة المنارة' : 'عضو في منصة المنارة الشاملة',
@@ -366,7 +389,7 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
         badges: isOwner ? ['المالك الرئيسي'] : ['عضو جديد'],
         ownedRewards: [],
         storageUsedBytes: 0,
-        storageQuotaBytes: isOwner ? 500 * 1024 * 1024 : 50 * 1024 * 1024,
+        storageQuotaBytes: 10 * 1024 * 1024 * 1024,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
@@ -793,8 +816,9 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     return { folder };
   }
   if (path === '/files/upload' && method === 'POST') {
-    const id = `file_${Date.now()}`;
-    const dataUrl = `data:${body.mimeType};base64,${body.base64Data}`;
+    const id = `file_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const downloadUrl = body.externalLocalUrl || `data:${body.mimeType};base64,${body.base64Data || ''}`;
+    const sizeBytes = Number(body.sizeBytes) || Math.round((String(body.base64Data || '').length * 3) / 4);
     const record = {
       id,
       title: body.title,
@@ -803,14 +827,14 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
       stage: body.stage,
       folderId: body.folderId || 'folder_root',
       mimeType: body.mimeType,
-      sizeBytes: Math.round((String(body.base64Data || '').length * 3) / 4),
+      sizeBytes,
       textPreview: body.textContent || '',
       ownerUid: currentUid,
       ownerName: currentUser?.displayName || 'مستخدم',
       visibility: body.visibility || 'public',
       favoritedBy: [],
       downloadsCount: 0,
-      downloadUrl: dataUrl,
+      downloadUrl,
       createdAt: new Date().toISOString(),
     };
     db.files.unshift(record);
@@ -900,8 +924,24 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     saveStaticDB(db);
     return { event: ev };
   }
+  if (path === '/platform/my-reports') {
+    const items = [...db.reports, ...db.suggestions]
+      .filter((r: any) => !currentUid || r.reporterUid === currentUid)
+      .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    return { tickets: items };
+  }
   if (path === '/platform/reports' && method === 'POST') {
-    const item = { id: `rep_${Date.now()}`, reporterName: currentUser?.displayName || 'عضو', reporterAiId: currentUser?.aiId || '', ...body, status: 'open', createdAt: new Date().toISOString() };
+    const item = {
+      id: `rep_${Date.now()}`,
+      reporterUid: currentUid,
+      reporterName: currentUser?.displayName || 'عضو',
+      reporterAiId: currentUser?.aiId || '',
+      category: body.category || 'مشكلة تقنية',
+      priority: body.priority || 'normal',
+      ...body,
+      status: 'open',
+      createdAt: new Date().toISOString(),
+    };
     if (body.kind === 'suggestion') db.suggestions.unshift(item);
     else db.reports.unshift(item);
     saveStaticDB(db);
@@ -1000,6 +1040,7 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     const item = [...db.reports, ...db.suggestions].find((x: any) => x.id === id);
     if (item) {
       item.status = 'resolved';
+      item.resolutionNote = body.note || 'تمت المراجعة والمعالجة من الإدارة';
       saveStaticDB(db);
     }
     return { item };
