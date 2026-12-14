@@ -83,6 +83,40 @@ export async function testConnection(): Promise<boolean> {
 
 let gsiScriptPromise: Promise<void> | null = null;
 
+function getCustomGoogleClientId(): string {
+  return String((import.meta as any).env?.VITE_GOOGLE_CLIENT_ID || '').trim();
+}
+
+export function isSandboxOrFirebaseHost(hostname?: string): boolean {
+  const host = String(
+    hostname ?? (typeof window !== 'undefined' ? window.location.hostname : '')
+  ).toLowerCase();
+  if (!host) return false;
+  return (
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host.endsWith('.run.app') ||
+    host.endsWith('.firebaseapp.com') ||
+    host.endsWith('.web.app')
+  );
+}
+
+export function getGoogleAuthDiagnostics(): {
+  currentOrigin: string;
+  currentHost: string;
+  hasCustomClientId: boolean;
+  isSandboxHost: boolean;
+} {
+  const currentOrigin = typeof window !== 'undefined' ? window.location.origin : '';
+  const currentHost = typeof window !== 'undefined' ? window.location.hostname : '';
+  return {
+    currentOrigin,
+    currentHost,
+    hasCustomClientId: Boolean(getCustomGoogleClientId()),
+    isSandboxHost: isSandboxOrFirebaseHost(currentHost),
+  };
+}
+
 function loadGsiScript(): Promise<void> {
   if (typeof window === 'undefined') {
     return Promise.reject(new Error('المتصفح غير متاح.'));
@@ -114,10 +148,9 @@ function loadGsiScript(): Promise<void> {
   return gsiScriptPromise;
 }
 
-async function signInWithGoogleGisFallback(): Promise<string> {
-  const clientId = String((firebaseConfig as any).oAuthClientId || '').trim();
+async function signInWithGoogleGisFallback(clientId: string): Promise<string> {
   if (!clientId) {
-    throw new Error('GOOGLE_UNAVAILABLE');
+    throw new Error('GOOGLE_ACCESS_BLOCKED_DOMAIN');
   }
   await loadGsiScript();
   const oauth2 = (window as any).google?.accounts?.oauth2;
@@ -133,6 +166,17 @@ async function signInWithGoogleGisFallback(): Promise<string> {
         prompt: 'select_account',
         callback: (resp: any) => {
           if (resp?.error) {
+            const raw = String(resp.error_description || resp.error).toLowerCase();
+            if (
+              raw.includes('access_denied') ||
+              raw.includes('origin_mismatch') ||
+              raw.includes('redirect_uri_mismatch') ||
+              raw.includes('admin_policy') ||
+              raw.includes('org_internal')
+            ) {
+              reject(new Error('GOOGLE_ACCESS_BLOCKED_POLICY'));
+              return;
+            }
             reject(new Error(String(resp.error_description || resp.error)));
             return;
           }
@@ -159,14 +203,32 @@ export async function signInWithGoogle(): Promise<string> {
     return await result.user.getIdToken();
   } catch (err: any) {
     const code = String(err?.code || err?.message || '').toLowerCase();
-    const shouldTryGis =
+    const isDomainIssue =
       code.includes('unauthorized-domain') ||
       code.includes('operation-not-supported') ||
       code.includes('auth/internal-error');
 
-    if (shouldTryGis) {
-      return await signInWithGoogleGisFallback();
+    if (isDomainIssue) {
+      const customClientId = getCustomGoogleClientId();
+      if (customClientId) {
+        return await signInWithGoogleGisFallback(customClientId);
+      }
+      if (isSandboxOrFirebaseHost()) {
+        const sandboxClientId = String((firebaseConfig as any).oAuthClientId || '').trim();
+        return await signInWithGoogleGisFallback(sandboxClientId);
+      }
+      throw new Error('GOOGLE_ACCESS_BLOCKED_DOMAIN');
     }
+
+    if (
+      code.includes('access_denied') ||
+      code.includes('admin_policy') ||
+      code.includes('org_internal') ||
+      code.includes('disallowed_useragent')
+    ) {
+      throw new Error('GOOGLE_ACCESS_BLOCKED_POLICY');
+    }
+
     throw err;
   }
 }

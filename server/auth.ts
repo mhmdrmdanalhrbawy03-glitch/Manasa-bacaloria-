@@ -33,6 +33,16 @@ try {
   firebaseOAuthClientId = '';
 }
 
+const ALLOWED_GOOGLE_CLIENT_IDS = new Set<string>(
+  [
+    firebaseOAuthClientId,
+    process.env.GOOGLE_OAUTH_CLIENT_ID || '',
+    process.env.VITE_GOOGLE_CLIENT_ID || '',
+  ]
+    .map((s) => s.trim())
+    .filter(Boolean)
+);
+
 export interface AuthenticatedRequest extends Request {
   user?: ServerUser;
   permissions?: RolePermissions;
@@ -186,7 +196,7 @@ export async function verifyGoogleIdentityToken(token: string): Promise<{
   displayName?: string;
   photoUrl?: string;
 } | null> {
-  if (!token || !firebaseOAuthClientId) return null;
+  if (!token || ALLOWED_GOOGLE_CLIENT_IDS.size === 0) return null;
   try {
     // JWT credential (Google One Tap / Sign In With Google button)
     if (token.split('.').length === 3) {
@@ -196,7 +206,9 @@ export async function verifyGoogleIdentityToken(token: string): Promise<{
       );
       if (!resp.ok) return null;
       const payload: any = await resp.json();
-      const audOk = payload?.aud === firebaseOAuthClientId || payload?.azp === firebaseOAuthClientId;
+      const audOk =
+        ALLOWED_GOOGLE_CLIENT_IDS.has(String(payload?.aud || '')) ||
+        ALLOWED_GOOGLE_CLIENT_IDS.has(String(payload?.azp || ''));
       const issOk = payload?.iss === 'https://accounts.google.com' || payload?.iss === 'accounts.google.com';
       const verifiedOk = payload?.email_verified === true || payload?.email_verified === 'true';
       const expOk = Number(payload?.exp || 0) * 1000 > Date.now();
@@ -219,7 +231,10 @@ export async function verifyGoogleIdentityToken(token: string): Promise<{
     );
     if (!infoResp.ok) return null;
     const tokenInfo: any = await infoResp.json();
-    if (tokenInfo?.aud !== firebaseOAuthClientId && tokenInfo?.azp !== firebaseOAuthClientId) {
+    if (
+      !ALLOWED_GOOGLE_CLIENT_IDS.has(String(tokenInfo?.aud || '')) &&
+      !ALLOWED_GOOGLE_CLIENT_IDS.has(String(tokenInfo?.azp || ''))
+    ) {
       return null;
     }
     const verifiedOk = tokenInfo?.email_verified === true || tokenInfo?.email_verified === 'true';
