@@ -3,9 +3,10 @@ import path from 'node:path';
 import { Router } from 'express';
 import { GoogleGenAI } from '@google/genai';
 import { QURAN_CACHE_DIR, getDB, safeResolveInDir } from './store.ts';
-import { optionalAuth, requireAuth, type AuthenticatedRequest } from './auth.ts';
+import { requireAuth, type AuthenticatedRequest } from './auth.ts';
 
 const router = Router();
+router.use(requireAuth);
 
 function getQuranAiClient(): GoogleGenAI {
   const apiKey = String(process.env.MANARA_AI_API_KEY || process.env.GEMINI_API_KEY || '').trim();
@@ -110,8 +111,8 @@ router.get('/surahs', async (_req, res) => {
   try {
     const data = await fetchJsonWithCache('surahs_list_v1', 'https://api.alquran.cloud/v1/surah');
     res.json({ surahs: data.data || [] });
-  } catch (err: any) {
-    res.status(502).json({ error: 'تعذر جلب فهرس السور حالياً.', details: err?.message });
+  } catch {
+    res.status(502).json({ error: 'تعذر جلب فهرس السور حالياً.' });
   }
 });
 
@@ -201,8 +202,8 @@ router.get('/surah/:id', async (req, res) => {
         ayahs,
       },
     });
-  } catch (err: any) {
-    res.status(502).json({ error: 'تعذر تحميل نص السورة.', details: err?.message });
+  } catch {
+    res.status(502).json({ error: 'تعذر تحميل نص السورة.' });
   }
 });
 
@@ -285,7 +286,7 @@ router.get('/search', async (req, res) => {
 });
 
 // Deep Ayah Analysis: Word Meanings, Asbab al-Nuzul (with sources), I'rab via Gemini Scholar
-router.post('/ayah-analysis', optionalAuth, async (req: AuthenticatedRequest, res) => {
+router.post('/ayah-analysis', requireAuth, async (req: AuthenticatedRequest, res) => {
   const { surahName, surahNumber, ayahNumber, ayahText, mode } = req.body || {};
   if (!ayahText || !mode) {
     res.status(400).json({ error: 'بيانات الآية مطلوبة.' });
@@ -318,8 +319,8 @@ router.post('/ayah-analysis', optionalAuth, async (req: AuthenticatedRequest, re
     const text = response.text || 'لم يتم توليد استجابة.';
     memoryCache.set(cacheKey, { data: text, expiresAt: Date.now() + 1000 * 60 * 60 * 24 });
     res.json({ analysis: text });
-  } catch (err: any) {
-    res.status(500).json({ error: 'تعذر تحليل الآية بالذكاء الاصطناعي.', details: err?.message });
+  } catch {
+    res.status(500).json({ error: 'تعذر تحليل الآية بالذكاء الاصطناعي.' });
   }
 });
 
@@ -361,8 +362,8 @@ router.post('/recognize', requireAuth, async (req: AuthenticatedRequest, res) =>
       }
     }
     res.json({ transcript, matches });
-  } catch (err: any) {
-    res.status(500).json({ error: 'تعذر التعرف على موضع التلاوة.', details: err?.message });
+  } catch {
+    res.status(500).json({ error: 'تعذر التعرف على موضع التلاوة.' });
   }
 });
 

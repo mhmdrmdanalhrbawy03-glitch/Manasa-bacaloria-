@@ -60,6 +60,7 @@ export interface ServerUser {
   bio: string;
   tier: number; // 1=OWNER, 2..10=Moderators, 0=Member/Student, -1=Teacher
   isTeacher?: boolean;
+  bacTrack?: string;
   roleName: string;
   customRoleId?: string;
   isVerified: boolean;

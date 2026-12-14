@@ -133,6 +133,37 @@ export async function prepareAttachmentForWire(
   };
 }
 
+// Convert and resize an uploaded cover thumbnail into a safe compact JPEG data URL
+export async function prepareCoverImageDataUrl(file: File): Promise<string> {
+  const mime = String(file.type || '').toLowerCase();
+  if (!mime.startsWith('image/') || mime === 'image/svg+xml') {
+    throw new Error('يرجى اختيار صورة غلاف بصيغة PNG أو JPG أو WebP فقط.');
+  }
+  try {
+    const bmp = await createImageBitmap(file);
+    const maxDim = 960;
+    const scale = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bmp.width * scale));
+    canvas.height = Math.max(1, Math.round(bmp.height * scale));
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/jpeg', 0.82);
+    }
+  } catch {
+    // Fallback to raw data URL if small non-SVG image
+  }
+  if (file.size > 1_200_000) {
+    throw new Error('حجم صورة الغلاف كبير؛ يرجى اختيار صورة أصغر.');
+  }
+  const { dataUrl } = await fileToDataUrl(file);
+  if (!/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(dataUrl)) {
+    throw new Error('صيغة صورة الغلاف غير مدعومة.');
+  }
+  return dataUrl;
+}
+
 // Smart upload for Library & Courses: direct server upload for standard payloads,
 // seamless IndexedDB + server metadata registration for large HD videos & huge files.
 export async function uploadMediaSmart(params: {
@@ -140,11 +171,23 @@ export async function uploadMediaSmart(params: {
   title: string;
   category: string;
   stage: string;
+  bacTrack?: string;
+  thumbnailUrl?: string;
   folderId?: string;
   visibility?: string;
   textContent?: string;
 }): Promise<{ file: any }> {
-  const { file, title, category, stage, folderId = 'folder_root', visibility = 'public', textContent = '' } = params;
+  const {
+    file,
+    title,
+    category,
+    stage,
+    bacTrack = 'جميع المسالك',
+    thumbnailUrl = '',
+    folderId = 'folder_root',
+    visibility = 'public',
+    textContent = '',
+  } = params;
   const SERVER_DIRECT_MAX = 2.8 * 1024 * 1024; // Safe below Vercel 4.5MB JSON request ceiling
 
   if (file.size <= SERVER_DIRECT_MAX) {
@@ -159,6 +202,8 @@ export async function uploadMediaSmart(params: {
           base64Data,
           category,
           stage,
+          bacTrack,
+          thumbnailUrl,
           folderId,
           visibility,
           textContent,
@@ -182,6 +227,8 @@ export async function uploadMediaSmart(params: {
       externalLocalUrl: idbUrl,
       category,
       stage,
+      bacTrack,
+      thumbnailUrl,
       folderId,
       visibility,
       textContent,

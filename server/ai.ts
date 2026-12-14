@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { GoogleGenAI, Type } from '@google/genai';
-import { createRateLimiter, optionalAuth, requireAuth, type AuthenticatedRequest } from './auth.ts';
+import { createRateLimiter, requireAuth, type AuthenticatedRequest } from './auth.ts';
 import { getDB, saveDB } from './store.ts';
 
 const router = Router();
 router.use(createRateLimiter('ai', 45, 60 * 1000));
+router.use(requireAuth);
 
 function getAiKey(): string {
   return String(process.env.MANARA_AI_API_KEY || process.env.GEMINI_API_KEY || '').trim();
@@ -101,7 +102,7 @@ function buildMultimodalParts(promptText: string, attachments?: AiAttachmentInpu
 }
 
 // Central AI Assistant, Technical Support, In-Lesson, In-Exam, Quran & Tafsir Scholar
-router.post('/chat', optionalAuth, async (req: AuthenticatedRequest, res) => {
+router.post('/chat', requireAuth, async (req: AuthenticatedRequest, res) => {
   const quota = checkAndIncrementAiQuota(req);
   if (!quota.ok) {
     res.status(429).json({ error: quota.error });
@@ -151,12 +152,12 @@ router.post('/chat', optionalAuth, async (req: AuthenticatedRequest, res) => {
       res.status(503).json({ error: 'مفتاح الذكاء الاصطناعي غير مضبوط على الخادم حالياً.' });
       return;
     }
-    res.status(500).json({ error: 'حدث خطأ أثناء الاتصال بنموذج الذكاء الاصطناعي.', details: err?.message });
+    res.status(500).json({ error: 'حدث خطأ أثناء الاتصال بنموذج الذكاء الاصطناعي.' });
   }
 });
 
 // Summarize text/file or generate mindmap / flashcards
-router.post('/summarize', optionalAuth, async (req: AuthenticatedRequest, res) => {
+router.post('/summarize', requireAuth, async (req: AuthenticatedRequest, res) => {
   const quota = checkAndIncrementAiQuota(req);
   if (!quota.ok) {
     res.status(429).json({ error: quota.error });
@@ -261,7 +262,7 @@ router.post('/summarize', optionalAuth, async (req: AuthenticatedRequest, res) =
     });
     res.json({ result: response.text || '' });
   } catch (err: any) {
-    res.status(500).json({ error: 'تعذر تلخيص المحتوى.', details: err?.message });
+    res.status(500).json({ error: 'تعذر تلخيص المحتوى.' });
   }
 });
 
@@ -303,12 +304,12 @@ router.post('/generate-questions', requireAuth, async (req: AuthenticatedRequest
     });
     res.json({ questions: JSON.parse((response.text || '[]').trim()) });
   } catch (err: any) {
-    res.status(500).json({ error: 'تعذر توليد الأسئلة.', details: err?.message });
+    res.status(500).json({ error: 'تعذر توليد الأسئلة.' });
   }
 });
 
 // Translate content
-router.post('/translate', optionalAuth, async (req: AuthenticatedRequest, res) => {
+router.post('/translate', requireAuth, async (req: AuthenticatedRequest, res) => {
   const quota = checkAndIncrementAiQuota(req);
   if (!quota.ok) {
     res.status(429).json({ error: quota.error });
@@ -326,13 +327,13 @@ router.post('/translate', optionalAuth, async (req: AuthenticatedRequest, res) =
       contents: `ترجم النص التالي إلى اللغة "${targetLanguage || 'الإنجليزية'}" ترجمة دقيقة تحافظ على المصطلحات العلمية:\n\n${String(text).slice(0, 6000)}`,
     });
     res.json({ translatedText: response.text || '' });
-  } catch (err: any) {
-    res.status(500).json({ error: 'تعذر الترجمة حالياً.', details: err?.message });
+  } catch {
+    res.status(500).json({ error: 'تعذر الترجمة حالياً.' });
   }
 });
 
 // Text-to-Speech (TTS)
-router.post('/tts', optionalAuth, async (req: AuthenticatedRequest, res) => {
+router.post('/tts', requireAuth, async (req: AuthenticatedRequest, res) => {
   const db = getDB();
   if (!db.platformConfig.aiSettings.allowVoiceTTS && req.user?.tier !== 1) {
     res.status(403).json({ error: 'خدمة تحويل النص إلى صوت معطلة حالياً.' });
@@ -380,12 +381,12 @@ router.post('/tts', optionalAuth, async (req: AuthenticatedRequest, res) => {
     }
     res.json({ audioBase64: base64Audio, mimeType: 'audio/wav' });
   } catch (err: any) {
-    res.status(500).json({ error: 'تعذر تحويل النص إلى صوت.', details: err?.message });
+    res.status(500).json({ error: 'تعذر تحويل النص إلى صوت.' });
   }
 });
 
 // Speech-to-Text (STT)
-router.post('/transcribe', optionalAuth, async (req: AuthenticatedRequest, res) => {
+router.post('/transcribe', requireAuth, async (req: AuthenticatedRequest, res) => {
   const db = getDB();
   if (!db.platformConfig.aiSettings.allowTranscription && req.user?.tier !== 1) {
     res.status(403).json({ error: 'خدمة تفريغ الصوت معطلة حالياً.' });
@@ -413,8 +414,8 @@ router.post('/transcribe', optionalAuth, async (req: AuthenticatedRequest, res) 
       },
     });
     res.json({ text: response.text || '' });
-  } catch (err: any) {
-    res.status(500).json({ error: 'تعذر تفريغ الصوت إلى نص.', details: err?.message });
+  } catch {
+    res.status(500).json({ error: 'تعذر تفريغ الصوت إلى نص.' });
   }
 });
 
@@ -470,8 +471,8 @@ router.post('/study-plan', requireAuth, async (req: AuthenticatedRequest, res) =
       },
     });
     res.json({ plan: JSON.parse((response.text || '{}').trim()) });
-  } catch (err: any) {
-    res.status(500).json({ error: 'تعذر توليد خطة المذاكرة الذكية.', details: err?.message });
+  } catch {
+    res.status(500).json({ error: 'تعذر توليد خطة المذاكرة الذكية.' });
   }
 });
 

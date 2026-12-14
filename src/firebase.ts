@@ -81,9 +81,94 @@ export async function testConnection(): Promise<boolean> {
   }
 }
 
+let gsiScriptPromise: Promise<void> | null = null;
+
+function loadGsiScript(): Promise<void> {
+  if (typeof window === 'undefined') {
+    return Promise.reject(new Error('المتصفح غير متاح.'));
+  }
+  if ((window as any).google?.accounts?.oauth2) {
+    return Promise.resolve();
+  }
+  if (gsiScriptPromise) return gsiScriptPromise;
+
+  gsiScriptPromise = new Promise<void>((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>('script[data-manara-gsi="1"]');
+    if (existing) {
+      existing.addEventListener('load', () => resolve(), { once: true });
+      existing.addEventListener('error', () => reject(new Error('تعذر تحميل خدمة Google Identity.')), { once: true });
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.dataset.manaraGsi = '1';
+    script.onload = () => resolve();
+    script.onerror = () => {
+      gsiScriptPromise = null;
+      reject(new Error('تعذر تحميل خدمة Google Identity.'));
+    };
+    document.head.appendChild(script);
+  });
+  return gsiScriptPromise;
+}
+
+async function signInWithGoogleGisFallback(): Promise<string> {
+  const clientId = String((firebaseConfig as any).oAuthClientId || '').trim();
+  if (!clientId) {
+    throw new Error('GOOGLE_UNAVAILABLE');
+  }
+  await loadGsiScript();
+  const oauth2 = (window as any).google?.accounts?.oauth2;
+  if (!oauth2?.initTokenClient) {
+    throw new Error('GOOGLE_UNAVAILABLE');
+  }
+
+  return await new Promise<string>((resolve, reject) => {
+    try {
+      const tokenClient = oauth2.initTokenClient({
+        client_id: clientId,
+        scope: 'openid email profile',
+        prompt: 'select_account',
+        callback: (resp: any) => {
+          if (resp?.error) {
+            reject(new Error(String(resp.error_description || resp.error)));
+            return;
+          }
+          if (resp?.access_token) {
+            resolve(String(resp.access_token));
+            return;
+          }
+          reject(new Error('GOOGLE_EMPTY_TOKEN'));
+        },
+        error_callback: (err: any) => {
+          reject(new Error(String(err?.type || err?.message || 'GOOGLE_POPUP_ERROR')));
+        },
+      });
+      tokenClient.requestAccessToken({ prompt: 'select_account' });
+    } catch (e: any) {
+      reject(e);
+    }
+  });
+}
+
 export async function signInWithGoogle(): Promise<string> {
-  const result = await signInWithPopup(auth, googleProvider);
-  return await result.user.getIdToken();
+  try {
+    const result = await signInWithPopup(auth, googleProvider);
+    return await result.user.getIdToken();
+  } catch (err: any) {
+    const code = String(err?.code || err?.message || '').toLowerCase();
+    const shouldTryGis =
+      code.includes('unauthorized-domain') ||
+      code.includes('operation-not-supported') ||
+      code.includes('auth/internal-error');
+
+    if (shouldTryGis) {
+      return await signInWithGoogleGisFallback();
+    }
+    throw err;
+  }
 }
 
 export async function signInWithEmail(email: string, password: string): Promise<string> {

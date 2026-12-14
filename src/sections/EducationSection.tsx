@@ -27,12 +27,15 @@ import {
   Video,
   X,
 } from 'lucide-react';
-import { apiFetch, getApiBaseUrl } from '../lib/api';
+import { apiFetch, withSessionQueryToken } from '../lib/api';
 import { resolveAssetUrl } from '../lib/assets';
-import { resolveMediaPlayableUrl, uploadMediaSmart } from '../lib/mediaStorage';
+import { prepareCoverImageDataUrl, resolveMediaPlayableUrl, uploadMediaSmart } from '../lib/mediaStorage';
+import { sanitizeHttpUrl, sanitizeMediaSrc } from '../lib/urlSafety';
+import sciencesCoverImg from '../assets/images/cover_bac_sciences_1797254821952.jpg';
+import svtEconCoverImg from '../assets/images/cover_bac_svt_econ_1797254823906.jpg';
 import ProtectedVideoPlayer from '../components/ProtectedVideoPlayer';
 import { AnimatedProgressRing, DynamicBackdrop } from '../components/DynamicBackdrop';
-import type { RolePermissions, UserProfile } from '../types';
+import { BAC_TRACKS, type RolePermissions, type UserProfile } from '../types';
 
 interface EducationSectionProps {
   user: UserProfile | null;
@@ -52,10 +55,9 @@ function resolveMediaUrl(raw?: string): string {
   const val = String(raw || '').trim();
   if (!val) return '';
   if (val.startsWith('/api/')) {
-    const base = getApiBaseUrl();
-    return base ? `${base}${val}` : val;
+    return withSessionQueryToken(val);
   }
-  return val;
+  return sanitizeMediaSrc(val) || sanitizeHttpUrl(val, true);
 }
 
 export default function EducationSection({
@@ -83,6 +85,7 @@ export default function EducationSection({
   const [courseSearch, setCourseSearch] = useState('');
   const [subjectFilter, setSubjectFilter] = useState('الكل');
   const [stageFilter, setStageFilter] = useState('الكل');
+  const [bacTrackFilter, setBacTrackFilter] = useState('الكل');
   const [levelFilter, setLevelFilter] = useState('الكل');
   const [onlyMyCourses, setOnlyMyCourses] = useState(false);
   const [selectedCourseId, setSelectedCourseId] = useState<string>('');
@@ -93,8 +96,8 @@ export default function EducationSection({
   const [showAddSubjectForm, setShowAddSubjectForm] = useState(false);
   const [newSubjectForm, setNewSubjectForm] = useState({
     name: '',
-    stage: 'المرحلة الثانوية',
-    grade: 'عام',
+    stage: 'الثانية باكالوريا',
+    grade: 'جميع المسالك',
     description: '',
     accentColor: '#2563EB',
   });
@@ -143,15 +146,18 @@ export default function EducationSection({
   const [newCourseForm, setNewCourseForm] = useState({
     title: '',
     subject: '',
-    stage: 'المرحلة الثانوية',
-    grade: 'الصف الثالث الثانوي',
+    stage: 'الثانية باكالوريا',
+    grade: 'الثانية باكالوريا',
+    bacTrack: user?.bacTrack || 'العلوم الفيزيائية',
     level: 'متوسط',
+    thumbnailUrl: '',
     unitTitle: 'الوحدة الأولى: الأساسيات',
     description: '',
     lessonTitle: '',
     lessonSummary: '',
     durationMin: 20,
     videoUrl: '',
+    lessonThumbnailUrl: '',
   });
   const [courseVideoUploading, setCourseVideoUploading] = useState(false);
 
@@ -161,6 +167,7 @@ export default function EducationSection({
     title: '',
     durationMin: 15,
     videoUrl: '',
+    thumbnailUrl: '',
     summary: '',
   });
   const [lessonVideoUploading, setLessonVideoUploading] = useState(false);
@@ -351,6 +358,7 @@ export default function EducationSection({
     return courses.filter((c) => {
       if (subjectFilter !== 'الكل' && String(c.subject || '').trim() !== subjectFilter) return false;
       if (stageFilter !== 'الكل' && c.stage !== stageFilter) return false;
+      if (bacTrackFilter !== 'الكل' && (c.bacTrack || 'جميع المسالك') !== bacTrackFilter) return false;
       if (levelFilter !== 'الكل' && (c.level || 'متوسط') !== levelFilter) return false;
       if (onlyMyCourses && user) {
         const isEnrolled = Array.isArray(c.enrolledUids) && c.enrolledUids.includes(user.uid);
@@ -358,11 +366,11 @@ export default function EducationSection({
         if (!isEnrolled && !isAuthor) return false;
       }
       if (!q) return true;
-      return `${c.title} ${c.subject || ''} ${c.stage || ''} ${c.grade || ''} ${c.authorName || ''} ${c.description || ''}`
+      return `${c.title} ${c.subject || ''} ${c.stage || ''} ${c.bacTrack || ''} ${c.grade || ''} ${c.authorName || ''} ${c.description || ''}`
         .toLowerCase()
         .includes(q);
     });
-  }, [courses, courseSearch, subjectFilter, stageFilter, levelFilter, onlyMyCourses, user]);
+  }, [courses, courseSearch, subjectFilter, stageFilter, bacTrackFilter, levelFilter, onlyMyCourses, user]);
 
   const getCourseStats = (course: any) => {
     const units = Array.isArray(course?.units) ? course.units : [];
@@ -428,7 +436,9 @@ export default function EducationSection({
         file,
         title: file.name.replace(/\.[^.]+$/, ''),
         category: 'فيديوهات تعليمية',
-        stage: newCourseForm.stage || 'عام',
+        stage: newCourseForm.stage || 'الثانية باكالوريا',
+        bacTrack: newCourseForm.bacTrack || user.bacTrack || 'جميع المسالك',
+        thumbnailUrl: target === 'newCourse' ? newCourseForm.thumbnailUrl : newLessonForm.thumbnailUrl,
         folderId: 'folder_root',
         visibility: 'public',
       });
@@ -438,7 +448,7 @@ export default function EducationSection({
       } else {
         setNewLessonForm((prev) => ({ ...prev, videoUrl: url }));
       }
-      setStatusMsg('تم رفع ملف الفيديو المحمي بدون قيود حجم وربطه بالدرس بنجاح.');
+      setStatusMsg('تم رفع ملف الفيديو المحمي وربطه بالدرس بنجاح.');
     } catch (err: any) {
       setStatusMsg(err.message || 'تعذر رفع ملف الفيديو.');
     } finally {
@@ -447,8 +457,30 @@ export default function EducationSection({
     }
   };
 
+  const handleUploadThumbnailImage = async (file: File, target: 'newCourse' | 'newLesson') => {
+    try {
+      const dataUrl = await prepareCoverImageDataUrl(file);
+      if (target === 'newCourse') {
+        setNewCourseForm((prev) => ({ ...prev, thumbnailUrl: dataUrl, lessonThumbnailUrl: dataUrl }));
+      } else {
+        setNewLessonForm((prev) => ({ ...prev, thumbnailUrl: dataUrl }));
+      }
+      setStatusMsg('تم تجهيز صورة الغلاف وحفظها بنجاح.');
+    } catch (err: any) {
+      setStatusMsg(err.message || 'تعذر قراءة صورة الغلاف.');
+    }
+  };
+
   const handleCreateCourse = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (newCourseForm.videoUrl.trim() && !sanitizeHttpUrl(newCourseForm.videoUrl, true)) {
+      setStatusMsg('يرجى إدخال رابط فيديو صحيح يبدأ بـ https:// أو http://.');
+      return;
+    }
+    if (newCourseForm.thumbnailUrl.trim() && !sanitizeMediaSrc(newCourseForm.thumbnailUrl)) {
+      setStatusMsg('يرجى إدخال رابط صورة غلاف صحيح يبدأ بـ https:// أو رفع صورة.');
+      return;
+    }
     try {
       const res = await apiFetch('/api/platform/education/courses', {
         method: 'POST',
@@ -457,15 +489,18 @@ export default function EducationSection({
       setNewCourseForm({
         title: '',
         subject: '',
-        stage: 'المرحلة الثانوية',
-        grade: 'الصف الثالث الثانوي',
+        stage: 'الثانية باكالوريا',
+        grade: 'الثانية باكالوريا',
+        bacTrack: user?.bacTrack || 'العلوم الفيزيائية',
         level: 'متوسط',
+        thumbnailUrl: '',
         unitTitle: 'الوحدة الأولى: الأساسيات',
         description: '',
         lessonTitle: '',
         lessonSummary: '',
         durationMin: 20,
         videoUrl: '',
+        lessonThumbnailUrl: '',
       });
       setShowCreateCoursePanel(false);
       setStatusMsg('تم نشر الكورس الأكاديمي بنجاح.');
@@ -483,6 +518,14 @@ export default function EducationSection({
   const handleAddLesson = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedCourse) return;
+    if (newLessonForm.videoUrl.trim() && !sanitizeHttpUrl(newLessonForm.videoUrl, true)) {
+      setStatusMsg('يرجى إدخال رابط فيديو صحيح يبدأ بـ https:// أو http://.');
+      return;
+    }
+    if (newLessonForm.thumbnailUrl.trim() && !sanitizeMediaSrc(newLessonForm.thumbnailUrl)) {
+      setStatusMsg('يرجى إدخال رابط صورة غلاف صحيح.');
+      return;
+    }
     try {
       const res = await apiFetch(`/api/platform/education/courses/${selectedCourse.id}/lessons`, {
         method: 'POST',
@@ -494,6 +537,7 @@ export default function EducationSection({
         title: '',
         durationMin: 15,
         videoUrl: '',
+        thumbnailUrl: '',
         summary: '',
       });
       setShowAddLessonForm(false);
@@ -545,12 +589,13 @@ export default function EducationSection({
   const handleCreateStarterSubjects = async () => {
     if (!user) return onRequireAuth();
     const starter = [
-      { name: 'اللغة العربية', stage: 'المرحلة الثانوية', grade: 'عام', accentColor: '#059669' },
-      { name: 'الرياضيات', stage: 'المرحلة الثانوية', grade: 'عام', accentColor: '#2563EB' },
-      { name: 'الفيزياء', stage: 'المرحلة الثانوية', grade: 'علمي', accentColor: '#7C3AED' },
-      { name: 'الكيمياء', stage: 'المرحلة الثانوية', grade: 'علمي', accentColor: '#D97706' },
-      { name: 'الأحياء', stage: 'المرحلة الثانوية', grade: 'علمي', accentColor: '#16A34A' },
-      { name: 'اللغة الإنجليزية', stage: 'المرحلة الثانوية', grade: 'عام', accentColor: '#0284C7' },
+      { name: 'الرياضيات', stage: 'الثانية باكالوريا', grade: 'العلوم الرياضية والفيزيائية', accentColor: '#2563EB' },
+      { name: 'الفيزياء والكيمياء', stage: 'الثانية باكالوريا', grade: 'المسالك العلمية', accentColor: '#7C3AED' },
+      { name: 'علوم الحياة والأرض', stage: 'الثانية باكالوريا', grade: 'SVT / العلوم الفيزيائية', accentColor: '#16A34A' },
+      { name: 'الفلسفة', stage: 'الثانية باكالوريا', grade: 'جميع المسالك', accentColor: '#D97706' },
+      { name: 'اللغة العربية', stage: 'الثانية باكالوريا', grade: 'الآداب والعلوم', accentColor: '#059669' },
+      { name: 'التربية الإسلامية', stage: 'الثانية باكالوريا', grade: 'جميع المسالك', accentColor: '#0F766E' },
+      { name: 'اللغة الإنجليزية', stage: 'الثانية باكالوريا', grade: 'جميع المسالك', accentColor: '#0284C7' },
     ];
     try {
       for (const item of starter) {
@@ -559,10 +604,10 @@ export default function EducationSection({
           body: JSON.stringify(item),
         });
       }
-      setStatusMsg('تمت إضافة حزمة المواد الأساسية بنجاح، ويمكنك تعديلها أو إضافة مواد جديدة بحرية.');
+      setStatusMsg('تمت إضافة حزمة مواد الثانية باكالوريا بنجاح، ويمكنك تخصيصها بحرية.');
       loadOverview();
     } catch (err: any) {
-      setStatusMsg(err.message || 'تعذر إضافة المواد الأساسية.');
+      setStatusMsg(err.message || 'تعذر إضافة مواد الباكالوريا.');
     }
   };
 
@@ -743,12 +788,12 @@ export default function EducationSection({
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="space-y-1.5">
               <div className="inline-flex items-center gap-2 rounded-lg border border-sky-400/35 bg-[#0B1F3A]/85 px-2.5 py-1 text-[11px] font-bold text-sky-300 backdrop-blur-sm">
-                <span>القسم الثاني</span>
+                <span>منصة تعليمية فائقة الجودة</span>
                 <span>·</span>
-                <span>نظام المواد الدراسية والكورسات الأكاديمية والأكاديمية الذكية</span>
+                <span>أكاديمية الثانية باكالوريا والكورسات الذكية</span>
               </div>
               <h1 className="text-2xl sm:text-4xl font-extrabold text-white">
-                أكاديمية المنارة والمواد والكورسات
+                أكاديمية المنارة للثانية باكالوريا
               </h1>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -865,7 +910,7 @@ export default function EducationSection({
                           onClick={handleCreateStarterSubjects}
                           className="px-3 py-2 rounded-xl bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/70 border border-blue-200 dark:border-blue-800 text-blue-800 dark:text-sky-300 text-xs font-bold whitespace-nowrap shrink-0 transition"
                         >
-                          + إضافة حزمة المواد الأساسية
+                          + إضافة مواد الثانية باكالوريا
                         </button>
                       )}
                       <button
@@ -996,6 +1041,18 @@ export default function EducationSection({
 
                     <div className="flex flex-wrap items-center gap-2">
                       <select
+                        value={bacTrackFilter}
+                        onChange={(e) => setBacTrackFilter(e.target.value)}
+                        aria-label="تصفية حسب مسلك الباكالوريا"
+                        className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#081428] border border-slate-200 dark:border-slate-700 text-xs font-semibold text-[#0B1F3A] dark:text-slate-100"
+                      >
+                        <option value="الكل">المسلك: الكل</option>
+                        {BAC_TRACKS.map((tr) => (
+                          <option key={tr} value={tr}>{tr}</option>
+                        ))}
+                      </select>
+
+                      <select
                         value={stageFilter}
                         onChange={(e) => setStageFilter(e.target.value)}
                         className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#081428] border border-slate-200 dark:border-slate-700 text-xs font-semibold text-[#0B1F3A] dark:text-slate-100"
@@ -1095,18 +1152,20 @@ export default function EducationSection({
                       </div>
 
                       <div className="grid sm:grid-cols-3 gap-2.5 text-xs">
+                        <select
+                          value={newCourseForm.bacTrack}
+                          onChange={(e) => setNewCourseForm({ ...newCourseForm, bacTrack: e.target.value })}
+                          className="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081428] dark:text-slate-100 font-semibold"
+                        >
+                          {BAC_TRACKS.map((tr) => (
+                            <option key={tr} value={tr}>الشعبة: {tr}</option>
+                          ))}
+                        </select>
                         <input
                           type="text"
                           value={newCourseForm.stage}
                           onChange={(e) => setNewCourseForm({ ...newCourseForm, stage: e.target.value })}
-                          placeholder="المرحلة الدراسية"
-                          className="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081428] dark:text-slate-100"
-                        />
-                        <input
-                          type="text"
-                          value={newCourseForm.grade}
-                          onChange={(e) => setNewCourseForm({ ...newCourseForm, grade: e.target.value })}
-                          placeholder="الصف / المسار"
+                          placeholder="المستوى (مثلاً: الثانية باكالوريا)"
                           className="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081428] dark:text-slate-100"
                         />
                         <input
@@ -1116,6 +1175,59 @@ export default function EducationSection({
                           placeholder="عنوان الوحدة الأولى"
                           className="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081428] dark:text-slate-100"
                         />
+                      </div>
+
+                      {/* Course Cover Image URL or Upload */}
+                      <div className="rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-[#081428]/80 p-3 space-y-2 text-xs">
+                        <div className="font-bold text-slate-700 dark:text-slate-200">
+                          صورة غلاف الكورس (اختياري — رابط صورة أو رفع من جهازك)
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            type="url"
+                            dir="ltr"
+                            value={newCourseForm.thumbnailUrl.startsWith('data:') ? '' : newCourseForm.thumbnailUrl}
+                            onChange={(e) =>
+                              setNewCourseForm({
+                                ...newCourseForm,
+                                thumbnailUrl: e.target.value,
+                                lessonThumbnailUrl: e.target.value,
+                              })
+                            }
+                            placeholder="https://example.com/course-cover.jpg"
+                            className="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1E3A] dark:text-slate-100 text-left"
+                          />
+                          <label className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold cursor-pointer whitespace-nowrap shrink-0">
+                            رفع صورة غلاف
+                            <input
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp,image/gif"
+                              className="hidden"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (file) handleUploadThumbnailImage(file, 'newCourse');
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
+                          {newCourseForm.thumbnailUrl && (
+                            <button
+                              type="button"
+                              onClick={() => setNewCourseForm({ ...newCourseForm, thumbnailUrl: '', lessonThumbnailUrl: '' })}
+                              className="px-2.5 py-2 rounded-xl border border-rose-300 text-rose-600 dark:text-rose-300 font-semibold"
+                            >
+                              إزالة
+                            </button>
+                          )}
+                        </div>
+                        {sanitizeMediaSrc(newCourseForm.thumbnailUrl) && (
+                          <img
+                            src={sanitizeMediaSrc(newCourseForm.thumbnailUrl)}
+                            alt="معاينة الغلاف"
+                            referrerPolicy="no-referrer"
+                            className="h-24 w-44 rounded-xl object-cover border border-slate-300 dark:border-slate-700"
+                          />
+                        )}
                       </div>
 
                       <textarea
@@ -1151,7 +1263,7 @@ export default function EducationSection({
                           type="text"
                           value={newCourseForm.videoUrl}
                           onChange={(e) => setNewCourseForm({ ...newCourseForm, videoUrl: e.target.value })}
-                          placeholder="رابط فيديو الدرس المباشر (أو ارفع ملف فيديو من جهازك)..."
+                          placeholder="رابط فيديو مباشر (MP4 / YouTube / Vimeo / Drive) أو ارفع من جهازك..."
                           dir="ltr"
                           className="flex-1 min-w-[220px] px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081428] dark:text-slate-100 text-left"
                         />
@@ -1220,27 +1332,44 @@ export default function EducationSection({
                     {visibleCourses.map((c) => {
                       const stats = getCourseStats(c);
                       const isEnrolled = Boolean(user && ((c.enrolledUids || []).includes(user.uid) || c.authorUid === user.uid));
+                      const fallbackCover =
+                        String(c.bacTrack || c.subject || '').includes('الحياة') ||
+                        String(c.bacTrack || c.subject || '').includes('اقتصاد') ||
+                        String(c.bacTrack || c.subject || '').includes('آداب')
+                          ? svtEconCoverImg
+                          : sciencesCoverImg;
+                      const cardCover = resolveMediaUrl(c.thumbnailUrl) || fallbackCover;
                       return (
                         <div
                           key={c.id}
-                          className="bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-700/70 hover:border-blue-400 dark:hover:border-sky-400 rounded-2xl p-5 flex flex-col justify-between gap-4 transition-all shadow-sm hover:shadow-md"
+                          className="bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-700/70 hover:border-blue-400 dark:hover:border-sky-400 rounded-2xl overflow-hidden flex flex-col justify-between gap-4 transition-all shadow-sm hover:shadow-md"
                         >
-                          <div className="space-y-3">
-                            <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
-                              <span className="px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-sky-300 border border-blue-200 dark:border-blue-800/70">
-                                {c.subject || c.stage}
-                              </span>
-                              <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#081428] text-slate-700 dark:text-slate-300">
-                                {c.level || 'متوسط'}
-                              </span>
+                          <div className="relative aspect-video w-full overflow-hidden bg-slate-900">
+                            <img
+                              src={cardCover}
+                              alt={c.title}
+                              loading="lazy"
+                              referrerPolicy="no-referrer"
+                              onError={(e) => {
+                                e.currentTarget.src = fallbackCover;
+                              }}
+                              className="h-full w-full object-cover"
+                            />
+                            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-transparent to-transparent" />
+                            <div className="absolute bottom-2.5 inset-x-3 flex items-center justify-between text-[11px] font-bold text-white">
+                              <span className="truncate">{c.subject || c.stage}</span>
+                              <span className="font-mono-num text-amber-300 shrink-0">{c.level || 'متوسط'}</span>
                             </div>
+                          </div>
 
+                          <div className="px-5 pb-5 space-y-3 flex-1 flex flex-col justify-between">
+                            <div className="space-y-3">
                             <div>
                               <h3 dir="auto" className="font-extrabold text-base text-[#0B1F3A] dark:text-white leading-snug bidi-safe">
                                 {c.title}
                               </h3>
                               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                                {c.stage} · {c.grade}
+                                {c.bacTrack || c.stage} · {c.grade}
                               </p>
                               {c.description && (
                                 <p dir="auto" className="text-xs text-slate-600 dark:text-slate-300 mt-2 line-clamp-2 leading-relaxed bidi-safe">
@@ -1304,6 +1433,7 @@ export default function EducationSection({
                                 <Trash2 className="w-4 h-4" />
                               </button>
                             )}
+                          </div>
                           </div>
                         </div>
                       );
@@ -1430,10 +1560,33 @@ export default function EducationSection({
                               type="text"
                               value={newLessonForm.videoUrl}
                               onChange={(e) => setNewLessonForm({ ...newLessonForm, videoUrl: e.target.value })}
-                              placeholder="رابط الفيديو..."
+                              placeholder="رابط الفيديو (YouTube/MP4/Drive)..."
                               dir="ltr"
                               className="flex-1 px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1E3A] dark:text-slate-100 text-left"
                             />
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="url"
+                              dir="ltr"
+                              value={newLessonForm.thumbnailUrl.startsWith('data:') ? '' : newLessonForm.thumbnailUrl}
+                              onChange={(e) => setNewLessonForm({ ...newLessonForm, thumbnailUrl: e.target.value })}
+                              placeholder="رابط صورة غلاف الدرس (اختياري)..."
+                              className="flex-1 px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1E3A] dark:text-slate-100 text-left"
+                            />
+                            <label className="px-2.5 py-2 rounded-lg bg-amber-500 text-slate-950 font-bold cursor-pointer whitespace-nowrap shrink-0">
+                              غلاف
+                              <input
+                                type="file"
+                                accept="image/png,image/jpeg,image/webp,image/gif"
+                                className="hidden"
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0];
+                                  if (file) handleUploadThumbnailImage(file, 'newLesson');
+                                  e.target.value = '';
+                                }}
+                              />
+                            </label>
                           </div>
                           <label className="w-full px-3 py-2 rounded-lg bg-slate-800 dark:bg-blue-600 text-white font-semibold cursor-pointer flex items-center justify-center gap-1.5">
                             <Upload className="w-3.5 h-3.5" />
@@ -1553,6 +1706,7 @@ export default function EducationSection({
                           {selectedLesson.videoUrl ? (
                             <ProtectedVideoPlayer
                               src={resolvedLessonVideoSrc || resolveMediaUrl(selectedLesson.videoUrl)}
+                              poster={resolveMediaUrl(selectedLesson.thumbnailUrl || selectedCourse.thumbnailUrl)}
                               title={`${selectedCourse.title} — ${selectedLesson.title}`}
                               storageKey={`manara_video_pos_${selectedLesson.id}`}
                               viewerName={user?.displayName || 'طالب / زائر المنارة'}

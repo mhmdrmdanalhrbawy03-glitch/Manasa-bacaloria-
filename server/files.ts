@@ -1,10 +1,12 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { Router } from 'express';
-import { optionalAuth, requireAuth, type AuthenticatedRequest } from './auth.ts';
+import { createRateLimiter, requireAuth, type AuthenticatedRequest } from './auth.ts';
+import { inferMimeTypeFromUrl, validateSafeExternalUrl, validateSafeThumbnailUrl } from './security.ts';
 import { UPLOADS_DIR, getDB, safeResolveInDir, saveDB } from './store.ts';
 
 const router = Router();
+const uploadRateLimiter = createRateLimiter('files_upload', 40, 5 * 60 * 1000);
 
 const ALLOWED_MIME_TYPES = new Set([
   'application/pdf',
@@ -24,7 +26,6 @@ const ALLOWED_MIME_TYPES = new Set([
   'image/webp',
   'image/gif',
   'image/bmp',
-  'image/svg+xml',
   'image/heic',
   'video/mp4',
   'video/webm',
@@ -48,24 +49,26 @@ const ALLOWED_MIME_TYPES = new Set([
 function isMimeAllowed(mime: string): boolean {
   const clean = String(mime || '').toLowerCase().trim();
   if (!clean) return true;
+  if (clean === 'image/svg+xml' || clean === 'text/html') return false;
   if (ALLOWED_MIME_TYPES.has(clean)) return true;
   return (
-    clean.startsWith('image/') ||
+    (clean.startsWith('image/') && clean !== 'image/svg+xml') ||
     clean.startsWith('video/') ||
     clean.startsWith('audio/') ||
     clean.startsWith('text/')
   );
 }
 
-// List files with filtering, pagination, and in-content search
-router.get('/', optionalAuth, (req: AuthenticatedRequest, res) => {
+// List files (requires authenticated session)
+router.get('/', requireAuth, (req: AuthenticatedRequest, res) => {
   const db = getDB();
-  const uid = req.user?.uid || '';
+  const uid = req.user!.uid;
   const isMod = Boolean(req.user && req.user.tier >= 1 && req.user.tier <= 6);
 
   const q = String(req.query.q || '').trim().toLowerCase();
   const category = String(req.query.category || '').trim();
   const stage = String(req.query.stage || '').trim();
+  const bacTrack = String(req.query.bacTrack || '').trim();
   const folderId = String(req.query.folderId || '').trim();
   const onlyFavorites = req.query.favorites === 'true';
   const page = Math.max(1, Number(req.query.page) || 1);
@@ -79,10 +82,11 @@ router.get('/', optionalAuth, (req: AuthenticatedRequest, res) => {
   const filtered = visible.filter((f) => {
     if (category && category !== 'الكل' && f.category !== category) return false;
     if (stage && stage !== 'الكل' && f.stage !== stage) return false;
+    if (bacTrack && bacTrack !== 'الكل' && (f.bacTrack || 'جميع المسالك') !== bacTrack) return false;
     if (folderId && folderId !== 'all' && f.folderId !== folderId) return false;
     if (onlyFavorites && !(f.favoritedBy || []).includes(uid)) return false;
     if (q) {
-      const hay = `${f.title} ${f.category} ${f.stage} ${f.textPreview || ''}`.toLowerCase();
+      const hay = `${f.title} ${f.category} ${f.stage} ${f.bacTrack || ''} ${f.textPreview || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -116,44 +120,77 @@ router.post('/folders', requireAuth, (req: AuthenticatedRequest, res) => {
   res.status(201).json({ folder });
 });
 
-// Upload file (no artificial file size or quota restrictions)
-router.post('/upload', requireAuth, (req: AuthenticatedRequest, res) => {
+// Upload file or add direct external link (supports cover thumbnail + 2ème Bac track)
+router.post('/upload', requireAuth, uploadRateLimiter, (req: AuthenticatedRequest, res) => {
   const {
     title,
     fileName,
     mimeType,
     base64Data,
     externalLocalUrl,
+    externalUrl,
+    thumbnailUrl,
+    sourceType,
     sizeBytes: reportedSizeBytes,
     category,
     stage,
+    bacTrack,
     folderId,
     visibility,
     textContent,
   } = req.body || {};
-  const cleanMime = String(mimeType || 'application/octet-stream').trim();
-  if (!title || (!base64Data && !externalLocalUrl)) {
-    res.status(400).json({ error: 'بيانات الملف مطلوبة.' });
+
+  const cleanTitle = String(title || '').trim().slice(0, 180);
+  if (!cleanTitle) {
+    res.status(400).json({ error: 'عنوان الملف أو الفيديو مطلوب.' });
     return;
   }
-  if (!isMimeAllowed(cleanMime)) {
-    res.status(400).json({ error: 'صيغة الملف غير مسموح بها أمنياً.' });
-    return;
+
+  let validatedThumbnail = '';
+  if (thumbnailUrl) {
+    const safeThumb = validateSafeThumbnailUrl(thumbnailUrl);
+    if (safeThumb === null) {
+      res.status(400).json({ error: 'رابط أو صيغة صورة الغلاف غير آمنة أو غير مدعومة.' });
+      return;
+    }
+    validatedThumbnail = safeThumb;
   }
 
   const db = getDB();
   const user = db.users[req.user!.uid];
   const id = `file_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
-  const ext = String(fileName || 'file.bin').split('.').pop()?.replace(/[^a-zA-Z0-9]/g, '').slice(0, 10) || 'bin';
-  const storedName = `${id}.${ext}`;
 
-  let actualBytes = Number(reportedSizeBytes) || 0;
+  let actualBytes = Math.max(0, Number(reportedSizeBytes) || 0);
   let extractedPreview = String(textContent || '').slice(0, 10000);
   let resolvedDownloadUrl = `/api/files/${id}/content`;
+  let cleanMime = String(mimeType || '').trim();
+  let finalSourceType: 'upload' | 'url' = 'upload';
+  let storedName = `${id}.bin`;
 
-  if (externalLocalUrl && String(externalLocalUrl).startsWith('idb://')) {
+  if (externalUrl || sourceType === 'url') {
+    const safeExternal = validateSafeExternalUrl(externalUrl, false);
+    if (!safeExternal) {
+      res.status(400).json({ error: 'الرابط المباشر غير صالح. يجب استخدام رابط يبدأ بـ https:// أو http:// لموقع خارجي موثوق.' });
+      return;
+    }
+    finalSourceType = 'url';
+    resolvedDownloadUrl = safeExternal;
+    actualBytes = 0;
+    cleanMime = cleanMime || inferMimeTypeFromUrl(safeExternal, 'application/octet-stream');
+    storedName = `${id}.url`;
+  } else if (externalLocalUrl && String(externalLocalUrl).startsWith('idb://')) {
     resolvedDownloadUrl = String(externalLocalUrl);
-  } else {
+    cleanMime = cleanMime || 'application/octet-stream';
+    const ext = String(fileName || 'file.bin').split('.').pop()?.replace(/[^a-zA-Z0-9]/g, '').slice(0, 10) || 'bin';
+    storedName = `${id}.${ext}`;
+  } else if (base64Data) {
+    cleanMime = cleanMime || 'application/octet-stream';
+    if (!isMimeAllowed(cleanMime)) {
+      res.status(400).json({ error: 'صيغة الملف غير مسموح بها أمنياً.' });
+      return;
+    }
+    const ext = String(fileName || 'file.bin').split('.').pop()?.replace(/[^a-zA-Z0-9]/g, '').slice(0, 10) || 'bin';
+    storedName = `${id}.${ext}`;
     const buffer = Buffer.from(String(base64Data || ''), 'base64');
     actualBytes = buffer.byteLength;
     const targetPath = safeResolveInDir(UPLOADS_DIR, storedName);
@@ -161,19 +198,30 @@ router.post('/upload', requireAuth, (req: AuthenticatedRequest, res) => {
     if (!extractedPreview && (cleanMime === 'text/plain' || cleanMime === 'text/markdown' || cleanMime === 'text/csv')) {
       extractedPreview = buffer.toString('utf8').slice(0, 10000);
     }
+  } else {
+    res.status(400).json({ error: 'يرجى إرفاق ملف أو إدخال رابط مباشر صالح.' });
+    return;
+  }
+
+  if (!isMimeAllowed(cleanMime)) {
+    res.status(400).json({ error: 'صيغة الملف غير مسموح بها أمنياً.' });
+    return;
   }
 
   const record = {
     id,
-    title: String(title).slice(0, 180),
-    fileName: String(fileName || storedName).slice(0, 180),
+    title: cleanTitle,
+    fileName: String(fileName || cleanTitle).slice(0, 180),
     storedName,
-    category: String(category || 'ملفات تعليمية').slice(0, 64),
-    stage: String(stage || 'عام').slice(0, 64),
+    sourceType: finalSourceType,
+    category: String(category || (cleanMime.startsWith('video/') ? 'فيديوهات تعليمية' : 'ملفات تعليمية')).slice(0, 64),
+    stage: String(stage || 'الثانية باكالوريا').slice(0, 64),
+    bacTrack: String(bacTrack || 'جميع المسالك').slice(0, 64),
     folderId: String(folderId || 'folder_root'),
     mimeType: cleanMime,
     sizeBytes: actualBytes,
     textPreview: extractedPreview,
+    thumbnailUrl: validatedThumbnail,
     ownerUid: req.user!.uid,
     ownerName: req.user!.displayName,
     ownerAiId: req.user!.aiId,
@@ -186,7 +234,7 @@ router.post('/upload', requireAuth, (req: AuthenticatedRequest, res) => {
   };
 
   db.files.unshift(record);
-  if (user) {
+  if (user && actualBytes > 0) {
     user.storageUsedBytes += actualBytes;
     user.updatedAt = new Date().toISOString();
   }
@@ -194,7 +242,7 @@ router.post('/upload', requireAuth, (req: AuthenticatedRequest, res) => {
   res.status(201).json({ file: record });
 });
 
-// Toggle favorite or mark recent
+// Toggle favorite
 router.post('/:id/favorite', requireAuth, (req: AuthenticatedRequest, res) => {
   const db = getDB();
   const file = db.files.find((f) => f.id === req.params.id);
@@ -211,18 +259,32 @@ router.post('/:id/favorite', requireAuth, (req: AuthenticatedRequest, res) => {
   res.json({ favorited: idx < 0, favoritedBy: file.favoritedBy });
 });
 
-// Preview or Download file content safely
-router.get('/:id/content', optionalAuth, (req: AuthenticatedRequest, res) => {
+// Preview or Download file content safely (requires authentication)
+router.get('/:id/content', requireAuth, (req: AuthenticatedRequest, res) => {
   const db = getDB();
   const file = db.files.find((f) => f.id === req.params.id);
   if (!file) {
     res.status(404).json({ error: 'الملف غير موجود.' });
     return;
   }
-  const uid = req.user?.uid || '';
+  const uid = req.user!.uid;
   const isMod = Boolean(req.user && req.user.tier >= 1 && req.user.tier <= 6);
   if (file.visibility === 'private' && file.ownerUid !== uid && !isMod) {
     res.status(403).json({ error: 'لا تملك صلاحية الوصول لهذا الملف الخاص.' });
+    return;
+  }
+
+  if (file.sourceType === 'url' && typeof file.downloadUrl === 'string') {
+    const safeRedirect = validateSafeExternalUrl(file.downloadUrl, false);
+    if (!safeRedirect) {
+      res.status(400).json({ error: 'الرابط الخارجي غير صالح.' });
+      return;
+    }
+    if (req.query.download === '1') {
+      file.downloadsCount = (file.downloadsCount || 0) + 1;
+      saveDB(db);
+    }
+    res.redirect(302, safeRedirect);
     return;
   }
 
@@ -247,7 +309,7 @@ router.get('/:id/content', optionalAuth, (req: AuthenticatedRequest, res) => {
   }
 });
 
-// Update file metadata (title / visibility / category)
+// Update file metadata (title / visibility / category / thumbnail / bacTrack)
 router.patch('/:id', requireAuth, (req: AuthenticatedRequest, res) => {
   const db = getDB();
   const file = db.files.find((f) => f.id === req.params.id);
@@ -260,7 +322,7 @@ router.patch('/:id', requireAuth, (req: AuthenticatedRequest, res) => {
     res.status(403).json({ error: 'ليس لديك صلاحية تعديل هذا الملف.' });
     return;
   }
-  const { title, visibility, category } = req.body || {};
+  const { title, visibility, category, thumbnailUrl, bacTrack } = req.body || {};
   if (typeof title === 'string' && title.trim().length > 0) {
     file.title = title.trim().slice(0, 180);
   }
@@ -269,6 +331,17 @@ router.patch('/:id', requireAuth, (req: AuthenticatedRequest, res) => {
   }
   if (typeof category === 'string' && category.trim().length > 0) {
     file.category = category.trim().slice(0, 64);
+  }
+  if (typeof bacTrack === 'string' && bacTrack.trim().length > 0) {
+    file.bacTrack = bacTrack.trim().slice(0, 64);
+  }
+  if (typeof thumbnailUrl === 'string') {
+    const safeThumb = validateSafeThumbnailUrl(thumbnailUrl);
+    if (safeThumb === null) {
+      res.status(400).json({ error: 'صيغة صورة الغلاف غير صالحة.' });
+      return;
+    }
+    file.thumbnailUrl = safeThumb;
   }
   saveDB(db);
   res.json({ file });

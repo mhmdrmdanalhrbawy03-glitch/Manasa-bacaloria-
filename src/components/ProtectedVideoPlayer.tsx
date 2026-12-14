@@ -16,6 +16,8 @@ import {
   VolumeX,
 } from 'lucide-react';
 
+import { getVideoEmbedInfo, sanitizeMediaSrc } from '../lib/urlSafety';
+
 export interface VideoTimelineNote {
   time: string;
   seconds?: number;
@@ -24,6 +26,7 @@ export interface VideoTimelineNote {
 
 interface ProtectedVideoPlayerProps {
   src: string;
+  poster?: string;
   title?: string;
   storageKey?: string;
   viewerName?: string;
@@ -43,6 +46,7 @@ function formatClock(sec: number): string {
 
 export default function ProtectedVideoPlayer({
   src,
+  poster,
   title,
   storageKey,
   viewerName = 'زائر المنصة',
@@ -55,6 +59,9 @@ export default function ProtectedVideoPlayer({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const internalVideoRef = useRef<HTMLVideoElement | null>(null);
   const videoEl = () => videoRefExternal?.current || internalVideoRef.current;
+  const embedInfo = getVideoEmbedInfo(src);
+  const isEmbed = embedInfo.kind === 'iframe';
+  const safePoster = sanitizeMediaSrc(poster);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -231,49 +238,65 @@ export default function ProtectedVideoPlayer({
 
       {/* Video Surface + Anti-Piracy Watermark */}
       <div className="relative bg-black">
-        <video
-          ref={(el) => {
-            internalVideoRef.current = el;
-            if (videoRefExternal) videoRefExternal.current = el;
-          }}
-          src={src}
-          playsInline
-          preload="metadata"
-          controlsList="nodownload noplaybackrate"
-          disablePictureInPicture
-          onClick={togglePlay}
-          onPlay={() => setIsPlaying(true)}
-          onPause={() => setIsPlaying(false)}
-          onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
-          onTimeUpdate={(e) => {
-            const t = e.currentTarget.currentTime;
-            if (loopA !== null && loopB !== null && loopB > loopA && t >= loopB) {
-              e.currentTarget.currentTime = loopA;
-              setCurrentTime(loopA);
-              return;
-            }
-            setCurrentTime(t);
-            if (storageKey && t > 1) {
-              localStorage.setItem(storageKey, String(t));
-            }
-          }}
-          className={`w-full cursor-pointer object-contain bg-black transition-all ${
-            isFullscreen ? 'h-[calc(100vh-110px)]' : theaterMode ? 'max-h-[70vh]' : 'max-h-96'
-          }`}
-        />
+        {isEmbed ? (
+          <iframe
+            src={embedInfo.src}
+            title={title || 'درس مرئي محمي'}
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
+            className={`w-full border-0 bg-black ${
+              isFullscreen ? 'h-[calc(100vh-110px)]' : theaterMode ? 'h-[70vh]' : 'aspect-video min-h-[260px] max-h-[460px]'
+            }`}
+          />
+        ) : (
+          <>
+            <video
+              ref={(el) => {
+                internalVideoRef.current = el;
+                if (videoRefExternal) videoRefExternal.current = el;
+              }}
+              src={embedInfo.src || src}
+              poster={safePoster || undefined}
+              playsInline
+              preload="metadata"
+              controlsList="nodownload noplaybackrate"
+              disablePictureInPicture
+              onClick={togglePlay}
+              onPlay={() => setIsPlaying(true)}
+              onPause={() => setIsPlaying(false)}
+              onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
+              onTimeUpdate={(e) => {
+                const t = e.currentTarget.currentTime;
+                if (loopA !== null && loopB !== null && loopB > loopA && t >= loopB) {
+                  e.currentTarget.currentTime = loopA;
+                  setCurrentTime(loopA);
+                  return;
+                }
+                setCurrentTime(t);
+                if (storageKey && t > 1) {
+                  localStorage.setItem(storageKey, String(t));
+                }
+              }}
+              className={`w-full cursor-pointer object-contain bg-black transition-all ${
+                isFullscreen ? 'h-[calc(100vh-110px)]' : theaterMode ? 'max-h-[70vh]' : 'max-h-96'
+              }`}
+            />
 
-        {/* Transparent Interactive Overlay Guard + Center Play Trigger */}
-        {!isPlaying && (
-          <button
-            type="button"
-            onClick={togglePlay}
-            aria-label="تشغيل الفيديو"
-            className="absolute inset-0 flex items-center justify-center bg-black/35 transition hover:bg-black/25"
-          >
-            <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-amber-400/60 bg-slate-950/85 text-amber-300 shadow-2xl backdrop-blur-md">
-              <Play className="h-7 w-7 fill-current" />
-            </div>
-          </button>
+            {/* Transparent Interactive Overlay Guard + Center Play Trigger */}
+            {!isPlaying && (
+              <button
+                type="button"
+                onClick={togglePlay}
+                aria-label="تشغيل الفيديو"
+                className="absolute inset-0 flex items-center justify-center bg-black/35 transition hover:bg-black/25"
+              >
+                <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-amber-400/60 bg-slate-950/85 text-amber-300 shadow-2xl backdrop-blur-md">
+                  <Play className="h-7 w-7 fill-current" />
+                </div>
+              </button>
+            )}
+          </>
         )}
 
         {/* Dynamic Shifting Watermark (Stays visible even in Fullscreen!) */}
@@ -327,37 +350,39 @@ export default function ProtectedVideoPlayer({
 
       {/* Interactive Timeline with Note Markers */}
       <div className="border-t border-white/10 bg-[#0A1324] px-3.5 pt-2.5 pb-3 space-y-2.5">
-        <div className="relative flex items-center">
-          <input
-            type="range"
-            min={0}
-            max={duration || 100}
-            step={0.1}
-            value={currentTime}
-            onChange={(e) => seekTo(Number(e.target.value))}
-            aria-label="شريط التقدم"
-            className="h-1.5 w-full cursor-pointer accent-amber-400"
-          />
-          {/* Bookmark note indicators along progress bar */}
-          {duration > 0 &&
-            notes.map((n, i) => {
-              const sec = typeof n.seconds === 'number' ? n.seconds : parseInt(n.time, 10) || 0;
-              const pct = Math.max(0, Math.min(100, (sec / duration) * 100));
-              return (
-                <button
-                  key={i}
-                  type="button"
-                  onClick={() => seekTo(sec)}
-                  title={`${n.time}: ${n.text}`}
-                  style={{ left: `${pct}%` }}
-                  className="absolute -top-1.5 h-3 w-1.5 -translate-x-1/2 rounded-sm bg-sky-400 hover:bg-amber-300"
-                />
-              );
-            })}
-        </div>
+        {!isEmbed && (
+          <div className="relative flex items-center">
+            <input
+              type="range"
+              min={0}
+              max={duration || 100}
+              step={0.1}
+              value={currentTime}
+              onChange={(e) => seekTo(Number(e.target.value))}
+              aria-label="شريط التقدم"
+              className="h-1.5 w-full cursor-pointer accent-amber-400"
+            />
+            {duration > 0 &&
+              notes.map((n, i) => {
+                const sec = typeof n.seconds === 'number' ? n.seconds : parseInt(n.time, 10) || 0;
+                const pct = Math.max(0, Math.min(100, (sec / duration) * 100));
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => seekTo(sec)}
+                    title={`${n.time}: ${n.text}`}
+                    style={{ left: `${pct}%` }}
+                    className="absolute -top-1.5 h-3 w-1.5 -translate-x-1/2 rounded-sm bg-sky-400 hover:bg-amber-300"
+                  />
+                );
+              })}
+          </div>
+        )}
 
         {/* Controls Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          {!isEmbed ? (
           <div className="flex items-center gap-1.5">
             <button
               type="button"
@@ -418,9 +443,14 @@ export default function ProtectedVideoPlayer({
               className="hidden sm:block w-16 accent-amber-400 cursor-pointer"
             />
           </div>
+          ) : (
+            <div className="text-[11px] font-semibold text-amber-200/90">
+              عرض مدمج محمي بعلامة مائية ({viewerAiId})
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center gap-1.5">
-            {onQuickAddNote && (
+            {onQuickAddNote && !isEmbed && (
               <button
                 type="button"
                 onClick={() => onQuickAddNote(currentTime, formatClock(currentTime))}
@@ -431,60 +461,63 @@ export default function ProtectedVideoPlayer({
               </button>
             )}
 
-            {/* A-B Segment Loop */}
-            <div className="flex items-center gap-1 rounded-lg bg-white/10 p-0.5">
-              <button
-                type="button"
-                onClick={() => {
-                  if (loopA === null) {
-                    setLoopA(currentTime);
-                  } else if (loopB === null && currentTime > loopA) {
-                    setLoopB(currentTime);
-                  } else {
-                    setLoopA(null);
-                    setLoopB(null);
-                  }
-                }}
-                title={
-                  loopA === null
-                    ? 'تحديد بداية التكرار (A)'
-                    : loopB === null
-                    ? 'تحديد نهاية التكرار (B)'
-                    : 'إلغاء تكرار المقطع'
-                }
-                className={`flex items-center gap-1 rounded px-2 py-1 font-mono text-[10px] font-bold transition ${
-                  loopA !== null && loopB !== null
-                    ? 'bg-emerald-500 text-slate-950'
-                    : loopA !== null
-                    ? 'bg-amber-400 text-slate-950'
-                    : 'text-slate-200 hover:text-white'
-                }`}
-              >
-                <Repeat className="w-3 h-3" />
-                <span>
-                  {loopA === null
-                    ? 'A-B'
-                    : loopB === null
-                    ? `A ${formatClock(loopA)}`
-                    : `${formatClock(loopA)}-${formatClock(loopB)}`}
-                </span>
-              </button>
-            </div>
+            {!isEmbed && (
+              <>
+                <div className="flex items-center gap-1 rounded-lg bg-white/10 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (loopA === null) {
+                        setLoopA(currentTime);
+                      } else if (loopB === null && currentTime > loopA) {
+                        setLoopB(currentTime);
+                      } else {
+                        setLoopA(null);
+                        setLoopB(null);
+                      }
+                    }}
+                    title={
+                      loopA === null
+                        ? 'تحديد بداية التكرار (A)'
+                        : loopB === null
+                        ? 'تحديد نهاية التكرار (B)'
+                        : 'إلغاء تكرار المقطع'
+                    }
+                    className={`flex items-center gap-1 rounded px-2 py-1 font-mono text-[10px] font-bold transition ${
+                      loopA !== null && loopB !== null
+                        ? 'bg-emerald-500 text-slate-950'
+                        : loopA !== null
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'text-slate-200 hover:text-white'
+                    }`}
+                  >
+                    <Repeat className="w-3 h-3" />
+                    <span>
+                      {loopA === null
+                        ? 'A-B'
+                        : loopB === null
+                        ? `A ${formatClock(loopA)}`
+                        : `${formatClock(loopA)}-${formatClock(loopB)}`}
+                    </span>
+                  </button>
+                </div>
 
-            <div className="flex items-center gap-0.5 rounded-lg bg-white/10 p-0.5">
-              {[0.75, 1, 1.25, 1.5, 2].map((sp) => (
-                <button
-                  key={sp}
-                  type="button"
-                  onClick={() => setSpeed(sp)}
-                  className={`rounded px-1.5 py-1 font-mono text-[10px] font-bold transition ${
-                    speed === sp ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:text-white'
-                  }`}
-                >
-                  {sp}x
-                </button>
-              ))}
-            </div>
+                <div className="flex items-center gap-0.5 rounded-lg bg-white/10 p-0.5">
+                  {[0.75, 1, 1.25, 1.5, 2].map((sp) => (
+                    <button
+                      key={sp}
+                      type="button"
+                      onClick={() => setSpeed(sp)}
+                      className={`rounded px-1.5 py-1 font-mono text-[10px] font-bold transition ${
+                        speed === sp ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      {sp}x
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
 
             <button
               type="button"

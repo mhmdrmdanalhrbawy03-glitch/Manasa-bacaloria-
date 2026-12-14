@@ -41,6 +41,19 @@ export function isStaticHostMode(): boolean {
   return window.location.hostname.endsWith('github.io');
 }
 
+export function withSessionQueryToken(rawUrl?: string | null): string {
+  const val = String(rawUrl || '').trim();
+  if (!val) return '';
+  if (!val.startsWith('/api/')) return val;
+  const base = getApiBaseUrl();
+  const full = base ? `${base}${val}` : val;
+  const token = getSessionToken();
+  if (!token) return full;
+  if (full.includes('access_token=')) return full;
+  const sep = full.includes('?') ? '&' : '?';
+  return `${full}${sep}access_token=${encodeURIComponent(token)}`;
+}
+
 interface CacheEntry {
   data: any;
   expiresAt: number;

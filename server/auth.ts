@@ -20,14 +20,17 @@ function getSessionSecret(): string {
 }
 
 let firebaseApiKey = '';
+let firebaseOAuthClientId = '';
 try {
   const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
   if (fs.existsSync(cfgPath)) {
     const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
     firebaseApiKey = cfg.apiKey || '';
+    firebaseOAuthClientId = cfg.oAuthClientId || '';
   }
 } catch {
   firebaseApiKey = '';
+  firebaseOAuthClientId = '';
 }
 
 export interface AuthenticatedRequest extends Request {
@@ -55,6 +58,7 @@ export interface SessionClaims {
   displayName?: string;
   username?: string;
   aiId?: string;
+  bacTrack?: string;
   tier?: number;
   isTeacher?: boolean;
   roleName?: string;
@@ -71,6 +75,7 @@ export function signSessionToken(subject: string | ServerUser): string {
           displayName: subject.displayName,
           username: subject.username,
           aiId: subject.aiId,
+          bacTrack: subject.bacTrack,
           tier: subject.tier,
           isTeacher: subject.isTeacher,
           roleName: subject.roleName,
@@ -100,6 +105,7 @@ export function verifySessionToken(token: string): SessionClaims | null {
       displayName: parsed.displayName ? repairArabicMojibake(String(parsed.displayName)) : undefined,
       username: parsed.username ? repairArabicMojibake(String(parsed.username)) : undefined,
       aiId: parsed.aiId ? String(parsed.aiId) : undefined,
+      bacTrack: parsed.bacTrack ? String(parsed.bacTrack) : undefined,
       tier: typeof parsed.tier === 'number' ? parsed.tier : undefined,
       isTeacher: typeof parsed.isTeacher === 'boolean' ? parsed.isTeacher : undefined,
       roleName: parsed.roleName ? String(parsed.roleName) : undefined,
@@ -171,6 +177,83 @@ function readSessionCookie(req: Request): string {
     }
   }
   return '';
+}
+
+export async function verifyGoogleIdentityToken(token: string): Promise<{
+  uid: string;
+  email: string;
+  emailVerified: boolean;
+  displayName?: string;
+  photoUrl?: string;
+} | null> {
+  if (!token || !firebaseOAuthClientId) return null;
+  try {
+    // JWT credential (Google One Tap / Sign In With Google button)
+    if (token.split('.').length === 3) {
+      const resp = await fetch(
+        `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(token)}`,
+        { signal: AbortSignal.timeout(8000) }
+      );
+      if (!resp.ok) return null;
+      const payload: any = await resp.json();
+      const audOk = payload?.aud === firebaseOAuthClientId || payload?.azp === firebaseOAuthClientId;
+      const issOk = payload?.iss === 'https://accounts.google.com' || payload?.iss === 'accounts.google.com';
+      const verifiedOk = payload?.email_verified === true || payload?.email_verified === 'true';
+      const expOk = Number(payload?.exp || 0) * 1000 > Date.now();
+      if (!audOk || !issOk || !verifiedOk || !expOk || !payload?.email || !payload?.sub) {
+        return null;
+      }
+      return {
+        uid: `google_${String(payload.sub)}`,
+        email: String(payload.email),
+        emailVerified: true,
+        displayName: payload.name ? String(payload.name) : undefined,
+        photoUrl: payload.picture ? String(payload.picture) : undefined,
+      };
+    }
+
+    // OAuth 2.0 Access Token (GIS initTokenClient)
+    const infoResp = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(token)}`,
+      { signal: AbortSignal.timeout(8000) }
+    );
+    if (!infoResp.ok) return null;
+    const tokenInfo: any = await infoResp.json();
+    if (tokenInfo?.aud !== firebaseOAuthClientId && tokenInfo?.azp !== firebaseOAuthClientId) {
+      return null;
+    }
+    const verifiedOk = tokenInfo?.email_verified === true || tokenInfo?.email_verified === 'true';
+    if (!verifiedOk) return null;
+
+    const userResp = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!userResp.ok) return null;
+    const profile: any = await userResp.json();
+    if (!profile?.sub || !profile?.email || profile?.email_verified !== true) return null;
+    return {
+      uid: `google_${String(profile.sub)}`,
+      email: String(profile.email),
+      emailVerified: true,
+      displayName: profile.name ? String(profile.name) : undefined,
+      photoUrl: profile.picture ? String(profile.picture) : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function verifyFirebaseOrGoogleToken(token: string): Promise<{
+  uid: string;
+  email: string;
+  emailVerified: boolean;
+  displayName?: string;
+  photoUrl?: string;
+} | null> {
+  const fb = await verifyFirebaseIdToken(token);
+  if (fb) return fb;
+  return await verifyGoogleIdentityToken(token);
 }
 
 export async function verifyFirebaseIdToken(idToken: string): Promise<{
@@ -285,8 +368,13 @@ export function ensureFirebaseUserInDB(info: {
   photoUrl?: string;
 }): ServerUser {
   const db = getDB();
-  const existing = db.users[info.uid];
-  const isOwnerEmail = info.email.toLowerCase() === OWNER_EMAIL && info.emailVerified;
+  const normalizedEmail = String(info.email || '').trim().toLowerCase();
+  const existing =
+    db.users[info.uid] ||
+    (normalizedEmail && info.emailVerified
+      ? Object.values(db.users).find((u) => (u.email || '').toLowerCase() === normalizedEmail)
+      : undefined);
+  const isOwnerEmail = normalizedEmail === OWNER_EMAIL && info.emailVerified;
   const now = new Date().toISOString();
 
   const emailHandle = (info.email.split('@')[0] || '').trim();
@@ -366,7 +454,8 @@ export function ensureFirebaseUserInDB(info: {
 export async function authenticateRequest(req: AuthenticatedRequest): Promise<ServerUser | null> {
   const authHeader = req.headers.authorization || '';
   const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-  const token = bearer || readSessionCookie(req);
+  const queryToken = typeof req.query?.access_token === 'string' ? req.query.access_token.trim() : '';
+  const token = bearer || readSessionCookie(req) || queryToken;
   if (!token) return null;
 
   // 1. Try custom signed session token (from AI ID / Email / synced session)
@@ -387,9 +476,10 @@ export async function authenticateRequest(req: AuthenticatedRequest): Promise<Se
         aiId,
         username: session.username || generateUniqueUsername(session.displayName || 'عضو_المنارة', db),
         displayName: session.displayName || 'عضو المنارة',
+        bacTrack: session.bacTrack || 'العلوم الفيزيائية',
         avatarUrl: '',
         coverUrl: '/src/assets/images/digital_city_cover_1797110255819.jpg',
-        bio: isOwner ? 'المالك المؤسس لمنصة المنارة الشاملة' : 'عضو في منصة المنارة الشاملة',
+        bio: isOwner ? 'المالك المؤسس لمنصة المنارة الشاملة' : 'طالب الثانية باكالوريا في منصة المنارة الشاملة',
         tier: isOwner ? 1 : (typeof session.tier === 'number' ? session.tier : 0),
         isTeacher: Boolean(session.isTeacher),
         roleName: isOwner ? DEFAULT_ROLES.tier_1_owner.name : (session.roleName || 'طالب / عضو'),
@@ -416,8 +506,8 @@ export async function authenticateRequest(req: AuthenticatedRequest): Promise<Se
     return null;
   }
 
-  // 2. Try Firebase ID token
-  const fbUser = await verifyFirebaseIdToken(token);
+  // 2. Try Firebase ID token or Google GIS token
+  const fbUser = await verifyFirebaseOrGoogleToken(token);
   if (fbUser) {
     return ensureFirebaseUserInDB(fbUser);
   }

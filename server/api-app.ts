@@ -21,14 +21,19 @@ if (process.env.APP_URL) {
   }
 }
 
+if (process.env.VERCEL_URL) {
+  ALLOWED_ORIGINS.add(`https://${process.env.VERCEL_URL}`);
+}
+
 function isOriginAllowed(origin: string | undefined): boolean {
   if (!origin) return false;
   if (ALLOWED_ORIGINS.has(origin)) return true;
   try {
     const parsed = new URL(origin);
+    if (parsed.protocol !== 'https:') return false;
     return (
-      parsed.protocol === 'https:' &&
-      (parsed.hostname.endsWith('.vercel.app') || parsed.hostname.endsWith('.run.app'))
+      /^manasa-bacaloria(-[a-z0-9-]+)?\.vercel\.app$/i.test(parsed.hostname) ||
+      /^ais-(dev|pre)-[a-z0-9-]+\.[a-z0-9-]+\.run\.app$/i.test(parsed.hostname)
     );
   } catch {
     return false;
@@ -45,6 +50,9 @@ export function createApiApp(): Express {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'geolocation=(), payment=(), usb=()');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+    res.setHeader('X-DNS-Prefetch-Control', 'off');
     if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     }

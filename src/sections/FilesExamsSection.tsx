@@ -7,6 +7,7 @@ import {
   Clock,
   Download,
   Edit3,
+  ExternalLink,
   Eye,
   File,
   FileText,
@@ -19,6 +20,7 @@ import {
   Image as ImageIcon,
   Layers,
   LayoutGrid,
+  Link2,
   List,
   Lock,
   Plus,
@@ -31,12 +33,15 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { apiFetch } from '../lib/api';
+import { apiFetch, withSessionQueryToken } from '../lib/api';
 import { resolveAssetUrl } from '../lib/assets';
-import { resolveMediaPlayableUrl, uploadMediaSmart } from '../lib/mediaStorage';
+import { prepareCoverImageDataUrl, resolveMediaPlayableUrl, uploadMediaSmart } from '../lib/mediaStorage';
+import { inferExternalMediaMeta, sanitizeHttpUrl, sanitizeMediaSrc } from '../lib/urlSafety';
+import sciencesCoverImg from '../assets/images/cover_bac_sciences_1797254821952.jpg';
+import svtEconCoverImg from '../assets/images/cover_bac_svt_econ_1797254823906.jpg';
 import ProtectedVideoPlayer from '../components/ProtectedVideoPlayer';
 import { AnimatedProgressRing, DynamicBackdrop } from '../components/DynamicBackdrop';
-import type { RolePermissions, UserProfile } from '../types';
+import { BAC_TRACKS, type RolePermissions, type UserProfile } from '../types';
 
 interface FilesExamsSectionProps {
   user: UserProfile | null;
@@ -63,6 +68,7 @@ export default function FilesExamsSection({
   const [filesSearch, setFilesSearch] = useState('');
   const [fileCategory, setFileCategory] = useState('الكل');
   const [fileStage, setFileStage] = useState('الكل');
+  const [fileBacTrack, setFileBacTrack] = useState('الكل');
   const [selectedFolderId, setSelectedFolderId] = useState('all');
   const [onlyFavFiles, setOnlyFavFiles] = useState(false);
   const [filesPage, setFilesPage] = useState(1);
@@ -80,12 +86,16 @@ export default function FilesExamsSection({
   const [aiFileSummary, setAiFileSummary] = useState('');
   const [loadingFileSummary, setLoadingFileSummary] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
+  const [uploadMode, setUploadMode] = useState<'file' | 'url'>('file');
   const [uploadForm, setUploadForm] = useState({
     title: '',
     category: 'ملفات تعليمية',
-    stage: 'المرحلة الثانوية',
+    stage: 'الثانية باكالوريا',
+    bacTrack: user?.bacTrack || 'جميع المسالك',
     visibility: 'public',
     textContent: '',
+    externalUrl: '',
+    thumbnailUrl: '',
   });
   const [selectedUploadFiles, setSelectedUploadFiles] = useState<File[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -146,6 +156,7 @@ export default function FilesExamsSection({
       q: filesSearch,
       category: fileCategory,
       stage: fileStage,
+      bacTrack: fileBacTrack,
       folderId: selectedFolderId,
       favorites: String(onlyFavFiles),
       page: String(filesPage),
@@ -173,7 +184,7 @@ export default function FilesExamsSection({
 
   useEffect(() => {
     loadFiles();
-  }, [filesSearch, fileCategory, fileStage, selectedFolderId, onlyFavFiles, filesPage, user?.uid]);
+  }, [filesSearch, fileCategory, fileStage, fileBacTrack, selectedFolderId, onlyFavFiles, filesPage, user?.uid]);
 
   useEffect(() => {
     loadExams();
@@ -242,11 +253,74 @@ export default function FilesExamsSection({
     }));
   };
 
+  const handleUploadFileThumb = async (file: File) => {
+    try {
+      const dataUrl = await prepareCoverImageDataUrl(file);
+      setUploadForm((prev) => ({ ...prev, thumbnailUrl: dataUrl }));
+      setStatusMsg('تم تجهيز صورة الغلاف وحفظها بنجاح.');
+    } catch (err: any) {
+      setStatusMsg(err?.message || 'تعذر قراءة صورة الغلاف.');
+    }
+  };
+
   const handleFileUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return onRequireAuth();
+
+    if (uploadForm.thumbnailUrl.trim() && !sanitizeMediaSrc(uploadForm.thumbnailUrl)) {
+      setStatusMsg('رابط صورة الغلاف غير صالح؛ استخدم رابط https:// موثوق أو ارفع صورة.');
+      return;
+    }
+
+    if (uploadMode === 'url') {
+      const safeUrl = sanitizeHttpUrl(uploadForm.externalUrl, false);
+      if (!safeUrl) {
+        setStatusMsg('يرجى إدخال رابط مباشر صالح يبدأ بـ https:// أو http://.');
+        return;
+      }
+      const inferred = inferExternalMediaMeta(safeUrl);
+      const resolvedTitle = uploadForm.title.trim() || 'مورد تعليمي مباشر';
+      setUploading(true);
+      try {
+        await apiFetch('/api/files/upload', {
+          method: 'POST',
+          body: JSON.stringify({
+            title: resolvedTitle,
+            fileName: resolvedTitle,
+            sourceType: 'url',
+            externalUrl: safeUrl,
+            thumbnailUrl: uploadForm.thumbnailUrl.trim(),
+            mimeType: inferred.mimeType,
+            category: uploadForm.category || inferred.category,
+            stage: uploadForm.stage,
+            bacTrack: uploadForm.bacTrack,
+            folderId: selectedFolderId === 'all' ? 'folder_root' : selectedFolderId,
+            visibility: uploadForm.visibility,
+            textContent: uploadForm.textContent,
+          }),
+        });
+        setUploadForm({
+          title: '',
+          category: 'ملفات تعليمية',
+          stage: 'الثانية باكالوريا',
+          bacTrack: user?.bacTrack || 'جميع المسالك',
+          visibility: 'public',
+          textContent: '',
+          externalUrl: '',
+          thumbnailUrl: '',
+        });
+        setStatusMsg('تمت إضافة الرابط المباشر مع الغلاف إلى المكتبة بنجاح.');
+        loadFiles();
+      } catch (err: any) {
+        setStatusMsg(err.message || 'تعذر حفظ الرابط المباشر.');
+      } finally {
+        setUploading(false);
+      }
+      return;
+    }
+
     if (selectedUploadFiles.length === 0) {
-      setStatusMsg('يرجى اختيار ملف واحد على الأقل أو سحبه إلى منطقة الرفع.');
+      setStatusMsg('يرجى اختيار ملف واحد على الأقل أو التبديل إلى إضافة رابط مباشر.');
       return;
     }
     setUploading(true);
@@ -270,13 +344,24 @@ export default function FilesExamsSection({
           title: resolvedTitle,
           category: autoCat,
           stage: uploadForm.stage,
+          bacTrack: uploadForm.bacTrack,
+          thumbnailUrl: uploadForm.thumbnailUrl.trim(),
           folderId: selectedFolderId === 'all' ? 'folder_root' : selectedFolderId,
           visibility: uploadForm.visibility,
           textContent: uploadForm.textContent,
         });
         uploadedCount += 1;
       }
-      setUploadForm({ title: '', category: 'ملفات تعليمية', stage: 'المرحلة الثانوية', visibility: 'public', textContent: '' });
+      setUploadForm({
+        title: '',
+        category: 'ملفات تعليمية',
+        stage: 'الثانية باكالوريا',
+        bacTrack: user?.bacTrack || 'جميع المسالك',
+        visibility: 'public',
+        textContent: '',
+        externalUrl: '',
+        thumbnailUrl: '',
+      });
       setSelectedUploadFiles([]);
       setStatusMsg(
         uploadedCount === 1
@@ -297,8 +382,10 @@ export default function FilesExamsSection({
     if (typeof f.downloadUrl === 'string' && f.downloadUrl.startsWith('idb://')) {
       const url = await resolveMediaPlayableUrl(f.downloadUrl).catch(() => '');
       setResolvedPreviewUrl(url || '');
+    } else if (typeof f.downloadUrl === 'string' && f.downloadUrl.startsWith('/api/')) {
+      setResolvedPreviewUrl(withSessionQueryToken(f.downloadUrl));
     } else {
-      setResolvedPreviewUrl(f.downloadUrl || '');
+      setResolvedPreviewUrl(sanitizeHttpUrl(f.downloadUrl, true) || '');
     }
     const nextRecent = [f.id, ...recentFileIds.filter((id) => id !== f.id)].slice(0, 10);
     setRecentFileIds(nextRecent);
@@ -420,9 +507,9 @@ export default function FilesExamsSection({
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="space-y-1.5">
               <div className="inline-flex items-center gap-2 rounded-lg border border-[#D4AF37]/35 bg-[#0F1115]/80 px-2.5 py-1 text-[11px] font-bold text-[#D4AF37] backdrop-blur-sm">
-                <span>القسم الرابع</span>
+                <span>الثانية باكالوريا</span>
                 <span>·</span>
-                <span>المكتبة المركزية للملفات وبوابة الامتحانات الذكية</span>
+                <span>المكتبة المركزية للروابط والملفات وبوابة الامتحانات</span>
               </div>
               <h1 className="text-2xl sm:text-4xl font-extrabold text-white">
                 المكتبة الرقمية وبوابة الامتحانات
@@ -556,73 +643,177 @@ export default function FilesExamsSection({
                 </div>
               </div>
 
-              {/* Upload File Form with Drag & Drop */}
+              {/* Upload File or Direct URL Form */}
               <form onSubmit={handleFileUpload} className="bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 rounded-2xl p-5 space-y-3 shadow-sm">
                 <div className="flex items-center justify-between">
                   <h3 className="font-bold text-slate-900 dark:text-white flex items-center gap-2 text-sm">
-                    <Upload className="w-4 h-4 text-[#9A7409] dark:text-[#D4AF37]" />
-                    مركز رفع الملفات
+                    {uploadMode === 'url' ? (
+                      <Link2 className="w-4 h-4 text-[#9A7409] dark:text-[#D4AF37]" />
+                    ) : (
+                      <Upload className="w-4 h-4 text-[#9A7409] dark:text-[#D4AF37]" />
+                    )}
+                    مركز إضافة الفيديوهات والملفات
                   </h3>
-                  <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">بلا حد مقيد · رفع متعدد</span>
+                  <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">ملف أو رابط</span>
                 </div>
 
-                <label
-                  onDragOver={(e) => { e.preventDefault(); setIsDraggingFile(true); }}
-                  onDragLeave={() => setIsDraggingFile(false)}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    setIsDraggingFile(false);
-                    pickUploadFiles(e.dataTransfer.files);
-                  }}
-                  className={`block cursor-pointer rounded-xl border-2 border-dashed p-4 text-center transition ${
-                    isDraggingFile
-                      ? 'border-[#D4AF37] bg-[#D4AF37]/10'
-                      : 'border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-[#0F1115]/70 hover:border-[#D4AF37]/60'
-                  }`}
-                >
-                  <input
-                    type="file"
-                    multiple
-                    accept="*/*"
-                    onChange={(e) => {
-                      pickUploadFiles(e.target.files);
-                      e.target.value = '';
+                {/* Upload Mode Switch */}
+                <div className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-[#0F1115] p-1 text-xs font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setUploadMode('file')}
+                    className={`py-2 rounded-lg transition ${
+                      uploadMode === 'file'
+                        ? 'bg-[#D4AF37] text-[#0F1115] shadow-sm'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    رفع من الجهاز
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setUploadMode('url')}
+                    className={`py-2 rounded-lg transition ${
+                      uploadMode === 'url'
+                        ? 'bg-[#D4AF37] text-[#0F1115] shadow-sm'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    إضافة برابط مباشر
+                  </button>
+                </div>
+
+                {uploadMode === 'file' ? (
+                  <label
+                    onDragOver={(e) => { e.preventDefault(); setIsDraggingFile(true); }}
+                    onDragLeave={() => setIsDraggingFile(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setIsDraggingFile(false);
+                      pickUploadFiles(e.dataTransfer.files);
                     }}
-                    className="hidden"
-                  />
-                  {selectedUploadFiles.length > 0 ? (
-                    <div className="space-y-1">
-                      <div dir="auto" className="text-xs font-bold text-[#9A7409] dark:text-[#D4AF37] truncate bidi-safe">
-                        {selectedUploadFiles.length === 1
-                          ? selectedUploadFiles[0].name
-                          : `تم تحديد ${selectedUploadFiles.length} ملفات للرفع`}
+                    className={`block cursor-pointer rounded-xl border-2 border-dashed p-4 text-center transition ${
+                      isDraggingFile
+                        ? 'border-[#D4AF37] bg-[#D4AF37]/10'
+                        : 'border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-[#0F1115]/70 hover:border-[#D4AF37]/60'
+                    }`}
+                  >
+                    <input
+                      type="file"
+                      multiple
+                      accept="*/*"
+                      onChange={(e) => {
+                        pickUploadFiles(e.target.files);
+                        e.target.value = '';
+                      }}
+                      className="hidden"
+                    />
+                    {selectedUploadFiles.length > 0 ? (
+                      <div className="space-y-1">
+                        <div dir="auto" className="text-xs font-bold text-[#9A7409] dark:text-[#D4AF37] truncate bidi-safe">
+                          {selectedUploadFiles.length === 1
+                            ? selectedUploadFiles[0].name
+                            : `تم تحديد ${selectedUploadFiles.length} ملفات للرفع`}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">
+                          {(() => {
+                            const totalSz = selectedUploadFiles.reduce((s, f) => s + f.size, 0);
+                            return totalSz / (1024 * 1024) >= 1
+                              ? `${(totalSz / (1024 * 1024)).toFixed(2)} MB`
+                              : `${(totalSz / 1024).toFixed(1)} KB`;
+                          })()}
+                        </div>
                       </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">
-                        {(() => {
-                          const totalSz = selectedUploadFiles.reduce((s, f) => s + f.size, 0);
-                          return totalSz / (1024 * 1024) >= 1
-                            ? `${(totalSz / (1024 * 1024)).toFixed(2)} MB`
-                            : `${(totalSz / 1024).toFixed(1)} KB`;
-                        })()}
+                    ) : (
+                      <div className="space-y-1 text-xs text-slate-500 dark:text-slate-400">
+                        <Upload className="w-5 h-5 mx-auto text-[#9A7409] dark:text-[#D4AF37]" />
+                        <div className="font-semibold text-slate-800 dark:text-slate-200">اسحب ملفاتك هنا أو اضغط للاختيار</div>
+                        <div className="text-[11px]">صور، فيديوهات HD، PDF، مستندات، صوتيات — أي حجم</div>
                       </div>
-                    </div>
-                  ) : (
-                    <div className="space-y-1 text-xs text-slate-500 dark:text-slate-400">
-                      <Upload className="w-5 h-5 mx-auto text-[#9A7409] dark:text-[#D4AF37]" />
-                      <div className="font-semibold text-slate-800 dark:text-slate-200">اسحب ملفاتك هنا أو اضغط للاختيار</div>
-                      <div className="text-[11px]">صور، فيديوهات HD، PDF، مستندات، صوتيات — أي حجم</div>
-                    </div>
-                  )}
-                </label>
+                    )}
+                  </label>
+                ) : (
+                  <div className="space-y-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0F1115]/70 p-3">
+                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                      رابط الفيديو أو الملف المباشر (MP4 / YouTube / Vimeo / Drive / PDF)
+                    </label>
+                    <input
+                      type="url"
+                      required
+                      dir="ltr"
+                      value={uploadForm.externalUrl}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        const meta = inferExternalMediaMeta(val);
+                        setUploadForm((prev) => ({
+                          ...prev,
+                          externalUrl: val,
+                          category: val.trim() ? meta.category : prev.category,
+                        }));
+                      }}
+                      placeholder="https://example.com/lesson-video.mp4"
+                      className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100 text-left"
+                    />
+                  </div>
+                )}
 
                 <input
                   type="text"
                   dir="auto"
+                  required={uploadMode === 'url'}
                   value={uploadForm.title}
                   onChange={(e) => setUploadForm({ ...uploadForm, title: e.target.value })}
-                  placeholder="عنوان الملف"
+                  placeholder="عنوان الفيديو أو الملف"
                   className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100 bidi-safe"
                 />
+
+                {/* Cover Thumbnail URL or Device Upload */}
+                <div className="space-y-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0F1115]/70 p-3">
+                  <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                    صورة الغلاف / المصغرة (اختياري — رابط صورة أو رفع)
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="url"
+                      dir="ltr"
+                      value={uploadForm.thumbnailUrl.startsWith('data:') ? '' : uploadForm.thumbnailUrl}
+                      onChange={(e) => setUploadForm({ ...uploadForm, thumbnailUrl: e.target.value })}
+                      placeholder="https://example.com/cover.jpg"
+                      className="flex-1 px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 text-xs text-left"
+                    />
+                    <label className="px-2.5 py-1.5 rounded-lg bg-[#D4AF37] text-[#0F1115] text-[11px] font-bold cursor-pointer whitespace-nowrap shrink-0">
+                      رفع صورة
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/gif"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) handleUploadFileThumb(file);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  </div>
+                  {sanitizeMediaSrc(uploadForm.thumbnailUrl) && (
+                    <div className="flex items-center justify-between gap-2">
+                      <img
+                        src={sanitizeMediaSrc(uploadForm.thumbnailUrl)}
+                        alt="معاينة الغلاف"
+                        referrerPolicy="no-referrer"
+                        className="h-14 w-24 rounded-lg object-cover border border-slate-300 dark:border-white/15"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setUploadForm({ ...uploadForm, thumbnailUrl: '' })}
+                        className="text-[11px] text-rose-500 underline"
+                      >
+                        إزالة الغلاف
+                      </button>
+                    </div>
+                  )}
+                </div>
+
                 <div className="grid grid-cols-2 gap-2">
                   <select
                     value={uploadForm.category}
@@ -637,25 +828,34 @@ export default function FilesExamsSection({
                     <option value="صور ورسوم">صور ورسوم</option>
                   </select>
                   <select
+                    value={uploadForm.bacTrack}
+                    onChange={(e) => setUploadForm({ ...uploadForm, bacTrack: e.target.value })}
+                    className="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100"
+                  >
+                    {BAC_TRACKS.map((tr) => (
+                      <option key={tr} value={tr}>{tr}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <select
                     value={uploadForm.stage}
                     onChange={(e) => setUploadForm({ ...uploadForm, stage: e.target.value })}
                     className="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100"
                   >
+                    <option value="الثانية باكالوريا">الثانية باكالوريا</option>
                     <option value="المرحلة الثانوية">المرحلة الثانوية</option>
-                    <option value="المرحلة المتوسطة">المرحلة المتوسطة</option>
-                    <option value="المرحلة الابتدائية">المرحلة الابتدائية</option>
-                    <option value="الجامعة والتخصص">الجامعة والتخصص</option>
                     <option value="عام">عام</option>
                   </select>
+                  <select
+                    value={uploadForm.visibility}
+                    onChange={(e) => setUploadForm({ ...uploadForm, visibility: e.target.value })}
+                    className="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100"
+                  >
+                    <option value="public">عام لجميع الأعضاء</option>
+                    <option value="private">خاص بحسابي فقط</option>
+                  </select>
                 </div>
-                <select
-                  value={uploadForm.visibility}
-                  onChange={(e) => setUploadForm({ ...uploadForm, visibility: e.target.value })}
-                  className="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100"
-                >
-                  <option value="public">صلاحية الوصول: عام لجميع الأعضاء</option>
-                  <option value="private">صلاحية الوصول: خاص بحسابي فقط</option>
-                </select>
                 <textarea
                   rows={2}
                   dir="auto"
@@ -669,7 +869,7 @@ export default function FilesExamsSection({
                   disabled={uploading}
                   className="w-full py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#e3bf49] text-[#0F1115] text-xs font-extrabold transition disabled:opacity-50"
                 >
-                  {uploading ? 'جاري الرفع والحفظ...' : 'رفع وحفظ في المكتبة'}
+                  {uploading ? 'جاري الحفظ...' : uploadMode === 'url' ? 'إضافة الرابط والغلاف للمكتبة' : 'رفع وحفظ في المكتبة'}
                 </button>
               </form>
             </div>
@@ -690,15 +890,23 @@ export default function FilesExamsSection({
                     />
                   </div>
                   <select
+                    value={fileBacTrack}
+                    onChange={(e) => { setFileBacTrack(e.target.value); setFilesPage(1); }}
+                    className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100"
+                  >
+                    <option value="الكل">كل المسالك</option>
+                    {BAC_TRACKS.map((tr) => (
+                      <option key={tr} value={tr}>{tr}</option>
+                    ))}
+                  </select>
+                  <select
                     value={fileStage}
                     onChange={(e) => { setFileStage(e.target.value); setFilesPage(1); }}
                     className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100"
                   >
                     <option value="الكل">كل المراحل</option>
+                    <option value="الثانية باكالوريا">الثانية باكالوريا</option>
                     <option value="المرحلة الثانوية">المرحلة الثانوية</option>
-                    <option value="المرحلة المتوسطة">المرحلة المتوسطة</option>
-                    <option value="المرحلة الابتدائية">المرحلة الابتدائية</option>
-                    <option value="الجامعة والتخصص">الجامعة والتخصص</option>
                     <option value="عام">عام</option>
                   </select>
                   <div className="flex items-center rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0F1115] p-1">
@@ -756,15 +964,52 @@ export default function FilesExamsSection({
                     const isVideo = mime.startsWith('video/');
                     const isAudio = mime.startsWith('audio/');
                     const isImage = mime.startsWith('image/');
+                    const isUrlSource = f.sourceType === 'url';
                     const canModify = Boolean(user && (user.uid === f.ownerUid || user.tier === 1 || permissions?.canEditFiles));
                     const canRemove = Boolean(user && (user.uid === f.ownerUid || user.tier === 1 || permissions?.canDeleteContent || permissions?.canEditFiles));
                     const TypeIcon = isVideo ? Film : isAudio ? Headphones : isImage ? ImageIcon : mime === 'application/pdf' ? FileText : File;
-                    const sizeText = f.sizeBytes >= 1024 * 1024
+                    const sizeText = isUrlSource
+                      ? 'رابط مباشر'
+                      : f.sizeBytes >= 1024 * 1024
                       ? `${(f.sizeBytes / (1024 * 1024)).toFixed(2)} MB`
                       : `${(f.sizeBytes / 1024).toFixed(1)} KB`;
 
+                    const resolvedDirectUrl = resolvedUrlsMap[f.id]
+                      ? resolvedUrlsMap[f.id]
+                      : typeof f.downloadUrl === 'string' && f.downloadUrl.startsWith('/api/')
+                      ? withSessionQueryToken(f.downloadUrl)
+                      : sanitizeHttpUrl(f.downloadUrl, true);
+                    const thumbSrc =
+                      sanitizeMediaSrc(f.thumbnailUrl) ||
+                      (isImage ? sanitizeMediaSrc(resolvedDirectUrl) : '') ||
+                      (isVideo
+                        ? String(f.bacTrack || '').includes('الحياة') || String(f.bacTrack || '').includes('اقتصاد')
+                          ? svtEconCoverImg
+                          : sciencesCoverImg
+                        : '');
+
                     return (
-                      <div key={f.id} className="bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 hover:border-[#D4AF37]/60 transition-colors rounded-2xl p-4 space-y-3 shadow-sm">
+                      <div key={f.id} className="bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 hover:border-[#D4AF37]/60 transition-colors rounded-2xl overflow-hidden shadow-sm">
+                        {thumbSrc && filesViewMode === 'grid' && (
+                          <div className="relative aspect-video w-full overflow-hidden bg-slate-900">
+                            <img
+                              src={thumbSrc}
+                              alt={f.title}
+                              loading="lazy"
+                              referrerPolicy="no-referrer"
+                              onError={(e) => {
+                                e.currentTarget.style.display = 'none';
+                              }}
+                              className="h-full w-full object-cover"
+                            />
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
+                            <div className="absolute bottom-2 inset-x-3 flex items-center justify-between text-[10px] font-bold text-white">
+                              <span>{f.category}</span>
+                              {f.bacTrack && <span className="text-amber-300 truncate">{f.bacTrack}</span>}
+                            </div>
+                          </div>
+                        )}
+                        <div className="p-4 space-y-3">
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex items-start gap-3 min-w-0 flex-1">
                             <div className={`w-10 h-10 rounded-xl shrink-0 flex items-center justify-center border ${
@@ -815,6 +1060,12 @@ export default function FilesExamsSection({
                               )}
                               <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                                 <span>{f.category}</span>
+                                {f.bacTrack && (
+                                  <>
+                                    <span>·</span>
+                                    <span>{f.bacTrack}</span>
+                                  </>
+                                )}
                                 <span>·</span>
                                 <span className="font-mono-num">{sizeText}</span>
                                 <span>·</span>
@@ -852,20 +1103,24 @@ export default function FilesExamsSection({
                             <Eye className="w-3.5 h-3.5" />
                             معاينة وتلخيص AI
                           </button>
-                          {!isVideo && (
+                          {!isVideo && resolvedDirectUrl && (
                             <a
                               href={
-                                resolvedUrlsMap[f.id]
+                                isUrlSource
+                                  ? resolvedDirectUrl
+                                  : resolvedUrlsMap[f.id]
                                   ? resolvedUrlsMap[f.id]
                                   : String(f.downloadUrl || '').startsWith('data:')
                                   ? f.downloadUrl
-                                  : `${f.downloadUrl}?download=1`
+                                  : withSessionQueryToken(`${f.downloadUrl}?download=1`)
                               }
-                              download={f.fileName || f.title}
+                              target={isUrlSource ? '_blank' : undefined}
+                              rel={isUrlSource ? 'noopener noreferrer' : undefined}
+                              download={!isUrlSource ? f.fileName || f.title : undefined}
                               className="px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/15 hover:border-[#D4AF37] text-slate-800 dark:text-slate-100 flex items-center gap-1 whitespace-nowrap"
                             >
-                              <Download className="w-3.5 h-3.5" />
-                              تنزيل
+                              {isUrlSource ? <ExternalLink className="w-3.5 h-3.5" /> : <Download className="w-3.5 h-3.5" />}
+                              {isUrlSource ? 'فتح الرابط' : 'تنزيل'}
                             </a>
                           )}
                           <button
@@ -923,6 +1178,7 @@ export default function FilesExamsSection({
                             </button>
                           )}
                         </div>
+                        </div>
                       </div>
                     );
                   })}
@@ -975,11 +1231,17 @@ export default function FilesExamsSection({
                   </div>
 
                   {previewFile.mimeType.startsWith('image/') && (resolvedPreviewUrl || previewFile.downloadUrl) && (
-                    <img src={resolvedPreviewUrl || previewFile.downloadUrl} alt={previewFile.title} className="max-h-80 rounded-xl mx-auto" />
+                    <img
+                      src={resolvedPreviewUrl || withSessionQueryToken(previewFile.downloadUrl)}
+                      alt={previewFile.title}
+                      referrerPolicy="no-referrer"
+                      className="max-h-80 rounded-xl mx-auto"
+                    />
                   )}
                   {previewFile.mimeType.startsWith('video/') && (resolvedPreviewUrl || previewFile.downloadUrl) && (
                     <ProtectedVideoPlayer
-                      src={resolvedPreviewUrl || previewFile.downloadUrl}
+                      src={resolvedPreviewUrl || withSessionQueryToken(previewFile.downloadUrl)}
+                      poster={sanitizeMediaSrc(previewFile.thumbnailUrl) || undefined}
                       title={previewFile.title}
                       storageKey={`manara_file_video_${previewFile.id}`}
                       viewerName={user?.displayName || 'مستخدم المنارة'}
@@ -987,11 +1249,30 @@ export default function FilesExamsSection({
                     />
                   )}
                   {previewFile.mimeType.startsWith('audio/') && (resolvedPreviewUrl || previewFile.downloadUrl) && (
-                    <audio controls src={resolvedPreviewUrl || previewFile.downloadUrl} className="w-full" />
+                    <audio controls src={resolvedPreviewUrl || withSessionQueryToken(previewFile.downloadUrl)} className="w-full" />
                   )}
                   {previewFile.mimeType === 'application/pdf' && (resolvedPreviewUrl || previewFile.downloadUrl) && (
-                    <iframe src={resolvedPreviewUrl || previewFile.downloadUrl} title={previewFile.title} className="w-full h-96 rounded-xl bg-white" />
+                    <iframe
+                      src={resolvedPreviewUrl || withSessionQueryToken(previewFile.downloadUrl)}
+                      title={previewFile.title}
+                      className="w-full h-96 rounded-xl bg-white"
+                    />
                   )}
+                  {previewFile.sourceType === 'url' &&
+                    !previewFile.mimeType.startsWith('video/') &&
+                    !previewFile.mimeType.startsWith('image/') &&
+                    previewFile.mimeType !== 'application/pdf' &&
+                    sanitizeHttpUrl(previewFile.downloadUrl, false) && (
+                      <a
+                        href={sanitizeHttpUrl(previewFile.downloadUrl, false)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 rounded-xl bg-[#D4AF37] px-4 py-2.5 text-xs font-extrabold text-[#0F1115]"
+                      >
+                        <ExternalLink className="w-4 h-4" />
+                        فتح المورد الخارجي في تبويب آمن
+                      </a>
+                    )}
                   {previewFile.textPreview && (
                     <div dir="auto" className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0F1115] text-xs text-slate-800 dark:text-slate-200 whitespace-pre-wrap max-h-48 overflow-y-auto bidi-safe">
                       {previewFile.textPreview}

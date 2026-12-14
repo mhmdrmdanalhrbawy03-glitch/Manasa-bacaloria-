@@ -29,10 +29,12 @@ import {
   X,
 } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import BacAuthLandingGate from './components/BacAuthLandingGate';
 import type { AiModalMode } from './components/CentralAiModal';
 import { auth, signOutFirebase } from './firebase';
 import { apiFetch, getSessionToken, setSessionToken } from './lib/api';
 import { sanitizeUserNamesOnClient } from './lib/textSanitize';
+import { sanitizeHttpUrl } from './lib/urlSafety';
 import type { MainSectionKey, PlatformConfig, RolePermissions, UserProfile } from './types';
 
 // Code-split 4 core sections and all shell modals
@@ -151,9 +153,10 @@ function SectionLoader() {
 }
 
 export default function App() {
-  const [activeSection, setActiveSection] = useState<MainSectionKey>('quran');
+  const [activeSection, setActiveSection] = useState<MainSectionKey>('education');
   const [platformConfig, setPlatformConfig] = useState<PlatformConfig>(DEFAULT_CONFIG);
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [authChecked, setAuthChecked] = useState<boolean>(false);
   const [permissions, setPermissions] = useState<RolePermissions>(DEFAULT_PERMISSIONS);
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     try {
@@ -234,9 +237,10 @@ export default function App() {
     };
   }, []);
 
-  // Keyboard shortcut Ctrl+K / Cmd+K for Unified Search
+  // Keyboard shortcut Ctrl+K / Cmd+K for Unified Search (authenticated users only)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (!user) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setSearchOpen((prev) => !prev);
@@ -244,7 +248,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [user]);
 
   // Load dynamic platform config on boot
   useEffect(() => {
@@ -290,6 +294,9 @@ export default function App() {
       })
       .catch(() => {
         if (getSessionToken()) setSessionToken('');
+      })
+      .finally(() => {
+        setAuthChecked(true);
       });
   }, []);
 
@@ -469,7 +476,7 @@ export default function App() {
               <div className="min-w-0">
                 <div className="truncate text-sm font-extrabold">{platformConfig.theme.platformName}</div>
                 <div className={`truncate text-[11px] ${isLightEdu ? 'text-slate-500' : 'text-white/60'}`}>
-                  البيئة الرقمية المتكاملة
+                  الثانية باكالوريا · جودة فائقة
                 </div>
               </div>
             </div>
@@ -755,6 +762,43 @@ export default function App() {
     </div>
   );
 
+  if (!authChecked) {
+    return (
+      <ErrorBoundary>
+        <div
+          className={`flex min-h-screen flex-col items-center justify-center gap-4 p-6 transition-colors ${
+            darkMode ? 'bg-[#071224] text-slate-100' : 'bg-[#F8FAFC] text-[#0B1F3A]'
+          }`}
+        >
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-400/50 bg-amber-500/15 font-quran text-2xl font-bold text-amber-500">
+            م
+          </div>
+          <div className="h-7 w-7 animate-spin rounded-full border-2 border-amber-400 border-t-transparent" />
+          <div className="text-center">
+            <div className="text-sm font-extrabold">{platformConfig.theme.platformName}</div>
+            <div className="mt-1 text-xs opacity-70">منصة تعليمية فائقة الجودة للثانية باكالوريا · جاري التحقق من الجلسة...</div>
+          </div>
+        </div>
+      </ErrorBoundary>
+    );
+  }
+
+  if (!user) {
+    return (
+      <ErrorBoundary>
+        <BacAuthLandingGate
+          platformName={platformConfig.theme.platformName}
+          darkMode={darkMode}
+          onToggleDarkMode={() => setDarkMode((d) => !d)}
+          onAuthenticated={(u, perms) => {
+            setCleanUser(u);
+            setPermissions(perms);
+          }}
+        />
+      </ErrorBoundary>
+    );
+  }
+
   return (
     <ErrorBoundary>
       <div className={`min-h-screen flex transition-colors duration-300 ${sectionShellClass[activeSection]}`}>
@@ -952,6 +996,12 @@ export default function App() {
                 <>
                   <span className="opacity-40">·</span>
                   <span dir="auto" className="font-semibold bidi-safe">أهلاً {user.displayName}</span>
+                  {user.bacTrack && (
+                    <>
+                      <span className="opacity-40">·</span>
+                      <span className="font-semibold text-blue-700 dark:text-amber-300">{user.bacTrack}</span>
+                    </>
+                  )}
                   <span className="opacity-40">·</span>
                   <span className="font-mono-num font-bold">{user.points || 0} نقطة</span>
                 </>
@@ -1099,18 +1149,23 @@ export default function App() {
                 {platformConfig.externalLinks.length > 0 && (
                   <div className="space-y-2">
                     <h3 className="text-sm font-bold text-slate-400">روابط خارجية</h3>
-                    {platformConfig.externalLinks.map((lnk) => (
-                      <a
-                        key={lnk.id}
-                        href={lnk.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-950 p-3.5 text-sm hover:border-amber-400"
-                      >
-                        <span dir="auto" className="bidi-safe">{lnk.title}</span>
-                        <ExternalLink className="h-4 w-4 text-amber-400" />
-                      </a>
-                    ))}
+                    {platformConfig.externalLinks
+                      .filter((lnk) => Boolean(sanitizeHttpUrl(lnk.url, false)))
+                      .map((lnk) => {
+                        const safeHref = sanitizeHttpUrl(lnk.url, false);
+                        return (
+                          <a
+                            key={lnk.id}
+                            href={safeHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-950 p-3.5 text-sm hover:border-amber-400"
+                          >
+                            <span dir="auto" className="bidi-safe">{lnk.title}</span>
+                            <ExternalLink className="h-4 w-4 text-amber-400" />
+                          </a>
+                        );
+                      })}
                   </div>
                 )}
               </div>

@@ -21,12 +21,23 @@ export interface RolePermissions {
   canManageBackups: boolean;
 }
 
+export const BAC_TRACKS = [
+  'العلوم الرياضية أ',
+  'العلوم الرياضية ب',
+  'العلوم الفيزيائية',
+  'علوم الحياة والأرض',
+  'العلوم الاقتصادية والتدبير',
+  'الآداب والعلوم الإنسانية',
+  'جميع المسالك',
+] as const;
+
 export interface UserProfile {
   uid: string;
   email?: string;
   aiId: string;
   username: string;
   displayName: string;
+  bacTrack?: string;
   avatarUrl: string;
   coverUrl: string;
   bio: string;

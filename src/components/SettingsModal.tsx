@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Eye, KeyRound, Moon, RefreshCw, Settings, Sun, Trash2, X } from 'lucide-react';
 import { apiFetch, clearClientCache } from '../lib/api';
-import type { UserProfile } from '../types';
+import { BAC_TRACKS, type UserProfile } from '../types';
 
 interface Props {
   open: boolean;
@@ -25,6 +25,7 @@ export default function SettingsModal({
   const [pin, setPin] = useState('');
   const [privacy, setPrivacy] = useState<'public' | 'friends' | 'private'>(user?.privacyLevel || 'public');
   const [wirdTime, setWirdTime] = useState(user?.wirdReminderTime || '06:00');
+  const [bacTrack, setBacTrack] = useState(user?.bacTrack || 'العلوم الفيزيائية');
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
 
@@ -53,7 +54,7 @@ export default function SettingsModal({
     try {
       const res = await apiFetch<{ user: UserProfile }>('/api/platform/users/me', {
         method: 'PATCH',
-        body: JSON.stringify({ privacyLevel: privacy, wirdReminderTime: wirdTime }),
+        body: JSON.stringify({ privacyLevel: privacy, wirdReminderTime: wirdTime, bacTrack }),
       });
       onUserUpdated(res.user);
       setMsg('تم حفظ تفضيلات الخصوصية والتذكير اليومي.');
@@ -137,6 +138,20 @@ export default function SettingsModal({
                     onChange={(e) => setWirdTime(e.target.value)}
                     className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
                   />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-xs text-slate-500">مسلك الثانية باكالوريا</label>
+                  <select
+                    value={bacTrack}
+                    onChange={(e) => setBacTrack(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                  >
+                    {BAC_TRACKS.map((tr) => (
+                      <option key={tr} value={tr}>
+                        {tr}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
               <button

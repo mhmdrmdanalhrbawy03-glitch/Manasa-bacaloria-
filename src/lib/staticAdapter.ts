@@ -1,6 +1,7 @@
 // Browser-side fallback adapter so the entire platform also works on static hosting (e.g. GitHub Pages)
 // when no Express backend is attached. Full-stack Express (/api/*) is always preferred when reachable.
 import { decodeJwtPayloadUtf8, isLikelyMojibake, repairArabicMojibake, sanitizeUserNamesOnClient } from './textSanitize';
+import { inferExternalMediaMeta, sanitizeHttpUrl, sanitizeMediaSrc } from './urlSafety';
 
 const STATIC_DB_KEY = 'almanara_static_db_v2';
 const LEGACY_STATIC_DB_KEY = 'almanara_static_db_v1';
@@ -237,7 +238,14 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
   const currentUid = getCurrentUid(token);
   const currentUser = currentUid ? db.users[currentUid] : null;
 
-  // ==================== QURAN PUBLIC APIS ====================
+  const isPublicEndpoint =
+    path === '/platform/config' ||
+    path.startsWith('/platform/auth/');
+  if (!isPublicEndpoint && !currentUser) {
+    throw new Error('يرجى تسجيل الدخول للمتابعة.');
+  }
+
+  // ==================== QURAN APIS ====================
   if (path === '/quran/surahs') {
     const r = await fetch('https://api.alquran.cloud/v1/surah');
     const j = await r.json();
@@ -341,7 +349,7 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
   }
 
   if (path === '/platform/auth/firebase-sync') {
-    const idToken = String(body.idToken || '');
+    const idToken = String(body.idToken || body.credential || '');
     let fbUid = `fb_${Date.now()}`;
     let email = '';
     let displayName = 'عضو المنارة';
@@ -373,9 +381,10 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
         aiId,
         username: generateUniqueUsernameStatic(safeDisplay, db),
         displayName: safeDisplay,
+        bacTrack: 'العلوم الفيزيائية',
         avatarUrl: '',
         coverUrl: '/src/assets/images/digital_city_cover_1797110255819.jpg',
-        bio: isOwner ? 'المالك الرئيسي لمنصة المنارة' : 'عضو في منصة المنارة الشاملة',
+        bio: isOwner ? 'المالك الرئيسي لمنصة المنارة' : 'طالب الثانية باكالوريا في منصة المنارة الشاملة',
         tier: isOwner ? 1 : 0,
         isTeacher: isOwner,
         roleName: isOwner ? 'المالك الرئيسي (OWNER)' : 'طالب / عضو',
@@ -404,13 +413,16 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     const email = String(body.email || '').trim().toLowerCase();
     const displayName = String(body.displayName || '').trim().replace(/\s+/g, ' ').normalize('NFC').slice(0, 80);
     const password = String(body.password || '');
+    const bacTrack = String(body.bacTrack || 'العلوم الفيزيائية').trim().slice(0, 64);
     if (!email.includes('@') || displayName.length < 2 || password.length < 6) {
       throw new Error('يرجى إدخال الاسم الكامل (حرفين فأكثر)، بريد إلكتروني صحيح، وكلمة مرور لا تقل عن 6 أحرف.');
+    }
+    if (email === OWNER_EMAIL) {
+      throw new Error('حساب المالك الرئيسي يُسجل عبر مصادقة Google الرسمية لضمان الأمان الكامل.');
     }
     if (Object.values(db.users).some((u: any) => (u.email || '').toLowerCase() === email)) {
       throw new Error('هذا البريد الإلكتروني مسجل مسبقاً.');
     }
-    const isOwner = email === OWNER_EMAIL;
     const uid = `usr_${Date.now()}`;
     const aiId = `MNR-${Math.floor(100000 + Math.random() * 899999)}`;
     const requestedUser = normalizeUsernameStatic(String(body.username || ''));
@@ -424,31 +436,31 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
       aiId,
       username,
       displayName,
+      bacTrack,
       avatarUrl: '',
       coverUrl: '/src/assets/images/digital_city_cover_1797110255819.jpg',
-      bio: isOwner ? 'المالك الرئيسي لمنصة المنارة' : 'عضو في منصة المنارة الشاملة',
-      tier: isOwner ? 1 : 0,
-      isTeacher: isOwner,
-      roleName: isOwner ? 'المالك الرئيسي (OWNER)' : 'طالب / عضو',
-      isVerified: isOwner,
+      bio: 'طالب الثانية باكالوريا في منصة المنارة الشاملة',
+      tier: 0,
+      isTeacher: false,
+      roleName: 'طالب / عضو',
+      isVerified: false,
       isSuspended: false,
-      points: isOwner ? 1000 : 50,
-      level: isOwner ? 8 : 1,
+      points: 50,
+      level: 1,
       studyMinutes: 0,
       quranHifzCount: 0,
       privacyLevel: 'public',
-      badges: isOwner ? ['المالك الرئيسي'] : ['عضو جديد'],
+      badges: ['عضو جديد'],
       ownedRewards: [],
       password,
       storageUsedBytes: 0,
-      storageQuotaBytes: isOwner ? 500 * 1024 * 1024 : 50 * 1024 * 1024,
+      storageQuotaBytes: 50 * 1024 * 1024,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
     db.users[uid] = user;
     saveStaticDB(db);
-    const perms = isOwner ? db.roles.tier_1_owner.permissions : {};
-    return { user, permissions: perms, sessionToken: `static:${uid}`, ownerPinConfigured: false };
+    return { user, permissions: {}, sessionToken: `static:${uid}`, ownerPinConfigured: false };
   }
 
   if (path === '/platform/auth/email-login') {
@@ -630,14 +642,18 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     return { deleted: true, subjects: db.subjects };
   }
   if (path === '/platform/education/courses' && method === 'POST') {
+    const safeThumb = body.thumbnailUrl ? sanitizeMediaSrc(body.thumbnailUrl) : '';
+    const safeVideo = body.videoUrl ? sanitizeHttpUrl(body.videoUrl, true) : '';
     const course = {
       id: `course_${Date.now()}`,
       title: String(body.title || '').trim(),
-      stage: String(body.stage || 'عام'),
-      grade: String(body.grade || 'عام'),
+      stage: String(body.stage || 'الثانية باكالوريا'),
+      grade: String(body.grade || 'الثانية باكالوريا'),
+      bacTrack: String(body.bacTrack || body.grade || 'جميع المسالك'),
       subject: String(body.subject || body.title || 'عام'),
       level: body.level || 'متوسط',
       description: String(body.description || ''),
+      thumbnailUrl: safeThumb,
       authorUid: currentUid,
       authorName: currentUser?.displayName || 'معلم',
       enrolledUids: currentUid ? [currentUid] : [],
@@ -653,7 +669,8 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
                   id: `les_${Date.now()}`,
                   title: body.lessonTitle,
                   durationMin: Number(body.durationMin) || 15,
-                  videoUrl: body.videoUrl || '',
+                  videoUrl: safeVideo,
+                  thumbnailUrl: safeThumb,
                   summary: body.lessonSummary || 'ملخص وشرح الدرس.',
                   mindMap: { root: body.lessonTitle, branches: [{ label: 'الأفكار الرئيسية', children: ['المفهوم الأساسي', 'التطبيق العملي'] }] },
                   flashcards: [{ front: `ما محور درس ${body.lessonTitle}؟`, back: body.lessonSummary || 'فهم القاعدة الأساسية.' }],
@@ -693,11 +710,14 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
       unit = { id: `unit_${Date.now()}`, title: 'الوحدة الأولى', lessons: [] };
       course.units.push(unit);
     }
+    const safeVideo = body.videoUrl ? sanitizeHttpUrl(body.videoUrl, true) : '';
+    const safeThumb = body.thumbnailUrl ? sanitizeMediaSrc(body.thumbnailUrl) : (course.thumbnailUrl || '');
     const lesson = {
       id: `les_${Date.now()}`,
       title: body.title,
       durationMin: Number(body.durationMin) || 15,
-      videoUrl: body.videoUrl || '',
+      videoUrl: safeVideo,
+      thumbnailUrl: safeThumb,
       summary: body.summary || 'شرح الدرس.',
       mindMap: { root: body.title, branches: [{ label: 'محاور الدرس', children: ['الفكرة الأساسية', 'أمثلة'] }] },
       flashcards: [{ front: `ما أهم نقطة في ${body.title}؟`, back: body.summary || 'تطبيق القاعدة.' }],
@@ -807,7 +827,12 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
   }
 
   if (path === '/files' && method === 'GET') {
-    return { files: db.files, folders: db.folders, total: db.files.length };
+    const bacTrack = parsed.searchParams.get('bacTrack') || '';
+    const filtered = (db.files || []).filter((f: any) => {
+      if (bacTrack && bacTrack !== 'الكل' && (f.bacTrack || 'جميع المسالك') !== bacTrack) return false;
+      return true;
+    });
+    return { files: filtered, folders: db.folders, total: filtered.length };
   }
   if (path === '/files/folders' && method === 'POST') {
     const folder = { id: `fld_${Date.now()}`, name: body.name, ownerUid: currentUid };
@@ -817,18 +842,28 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
   }
   if (path === '/files/upload' && method === 'POST') {
     const id = `file_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    const downloadUrl = body.externalLocalUrl || `data:${body.mimeType};base64,${body.base64Data || ''}`;
-    const sizeBytes = Number(body.sizeBytes) || Math.round((String(body.base64Data || '').length * 3) / 4);
+    const isUrl = Boolean(body.externalUrl || body.sourceType === 'url');
+    const safeUrl = isUrl ? sanitizeHttpUrl(body.externalUrl, false) : '';
+    if (isUrl && !safeUrl) {
+      throw new Error('الرابط المباشر غير صالح. يجب أن يبدأ بـ https:// أو http://.');
+    }
+    const safeThumb = body.thumbnailUrl ? sanitizeMediaSrc(body.thumbnailUrl) : '';
+    const inferred = isUrl ? inferExternalMediaMeta(safeUrl) : { mimeType: body.mimeType, category: body.category };
+    const downloadUrl = isUrl ? safeUrl : (body.externalLocalUrl || `data:${body.mimeType};base64,${body.base64Data || ''}`);
+    const sizeBytes = isUrl ? 0 : (Number(body.sizeBytes) || Math.round((String(body.base64Data || '').length * 3) / 4));
     const record = {
       id,
       title: body.title,
-      fileName: body.fileName,
-      category: body.category,
-      stage: body.stage,
+      fileName: body.fileName || body.title,
+      sourceType: isUrl ? 'url' : 'upload',
+      category: body.category || inferred.category,
+      stage: body.stage || 'الثانية باكالوريا',
+      bacTrack: body.bacTrack || 'جميع المسالك',
       folderId: body.folderId || 'folder_root',
-      mimeType: body.mimeType,
+      mimeType: body.mimeType || inferred.mimeType,
       sizeBytes,
       textPreview: body.textContent || '',
+      thumbnailUrl: safeThumb,
       ownerUid: currentUid,
       ownerName: currentUser?.displayName || 'مستخدم',
       visibility: body.visibility || 'public',
@@ -860,6 +895,8 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
       if (typeof body.title === 'string' && body.title.trim()) f.title = body.title.trim();
       if (body.visibility === 'public' || body.visibility === 'private') f.visibility = body.visibility;
       if (typeof body.category === 'string' && body.category.trim()) f.category = body.category.trim();
+      if (typeof body.bacTrack === 'string' && body.bacTrack.trim()) f.bacTrack = body.bacTrack.trim();
+      if (typeof body.thumbnailUrl === 'string') f.thumbnailUrl = sanitizeMediaSrc(body.thumbnailUrl);
       saveStaticDB(db);
     }
     return { file: f };

@@ -9,7 +9,6 @@ import {
   hashSecret,
   isOwnerSecondaryPinConfigured,
   normalizeUsername,
-  optionalAuth,
   requireAuth,
   requireOwner,
   requirePermission,
@@ -17,11 +16,12 @@ import {
   sanitizeUserForClient,
   setSessionCookie,
   signSessionToken,
-  verifyFirebaseIdToken,
+  verifyFirebaseOrGoogleToken,
   verifyOwnerSecondaryPin,
   verifySecret,
   type AuthenticatedRequest,
 } from './auth.ts';
+import { validateSafeExternalUrl, validateSafeThumbnailUrl } from './security.ts';
 import {
   DEFAULT_ROLES,
   EMPTY_PERMISSIONS,
@@ -34,13 +34,15 @@ import { repairArabicMojibake } from './textSanitize.ts';
 
 const router = Router();
 const authRateLimiter = createRateLimiter('auth', 15, 5 * 60 * 1000);
+const reportsRateLimiter = createRateLimiter('reports', 15, 5 * 60 * 1000);
 
 // ==================== AUTH & AI ID & PROFILE ====================
 
-// Sync Firebase Auth user into server DB & get permissions + AI ID
+// Sync Firebase Auth or Google GIS credential into server DB & get permissions + AI ID
 router.post('/auth/firebase-sync', authRateLimiter, async (req, res) => {
-  const { idToken } = req.body || {};
-  const fb = await verifyFirebaseIdToken(String(idToken || ''));
+  const { idToken, credential } = req.body || {};
+  const rawToken = String(idToken || credential || '').trim();
+  const fb = await verifyFirebaseOrGoogleToken(rawToken);
   if (!fb) {
     res.status(401).json({ error: 'تعذر التحقق من جلسة المصادقة.' });
     return;
@@ -63,7 +65,7 @@ router.post('/auth/firebase-sync', authRateLimiter, async (req, res) => {
 
 // Register with Email & Password
 router.post('/auth/email-register', authRateLimiter, (req, res) => {
-  const { displayName, username: rawUsername, email, password } = req.body || {};
+  const { displayName, username: rawUsername, email, password, bacTrack } = req.body || {};
   const cleanName = repairArabicMojibake(String(displayName || ''), '')
     .trim()
     .replace(/\s+/g, ' ')
@@ -71,6 +73,7 @@ router.post('/auth/email-register', authRateLimiter, (req, res) => {
     .slice(0, 80);
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanPass = String(password || '');
+  const cleanTrack = String(bacTrack || 'العلوم الفيزيائية').trim().slice(0, 64);
 
   if (cleanName.length < 2 || !cleanEmail.includes('@') || cleanPass.length < 6) {
     res.status(400).json({ error: 'يرجى إدخال الاسم الكامل (حرفين فأكثر)، بريد إلكتروني صحيح، وكلمة مرور لا تقل عن 6 أحرف.' });
@@ -110,9 +113,10 @@ router.post('/auth/email-register', authRateLimiter, (req, res) => {
     aiId,
     username,
     displayName: cleanName,
+    bacTrack: cleanTrack,
     avatarUrl: '',
     coverUrl: '/src/assets/images/digital_city_cover_1797110255819.jpg',
-    bio: 'عضو في منصة المنارة الشاملة',
+    bio: 'طالب الثانية باكالوريا في منصة المنارة الشاملة',
     tier: 0,
     isTeacher: false,
     roleName: 'طالب / عضو',
@@ -192,7 +196,7 @@ router.post('/auth/logout', (req, res) => {
 
 // Independent AI ID Account Registration (for independent account system)
 router.post('/auth/ai-id-register', authRateLimiter, (req, res) => {
-  const { displayName, username, pin } = req.body || {};
+  const { displayName, username, pin, bacTrack } = req.body || {};
   const cleanName = repairArabicMojibake(String(displayName || ''), '')
     .trim()
     .replace(/\s+/g, ' ')
@@ -200,6 +204,7 @@ router.post('/auth/ai-id-register', authRateLimiter, (req, res) => {
     .slice(0, 80);
   const rawUser = normalizeUsername(String(username || ''));
   const cleanPin = String(pin || '').trim();
+  const cleanTrack = String(bacTrack || 'العلوم الفيزيائية').trim().slice(0, 64);
 
   if (cleanName.length < 2 || cleanPin.length < 4) {
     res.status(400).json({ error: 'يرجى إدخال الاسم الكامل (حرفين فأكثر) ورمز PIN لا يقل عن 4 خانات.' });
@@ -231,6 +236,7 @@ router.post('/auth/ai-id-register', authRateLimiter, (req, res) => {
     aiId,
     username: cleanUser,
     displayName: cleanName,
+    bacTrack: cleanTrack,
     avatarUrl: '',
     coverUrl: '/src/assets/images/digital_city_cover_1797110255819.jpg',
     bio: 'عضو مسجل عبر نظام AI ID المستقل',
@@ -330,7 +336,7 @@ router.get('/auth/me', requireAuth, (req: AuthenticatedRequest, res) => {
 router.patch('/users/me', requireAuth, (req: AuthenticatedRequest, res) => {
   const db = getDB();
   const user = db.users[req.user!.uid];
-  const { displayName, username, bio, avatarUrl, coverUrl, privacyLevel, wirdReminderTime } = req.body || {};
+  const { displayName, username, bio, avatarUrl, coverUrl, privacyLevel, wirdReminderTime, bacTrack } = req.body || {};
 
   if (username && username !== user.username) {
     const clean = normalizeUsername(String(username));
@@ -350,8 +356,23 @@ router.patch('/users/me', requireAuth, (req: AuthenticatedRequest, res) => {
     if (normalized.length >= 2) user.displayName = normalized;
   }
   if (typeof bio === 'string') user.bio = bio.slice(0, 500);
-  if (typeof avatarUrl === 'string') user.avatarUrl = avatarUrl.slice(0, 1000);
-  if (typeof coverUrl === 'string') user.coverUrl = coverUrl.slice(0, 1000);
+  if (typeof bacTrack === 'string' && bacTrack.trim()) user.bacTrack = bacTrack.trim().slice(0, 64);
+  if (typeof avatarUrl === 'string') {
+    const safeAvatar = validateSafeThumbnailUrl(avatarUrl);
+    if (safeAvatar === null) {
+      res.status(400).json({ error: 'رابط الصورة الشخصية غير صالح.' });
+      return;
+    }
+    user.avatarUrl = safeAvatar;
+  }
+  if (typeof coverUrl === 'string') {
+    const safeCover = validateSafeThumbnailUrl(coverUrl);
+    if (safeCover === null) {
+      res.status(400).json({ error: 'رابط صورة الغلاف غير صالح.' });
+      return;
+    }
+    user.coverUrl = safeCover;
+  }
   if (privacyLevel === 'public' || privacyLevel === 'friends' || privacyLevel === 'private') {
     user.privacyLevel = privacyLevel;
   }
@@ -361,8 +382,8 @@ router.patch('/users/me', requireAuth, (req: AuthenticatedRequest, res) => {
   res.json({ user: sanitizeUserForClient(user, true) });
 });
 
-// Search users / Digital City Directory
-router.get('/users/search', optionalAuth, (req: AuthenticatedRequest, res) => {
+// Search users / Digital City Directory (authenticated only)
+router.get('/users/search', requireAuth, (req: AuthenticatedRequest, res) => {
   const q = String(req.query.q || '').trim().toLowerCase();
   const db = getDB();
   const isMod = Boolean(req.user && req.user.tier >= 1 && req.user.tier <= 10);
@@ -382,8 +403,8 @@ router.get('/users/search', optionalAuth, (req: AuthenticatedRequest, res) => {
   res.json({ users });
 });
 
-// Public Digital City Showcase for a specific user (by uid or aiId)
-router.get('/digital-city/:identifier', optionalAuth, (req: AuthenticatedRequest, res) => {
+// Digital City Showcase for a specific user (authenticated only)
+router.get('/digital-city/:identifier', requireAuth, (req: AuthenticatedRequest, res) => {
   const db = getDB();
   const id = String(req.params.identifier);
   const uid = db.aiIdToUid[id.toUpperCase()] || id;
@@ -418,16 +439,16 @@ router.get('/config', (_req, res) => {
   });
 });
 
-router.get('/search', optionalAuth, (req: AuthenticatedRequest, res) => {
+router.get('/search', requireAuth, (req: AuthenticatedRequest, res) => {
   const q = String(req.query.q || '').trim().toLowerCase();
   if (!q) {
     res.json({ courses: [], exams: [], files: [], users: [], tournaments: [] });
     return;
   }
   const db = getDB();
-  const uid = req.user?.uid || '';
+  const uid = req.user!.uid;
   res.json({
-    courses: db.courses.filter((c) => `${c.title} ${c.subject} ${c.stage}`.toLowerCase().includes(q)).slice(0, 10),
+    courses: db.courses.filter((c) => `${c.title} ${c.subject} ${c.stage} ${c.bacTrack || ''}`.toLowerCase().includes(q)).slice(0, 10),
     exams: db.exams.filter((e) => `${e.title} ${e.subject}`.toLowerCase().includes(q)).slice(0, 10),
     files: db.files
       .filter((f) => (f.visibility === 'public' || f.ownerUid === uid) && `${f.title} ${f.textPreview || ''}`.toLowerCase().includes(q))
@@ -442,19 +463,19 @@ router.get('/search', optionalAuth, (req: AuthenticatedRequest, res) => {
 
 // ==================== EDUCATION & SMART ACADEMY ====================
 
-router.get('/education/overview', optionalAuth, (req: AuthenticatedRequest, res) => {
+router.get('/education/overview', requireAuth, (req: AuthenticatedRequest, res) => {
   const db = getDB();
-  const uid = req.user?.uid || '';
+  const uid = req.user!.uid;
   res.json({
     subjects: db.subjects || [],
     courses: db.courses,
     assignments: db.assignments,
-    submissions: uid ? db.submissions.filter((s) => s.studentUid === uid || req.permissions?.canManageCourses) : [],
+    submissions: db.submissions.filter((s) => s.studentUid === uid || req.permissions?.canManageCourses),
     liveClasses: db.liveClasses,
     dailyChallenges: db.dailyChallenges,
-    studySessions: uid ? db.studySessions.filter((s) => s.userId === uid) : [],
-    certificates: uid ? db.certificates.filter((c) => c.userId === uid) : [],
-    attendance: uid ? db.attendance.filter((a) => a.userId === uid || req.permissions?.canManageCourses) : [],
+    studySessions: db.studySessions.filter((s) => s.userId === uid),
+    certificates: db.certificates.filter((c) => c.userId === uid),
+    attendance: db.attendance.filter((a) => a.userId === uid || req.permissions?.canManageCourses),
   });
 });
 
@@ -519,20 +540,54 @@ router.post('/education/courses', requirePermission('canManageCourses'), (req: A
     title,
     stage,
     grade,
+    bacTrack,
     subject,
     level,
     description,
+    thumbnailUrl,
     unitTitle,
     lessonTitle,
     lessonSummary,
     durationMin,
     videoUrl,
+    lessonThumbnailUrl,
     flashcards,
   } = req.body || {};
   if (!title || !stage || !grade) {
-    res.status(400).json({ error: 'عنوان الكورس والمرحلة والصف مطلوبة.' });
+    res.status(400).json({ error: 'عنوان الكورس والمرحلة والشعبة مطلوبة.' });
     return;
   }
+
+  let safeCourseThumb = '';
+  if (thumbnailUrl) {
+    const checked = validateSafeThumbnailUrl(thumbnailUrl);
+    if (checked === null) {
+      res.status(400).json({ error: 'رابط أو صيغة صورة غلاف الكورس غير آمنة أو غير مدعومة.' });
+      return;
+    }
+    safeCourseThumb = checked;
+  }
+
+  let safeLessonVideo = '';
+  if (videoUrl) {
+    const checked = validateSafeExternalUrl(videoUrl, true);
+    if (checked === null) {
+      res.status(400).json({ error: 'رابط فيديو الدرس غير صالح. استخدم رابط https:// أو http:// موثوق.' });
+      return;
+    }
+    safeLessonVideo = checked;
+  }
+
+  let safeLessonThumb = safeCourseThumb;
+  if (lessonThumbnailUrl) {
+    const checked = validateSafeThumbnailUrl(lessonThumbnailUrl);
+    if (checked === null) {
+      res.status(400).json({ error: 'صورة غلاف الدرس غير صالحة.' });
+      return;
+    }
+    safeLessonThumb = checked;
+  }
+
   const db = getDB();
   const now = new Date().toISOString();
   const cleanTitle = String(title).trim().slice(0, 140);
@@ -541,9 +596,11 @@ router.post('/education/courses', requirePermission('canManageCourses'), (req: A
     title: cleanTitle,
     stage: String(stage).trim().slice(0, 64),
     grade: String(grade).trim().slice(0, 64),
+    bacTrack: String(bacTrack || grade || 'الثانية باكالوريا').trim().slice(0, 64),
     subject: String(subject || cleanTitle).trim().slice(0, 64),
     level: ['مبتدئ', 'متوسط', 'متقدم'].includes(level) ? level : 'متوسط',
     description: String(description || '').trim().slice(0, 1200),
+    thumbnailUrl: safeCourseThumb,
     authorUid: req.user!.uid,
     authorName: req.user!.displayName,
     visibility: 'public',
@@ -560,7 +617,8 @@ router.post('/education/courses', requirePermission('canManageCourses'), (req: A
                 id: `lesson_${Date.now()}`,
                 title: String(lessonTitle).trim().slice(0, 140),
                 durationMin: Math.max(1, Number(durationMin) || 15),
-                videoUrl: String(videoUrl || '').trim(),
+                videoUrl: safeLessonVideo,
+                thumbnailUrl: safeLessonThumb,
                 summary: String(lessonSummary || '').trim() || 'محتوى وشرح الدرس التفاعلي.',
                 mindMap: {
                   root: String(lessonTitle).trim(),
@@ -615,11 +673,47 @@ router.post('/education/courses/:id/lessons', requirePermission('canManageCourse
     res.status(404).json({ error: 'الكورس غير موجود.' });
     return;
   }
-  const { unitId, newUnitTitle, title, summary, durationMin, videoUrl } = req.body || {};
+  const { unitId, newUnitTitle, title, summary, durationMin, videoUrl, thumbnailUrl, attachments } = req.body || {};
   if (!title || typeof title !== 'string') {
     res.status(400).json({ error: 'عنوان الدرس مطلوب.' });
     return;
   }
+
+  let safeVideo = '';
+  if (videoUrl) {
+    const checked = validateSafeExternalUrl(videoUrl, true);
+    if (checked === null) {
+      res.status(400).json({ error: 'رابط الفيديو غير صالح. يجب أن يبدأ بـ https:// أو http://.' });
+      return;
+    }
+    safeVideo = checked;
+  }
+
+  let safeThumb = course.thumbnailUrl || '';
+  if (thumbnailUrl) {
+    const checked = validateSafeThumbnailUrl(thumbnailUrl);
+    if (checked === null) {
+      res.status(400).json({ error: 'صورة الغلاف المرفقة غير صالحة.' });
+      return;
+    }
+    safeThumb = checked;
+  }
+
+  const safeAttachments = Array.isArray(attachments)
+    ? attachments
+        .slice(0, 10)
+        .map((att: any) => {
+          const safeUrl = validateSafeExternalUrl(att?.url, true);
+          if (!safeUrl) return null;
+          return {
+            title: String(att?.title || 'ملف مرفق').trim().slice(0, 120),
+            url: safeUrl,
+            mimeType: String(att?.mimeType || 'application/pdf').slice(0, 80),
+          };
+        })
+        .filter(Boolean)
+    : [];
+
   course.units = Array.isArray(course.units) ? course.units : [];
   let targetUnit = unitId ? course.units.find((u: any) => u.id === unitId) : course.units[0];
   if (newUnitTitle && String(newUnitTitle).trim()) {
@@ -639,14 +733,15 @@ router.post('/education/courses/:id/lessons', requirePermission('canManageCourse
     id: `lesson_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
     title: cleanLessonTitle,
     durationMin: Math.max(1, Number(durationMin) || 15),
-    videoUrl: String(videoUrl || '').trim(),
+    videoUrl: safeVideo,
+    thumbnailUrl: safeThumb,
     summary: String(summary || '').trim() || 'ملخص وشرح الدرس.',
     mindMap: {
       root: cleanLessonTitle,
       branches: [{ label: 'محاور الدرس', children: ['المفاهيم الأساسية', 'أمثلة وتطبيقات'] }],
     },
     flashcards: [{ front: `ما الفكرة الرئيسية في ${cleanLessonTitle}؟`, back: String(summary || 'مراجعة نقاط الدرس الأساسية.').trim() }],
-    attachments: [],
+    attachments: safeAttachments,
     archived: false,
   };
   targetUnit.lessons = Array.isArray(targetUnit.lessons) ? targetUnit.lessons : [];
@@ -857,14 +952,14 @@ router.post('/education/rate-lesson', requireAuth, (req: AuthenticatedRequest, r
 
 // ==================== EXAMS, QUESTION BANK & APPEALS ====================
 
-router.get('/exams', optionalAuth, (req: AuthenticatedRequest, res) => {
+router.get('/exams', requireAuth, (req: AuthenticatedRequest, res) => {
   const db = getDB();
-  const uid = req.user?.uid || '';
+  const uid = req.user!.uid;
   res.json({
     exams: db.exams,
     questionBank: db.questionBank,
-    attempts: uid ? db.examAttempts.filter((a) => a.userId === uid || req.permissions?.canManageExams || req.permissions?.canGradeAppeals) : [],
-    appeals: uid ? db.examAppeals.filter((ap) => ap.userId === uid || req.permissions?.canGradeAppeals) : [],
+    attempts: db.examAttempts.filter((a) => a.userId === uid || req.permissions?.canManageExams || req.permissions?.canGradeAppeals),
+    appeals: db.examAppeals.filter((ap) => ap.userId === uid || req.permissions?.canGradeAppeals),
   });
 });
 
@@ -1068,7 +1163,7 @@ router.post('/exams/appeals/:id/resolve', requirePermission('canGradeAppeals'), 
 
 // ==================== GAMES, REWARD SHOP & TOURNAMENTS ====================
 
-router.get('/games/overview', optionalAuth, (req: AuthenticatedRequest, res) => {
+router.get('/games/overview', requireAuth, (req: AuthenticatedRequest, res) => {
   const db = getDB();
   const leaderboard = Object.values(db.users)
     .filter((u) => !u.isSuspended)
@@ -1184,16 +1279,16 @@ router.post('/games/tournaments/:id/join', requireAuth, (req: AuthenticatedReque
 
 // ==================== COMMUNITY, CHATS, NOTIFICATIONS, REPORTS ====================
 
-router.get('/community/overview', optionalAuth, (req: AuthenticatedRequest, res) => {
+router.get('/community/overview', requireAuth, (req: AuthenticatedRequest, res) => {
   const db = getDB();
-  const uid = req.user?.uid || '';
+  const uid = req.user!.uid;
   res.json({
     posts: db.posts.slice(0, 40),
     conversations: db.conversations,
     messages: db.messages,
-    friendships: uid ? db.friendships.filter((f) => f.fromUid === uid || f.toUid === uid) : [],
-    notifications: uid ? db.notifications.filter((n) => n.recipientUid === uid).slice(0, 40) : [],
-    calendarEvents: uid ? db.calendarEvents.filter((e) => e.userId === uid) : [],
+    friendships: db.friendships.filter((f) => f.fromUid === uid || f.toUid === uid),
+    notifications: db.notifications.filter((n) => n.recipientUid === uid).slice(0, 40),
+    calendarEvents: db.calendarEvents.filter((e) => e.userId === uid),
   });
 });
 
@@ -1370,7 +1465,7 @@ router.get('/my-reports', requireAuth, (req: AuthenticatedRequest, res) => {
   res.json({ tickets: items });
 });
 
-router.post('/reports', requireAuth, (req: AuthenticatedRequest, res) => {
+router.post('/reports', requireAuth, reportsRateLimiter, (req: AuthenticatedRequest, res) => {
   const { kind, category, priority, targetId, reason, attachments } = req.body || {};
   const cleanReason = typeof reason === 'string' ? reason.trim() : '';
   const rawAtts = Array.isArray(attachments) ? attachments.slice(0, 12) : [];
@@ -1380,12 +1475,18 @@ router.post('/reports', requireAuth, (req: AuthenticatedRequest, res) => {
   }
   const safeAttachments = rawAtts
     .filter((a: any) => a && typeof a === 'object')
-    .map((a: any) => ({
-      name: String(a.name || 'مرفق').slice(0, 120),
-      mimeType: String(a.mimeType || 'application/octet-stream').slice(0, 100),
-      size: Number(a.size) || 0,
-      dataUrl: typeof a.dataUrl === 'string' ? String(a.dataUrl) : '',
-    }));
+    .map((a: any) => {
+      const rawDataUrl = typeof a.dataUrl === 'string' ? String(a.dataUrl) : '';
+      const validDataUrl =
+        validateSafeThumbnailUrl(rawDataUrl) ??
+        (/^data:application\/pdf;base64,[A-Za-z0-9+/=]+$/i.test(rawDataUrl) ? rawDataUrl : '');
+      return {
+        name: String(a.name || 'مرفق').slice(0, 120),
+        mimeType: String(a.mimeType || 'application/octet-stream').slice(0, 100),
+        size: Number(a.size) || 0,
+        dataUrl: validDataUrl,
+      };
+    });
 
   const db = getDB();
   const item = {
@@ -1589,14 +1690,7 @@ router.post('/admin/config', requireOwner, (req: AuthenticatedRequest, res) => {
   }
   const db = getDB();
   const sanitizedLinks = Array.isArray(platformConfig.externalLinks)
-    ? platformConfig.externalLinks.filter((lnk: any) => {
-        try {
-          const u = new URL(String(lnk?.url || ''));
-          return u.protocol === 'https:' || u.protocol === 'http:';
-        } catch {
-          return false;
-        }
-      })
+    ? platformConfig.externalLinks.filter((lnk: any) => Boolean(validateSafeExternalUrl(lnk?.url, false)))
     : db.platformConfig.externalLinks;
   db.platformConfig = {
     ...db.platformConfig,
