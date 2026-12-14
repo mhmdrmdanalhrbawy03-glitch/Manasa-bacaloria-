@@ -314,10 +314,19 @@ export function generateAiId(): string {
   return `MNR-${Date.now().toString().slice(-6)}`;
 }
 
+export function isStaffModerator(user?: ServerUser | null): boolean {
+  if (!user || user.isSuspended) return false;
+  if (user.email && user.email.toLowerCase() === OWNER_EMAIL) return true;
+  return typeof user.tier === 'number' && user.tier >= 1 && user.tier <= 10;
+}
+
 export function resolveUserPermissions(user: ServerUser): RolePermissions {
   if (user.isSuspended) return { ...EMPTY_PERMISSIONS };
   if (user.tier === 1 || user.email.toLowerCase() === OWNER_EMAIL) {
     return { ...FULL_PERMISSIONS };
+  }
+  if (user.tier < 2 || user.tier > 10) {
+    return { ...EMPTY_PERMISSIONS };
   }
   const db = getDB();
   if (user.customRoleId && db.roles[user.customRoleId]) {
@@ -326,14 +335,6 @@ export function resolveUserPermissions(user: ServerUser): RolePermissions {
   const tierRole = Object.values(db.roles).find((r) => !r.isCustom && r.tier === user.tier);
   if (tierRole) {
     return { ...EMPTY_PERMISSIONS, ...tierRole.permissions };
-  }
-  if (user.isTeacher) {
-    return {
-      ...EMPTY_PERMISSIONS,
-      canManageCourses: true,
-      canManageExams: true,
-      canEditFiles: true,
-    };
   }
   return { ...EMPTY_PERMISSIONS };
 }
@@ -557,11 +558,22 @@ export async function requireAuth(req: AuthenticatedRequest, res: Response, next
   next();
 }
 
+export async function requireStaff(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+  await requireAuth(req, res, () => {
+    if (!req.user) return;
+    if (!isStaffModerator(req.user)) {
+      res.status(403).json({ error: 'عذراً، إضافة أو إنشاء أو تعديل المحتوى مخصص للمالك والمشرفين فقط.' });
+      return;
+    }
+    next();
+  });
+}
+
 export function requirePermission(perm: keyof RolePermissions) {
   return async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
     await requireAuth(req, res, () => {
       if (!req.user || !req.permissions) return;
-      if (req.user.tier === 1 || req.permissions[perm]) {
+      if (req.user.tier === 1 || (isStaffModerator(req.user) && req.permissions[perm])) {
         next();
         return;
       }

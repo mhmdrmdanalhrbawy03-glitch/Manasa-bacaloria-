@@ -32,6 +32,7 @@ interface Props {
   permissions: RolePermissions;
   config: PlatformConfig;
   onConfigUpdated: (cfg: PlatformConfig) => void;
+  onOpenSupport?: () => void;
 }
 
 type AdminTab =
@@ -73,6 +74,7 @@ export default function OwnerAdminConsole({
   permissions,
   config,
   onConfigUpdated,
+  onOpenSupport,
 }: Props) {
   const [tab, setTab] = useState<AdminTab>('kpis');
   const [loading, setLoading] = useState(false);
@@ -514,7 +516,7 @@ export default function OwnerAdminConsole({
                     { label: 'الملفات المرفوعة', value: metrics.filesCount ?? 0 },
                     { label: 'المساحة المستخدمة', value: `${Math.round((metrics.totalStorageBytes || 0) / 1024)} KB` },
                     { label: 'الامتحانات المتاحة', value: metrics.examsCount ?? 0 },
-                    { label: 'طلبات AI اليوم', value: metrics.todayAiCalls ?? 0 },
+                    { label: 'محادثات الدعم المفتوحة', value: metrics.openSupportCount ?? 0 },
                   ].map((kpi) => (
                     <div key={kpi.label} className="rounded-2xl border border-zinc-800 bg-[#121622] p-4">
                       <div className="text-xs text-zinc-400">{kpi.label}</div>
@@ -1275,11 +1277,35 @@ export default function OwnerAdminConsole({
               </div>
             )}
 
-            {/* TAB 8: REPORTS, SUPPORT TICKETS & SUGGESTIONS */}
+            {/* TAB 8: REPORTS, LIVE SUPPORT & SUGGESTIONS */}
             {tab === 'reports' && (
-              <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-                <div>
-                  <h3 className="mb-3 font-bold text-rose-300">تذاكر الدعم الفني والبلاغات ({reports.length})</h3>
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-500/40 bg-emerald-950/30 p-5">
+                  <div className="space-y-1">
+                    <h3 className="text-base font-extrabold text-emerald-300">
+                      صندوق الدعم الفني المباشر ({metrics.openSupportCount ?? 0} محادثة مفتوحة)
+                    </h3>
+                    <p className="text-xs text-zinc-300">
+                      تواصل مباشر وفوري مع الطلاب عبر المحادثة المباشرة بدلاً من التذاكر، مع إمكانية استقبال الصور والملفات وإغلاق المحادثات.
+                    </p>
+                  </div>
+                  {onOpenSupport && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenSupport();
+                      }}
+                      className="rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-emerald-500 transition shrink-0"
+                    >
+                      فتح صندوق الدعم المباشر
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                  <div>
+                    <h3 className="mb-3 font-bold text-rose-300">البلاغات والطلبات المؤرشفة ({reports.length})</h3>
                   <div className="space-y-2.5">
                     {reports.map((r) => (
                       <div key={r.id} className="rounded-2xl border border-zinc-800 bg-[#121622] p-4 text-sm space-y-2">
@@ -1407,6 +1433,7 @@ export default function OwnerAdminConsole({
                     ))}
                     {suggestions.length === 0 && <div className="text-xs text-zinc-500">لا توجد اقتراحات حالياً.</div>}
                   </div>
+                </div>
                 </div>
               </div>
             )}

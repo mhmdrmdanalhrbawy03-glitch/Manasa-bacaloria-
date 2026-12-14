@@ -403,7 +403,8 @@ export default function App() {
     }
   };
 
-  const isPrivilegedAdmin = Boolean(user && (user.tier >= 1 || user.isTeacher));
+  const isStaff = Boolean(user && !user.isSuspended && user.tier >= 1 && user.tier <= 10);
+  const isPrivilegedAdmin = isStaff;
   const isMaintenanceBlocked = Boolean(platformConfig.maintenanceMode && user?.tier !== 1);
 
   const sectionShellClass: Record<MainSectionKey, string> = darkMode
@@ -582,7 +583,7 @@ export default function App() {
           <button
             type="button"
             onClick={handleOpenSupport}
-            title="مركز الدعم الفني والتذاكر"
+            title="الدعم الفني المباشر"
             className={`w-full flex items-center ${
               compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3 py-2 text-right'
             } rounded-xl text-xs font-bold transition ${
@@ -592,7 +593,7 @@ export default function App() {
             }`}
           >
             <Headphones className="h-4 w-4 shrink-0 text-emerald-500" />
-            {!compact && <span className="truncate">مركز الدعم الفني</span>}
+            {!compact && <span className="truncate">الدعم المباشر</span>}
           </button>
 
           <button
@@ -910,10 +911,10 @@ export default function App() {
                       ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
                       : 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
                   }`}
-                  title="مركز الدعم الفني والتذاكر المستقل"
+                  title="مركز الدعم الفني المباشر"
                 >
                   <Headphones className="h-3.5 w-3.5" />
-                  <span>الدعم الفني</span>
+                  <span>الدعم المباشر</span>
                 </button>
 
                 {platformConfig.aiSettings.enabled && (
@@ -1040,14 +1041,14 @@ export default function App() {
                 className="sm:hidden inline-flex items-center gap-1 font-bold text-emerald-700 dark:text-emerald-300"
               >
                 <Headphones className="h-3 w-3" />
-                <span>الدعم الفني</span>
+                <span>الدعم المباشر</span>
               </button>
               <button
                 type="button"
                 onClick={() => setActiveSection('files')}
                 className="font-semibold hover:text-amber-500 transition"
               >
-                رفع ملفات بلا قيود ↑
+                {isStaff ? 'استوديو الرفع ↑' : 'المكتبة والامتحانات'}
               </button>
             </div>
           </div>
@@ -1241,6 +1242,7 @@ export default function App() {
                 setCommunityOpen(false);
                 handleOpenDigitalCity(identifier);
               }}
+              onOpenSupport={() => setSupportOpen(true)}
             />
           )}
 
@@ -1252,6 +1254,7 @@ export default function App() {
               permissions={permissions}
               config={platformConfig}
               onConfigUpdated={(cfg) => setPlatformConfig(cfg)}
+              onOpenSupport={() => setSupportOpen(true)}
             />
           )}
 

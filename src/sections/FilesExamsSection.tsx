@@ -32,6 +32,7 @@ import {
   Trash2,
   Upload,
   X,
+  ZoomIn,
 } from 'lucide-react';
 import { apiFetch, withSessionQueryToken } from '../lib/api';
 import { resolveAssetUrl } from '../lib/assets';
@@ -86,10 +87,11 @@ export default function FilesExamsSection({
   const [aiFileSummary, setAiFileSummary] = useState('');
   const [loadingFileSummary, setLoadingFileSummary] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
-  const [uploadMode, setUploadMode] = useState<'file' | 'url'>('file');
+  const [uploadMode, setUploadMode] = useState<'images' | 'file' | 'url'>('images');
+  const [lightboxImageUrl, setLightboxImageUrl] = useState('');
   const [uploadForm, setUploadForm] = useState({
     title: '',
-    category: 'ملفات تعليمية',
+    category: 'صور ورسوم',
     stage: 'الثانية باكالوريا',
     bacTrack: user?.bacTrack || 'جميع المسالك',
     visibility: 'public',
@@ -98,6 +100,7 @@ export default function FilesExamsSection({
     thumbnailUrl: '',
   });
   const [selectedUploadFiles, setSelectedUploadFiles] = useState<File[]>([]);
+  const [selectedImagePreviews, setSelectedImagePreviews] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [filesViewMode, setFilesViewMode] = useState<'grid' | 'list'>('grid');
@@ -236,6 +239,12 @@ export default function FilesExamsSection({
   const pickUploadFiles = (fileList: FileList | File[] | null) => {
     const arr = fileList ? Array.from(fileList) : [];
     setSelectedUploadFiles(arr);
+    selectedImagePreviews.forEach((u) => URL.revokeObjectURL(u));
+    const previews = arr
+      .filter((f) => f.type.startsWith('image/'))
+      .slice(0, 12)
+      .map((f) => URL.createObjectURL(f));
+    setSelectedImagePreviews(previews);
     const first = arr[0];
     if (!first) return;
     const autoCategory = first.type.startsWith('video/')
@@ -362,6 +371,8 @@ export default function FilesExamsSection({
         externalUrl: '',
         thumbnailUrl: '',
       });
+      selectedImagePreviews.forEach((u) => URL.revokeObjectURL(u));
+      setSelectedImagePreviews([]);
       setSelectedUploadFiles([]);
       setStatusMsg(
         uploadedCount === 1
@@ -440,9 +451,9 @@ export default function FilesExamsSection({
     }
   };
 
-  const canManageExamsOrAppeals = Boolean(
-    user && (user.tier === 1 || user.isTeacher || permissions?.canManageExams || permissions?.canGradeAppeals)
-  );
+  const isStaff = Boolean(user && !user.isSuspended && user.tier >= 1 && user.tier <= 10);
+  const canManageFiles = isStaff;
+  const canManageExamsOrAppeals = isStaff;
 
   const usedBytes = user?.storageUsedBytes || 0;
   const usedMb = (usedBytes / (1024 * 1024)).toFixed(2);
@@ -576,35 +587,37 @@ export default function FilesExamsSection({
         {/* TAB 1: CENTRAL FILE LIBRARY */}
         {activeTab === 'files' && (
           <div className="grid lg:grid-cols-12 gap-6 items-start">
-            {/* Sidebar: Folders & Upload */}
-            <div className="lg:col-span-4 space-y-4">
+            {/* Sidebar: Folders & Staff-Only Upload Studio */}
+            <div className={`${canManageFiles ? 'lg:col-span-4' : 'lg:col-span-3'} space-y-4`}>
               <div className="bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 rounded-2xl p-5 space-y-3 shadow-sm">
                 <h2 className="font-bold text-[#9A7409] dark:text-[#D4AF37]">المجلدات والوصول السريع</h2>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={newFolderName}
-                    onChange={(e) => setNewFolderName(e.target.value)}
-                    placeholder="اسم مجلد شخصي جديد..."
-                    className="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100"
-                  />
-                  <button
-                    onClick={async () => {
-                      if (!user) return onRequireAuth();
-                      if (!newFolderName.trim()) return;
-                      await apiFetch('/api/files/folders', {
-                        method: 'POST',
-                        body: JSON.stringify({ name: newFolderName }),
-                      });
-                      setNewFolderName('');
-                      loadFiles();
-                    }}
-                    className="px-3 py-2 rounded-xl bg-[#D4AF37] text-[#0F1115] text-xs font-bold flex items-center gap-1"
-                  >
-                    <FolderPlus className="w-4 h-4" />
-                    إنشاء
-                  </button>
-                </div>
+                {canManageFiles && (
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={newFolderName}
+                      onChange={(e) => setNewFolderName(e.target.value)}
+                      placeholder="اسم مجلد جديد..."
+                      className="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100"
+                    />
+                    <button
+                      onClick={async () => {
+                        if (!user) return onRequireAuth();
+                        if (!newFolderName.trim()) return;
+                        await apiFetch('/api/files/folders', {
+                          method: 'POST',
+                          body: JSON.stringify({ name: newFolderName }),
+                        });
+                        setNewFolderName('');
+                        loadFiles();
+                      }}
+                      className="px-3 py-2 rounded-xl bg-[#D4AF37] text-[#0F1115] text-xs font-bold flex items-center gap-1"
+                    >
+                      <FolderPlus className="w-4 h-4" />
+                      إنشاء
+                    </button>
+                  </div>
+                )}
 
                 <div className="space-y-1">
                   <button
@@ -643,239 +656,284 @@ export default function FilesExamsSection({
                 </div>
               </div>
 
-              {/* Upload File or Direct URL Form */}
-              <form onSubmit={handleFileUpload} className="bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 rounded-2xl p-5 space-y-3 shadow-sm">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-bold text-slate-900 dark:text-white flex items-center gap-2 text-sm">
-                    {uploadMode === 'url' ? (
-                      <Link2 className="w-4 h-4 text-[#9A7409] dark:text-[#D4AF37]" />
-                    ) : (
-                      <Upload className="w-4 h-4 text-[#9A7409] dark:text-[#D4AF37]" />
-                    )}
-                    مركز إضافة الفيديوهات والملفات
-                  </h3>
-                  <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">ملف أو رابط</span>
-                </div>
-
-                {/* Upload Mode Switch */}
-                <div className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-[#0F1115] p-1 text-xs font-bold">
-                  <button
-                    type="button"
-                    onClick={() => setUploadMode('file')}
-                    className={`py-2 rounded-lg transition ${
-                      uploadMode === 'file'
-                        ? 'bg-[#D4AF37] text-[#0F1115] shadow-sm'
-                        : 'text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    رفع من الجهاز
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setUploadMode('url')}
-                    className={`py-2 rounded-lg transition ${
-                      uploadMode === 'url'
-                        ? 'bg-[#D4AF37] text-[#0F1115] shadow-sm'
-                        : 'text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    إضافة برابط مباشر
-                  </button>
-                </div>
-
-                {uploadMode === 'file' ? (
-                  <label
-                    onDragOver={(e) => { e.preventDefault(); setIsDraggingFile(true); }}
-                    onDragLeave={() => setIsDraggingFile(false)}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      setIsDraggingFile(false);
-                      pickUploadFiles(e.dataTransfer.files);
-                    }}
-                    className={`block cursor-pointer rounded-xl border-2 border-dashed p-4 text-center transition ${
-                      isDraggingFile
-                        ? 'border-[#D4AF37] bg-[#D4AF37]/10'
-                        : 'border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-[#0F1115]/70 hover:border-[#D4AF37]/60'
-                    }`}
-                  >
-                    <input
-                      type="file"
-                      multiple
-                      accept="*/*"
-                      onChange={(e) => {
-                        pickUploadFiles(e.target.files);
-                        e.target.value = '';
-                      }}
-                      className="hidden"
-                    />
-                    {selectedUploadFiles.length > 0 ? (
-                      <div className="space-y-1">
-                        <div dir="auto" className="text-xs font-bold text-[#9A7409] dark:text-[#D4AF37] truncate bidi-safe">
-                          {selectedUploadFiles.length === 1
-                            ? selectedUploadFiles[0].name
-                            : `تم تحديد ${selectedUploadFiles.length} ملفات للرفع`}
-                        </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">
-                          {(() => {
-                            const totalSz = selectedUploadFiles.reduce((s, f) => s + f.size, 0);
-                            return totalSz / (1024 * 1024) >= 1
-                              ? `${(totalSz / (1024 * 1024)).toFixed(2)} MB`
-                              : `${(totalSz / 1024).toFixed(1)} KB`;
-                          })()}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="space-y-1 text-xs text-slate-500 dark:text-slate-400">
-                        <Upload className="w-5 h-5 mx-auto text-[#9A7409] dark:text-[#D4AF37]" />
-                        <div className="font-semibold text-slate-800 dark:text-slate-200">اسحب ملفاتك هنا أو اضغط للاختيار</div>
-                        <div className="text-[11px]">صور، فيديوهات HD، PDF، مستندات، صوتيات — أي حجم</div>
-                      </div>
-                    )}
-                  </label>
-                ) : (
-                  <div className="space-y-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0F1115]/70 p-3">
-                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                      رابط الفيديو أو الملف المباشر (MP4 / YouTube / Vimeo / Drive / PDF)
-                    </label>
-                    <input
-                      type="url"
-                      required
-                      dir="ltr"
-                      value={uploadForm.externalUrl}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        const meta = inferExternalMediaMeta(val);
-                        setUploadForm((prev) => ({
-                          ...prev,
-                          externalUrl: val,
-                          category: val.trim() ? meta.category : prev.category,
-                        }));
-                      }}
-                      placeholder="https://example.com/lesson-video.mp4"
-                      className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100 text-left"
-                    />
+              {/* Staff-Only Upload Studio (Images | Files & Videos | Direct URL) */}
+              {canManageFiles && (
+                <form onSubmit={handleFileUpload} className="bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 rounded-2xl p-5 space-y-3 shadow-sm">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-bold text-slate-900 dark:text-white flex items-center gap-2 text-sm">
+                      {uploadMode === 'url' ? (
+                        <Link2 className="w-4 h-4 text-[#9A7409] dark:text-[#D4AF37]" />
+                      ) : uploadMode === 'images' ? (
+                        <ImageIcon className="w-4 h-4 text-[#9A7409] dark:text-[#D4AF37]" />
+                      ) : (
+                        <Upload className="w-4 h-4 text-[#9A7409] dark:text-[#D4AF37]" />
+                      )}
+                      استوديو رفع المحتوى (للمالك والمشرفين)
+                    </h3>
                   </div>
-                )}
 
-                <input
-                  type="text"
-                  dir="auto"
-                  required={uploadMode === 'url'}
-                  value={uploadForm.title}
-                  onChange={(e) => setUploadForm({ ...uploadForm, title: e.target.value })}
-                  placeholder="عنوان الفيديو أو الملف"
-                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100 bidi-safe"
-                />
-
-                {/* Cover Thumbnail URL or Device Upload */}
-                <div className="space-y-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0F1115]/70 p-3">
-                  <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                    صورة الغلاف / المصغرة (اختياري — رابط صورة أو رفع)
+                  {/* 3-Tab Mode Switch */}
+                  <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-[#0F1115] p-1 text-[11px] font-bold">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUploadMode('images');
+                        setUploadForm((prev) => ({ ...prev, category: 'صور ورسوم' }));
+                      }}
+                      className={`py-2 rounded-lg transition ${
+                        uploadMode === 'images'
+                          ? 'bg-[#D4AF37] text-[#0F1115] shadow-sm'
+                          : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      رفع صور
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUploadMode('file');
+                        setUploadForm((prev) => ({ ...prev, category: 'ملفات تعليمية' }));
+                      }}
+                      className={`py-2 rounded-lg transition ${
+                        uploadMode === 'file'
+                          ? 'bg-[#D4AF37] text-[#0F1115] shadow-sm'
+                          : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      ملفات وفيديو
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setUploadMode('url')}
+                      className={`py-2 rounded-lg transition ${
+                        uploadMode === 'url'
+                          ? 'bg-[#D4AF37] text-[#0F1115] shadow-sm'
+                          : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      رابط مباشر
+                    </button>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="url"
-                      dir="ltr"
-                      value={uploadForm.thumbnailUrl.startsWith('data:') ? '' : uploadForm.thumbnailUrl}
-                      onChange={(e) => setUploadForm({ ...uploadForm, thumbnailUrl: e.target.value })}
-                      placeholder="https://example.com/cover.jpg"
-                      className="flex-1 px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 text-xs text-left"
-                    />
-                    <label className="px-2.5 py-1.5 rounded-lg bg-[#D4AF37] text-[#0F1115] text-[11px] font-bold cursor-pointer whitespace-nowrap shrink-0">
-                      رفع صورة
-                      <input
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp,image/gif"
-                        className="hidden"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file) handleUploadFileThumb(file);
-                          e.target.value = '';
+
+                  {uploadMode !== 'url' ? (
+                    <div className="space-y-2">
+                      <label
+                        onDragOver={(e) => { e.preventDefault(); setIsDraggingFile(true); }}
+                        onDragLeave={() => setIsDraggingFile(false)}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          setIsDraggingFile(false);
+                          pickUploadFiles(e.dataTransfer.files);
                         }}
-                      />
-                    </label>
-                  </div>
-                  {sanitizeMediaSrc(uploadForm.thumbnailUrl) && (
-                    <div className="flex items-center justify-between gap-2">
-                      <img
-                        src={sanitizeMediaSrc(uploadForm.thumbnailUrl)}
-                        alt="معاينة الغلاف"
-                        referrerPolicy="no-referrer"
-                        className="h-14 w-24 rounded-lg object-cover border border-slate-300 dark:border-white/15"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setUploadForm({ ...uploadForm, thumbnailUrl: '' })}
-                        className="text-[11px] text-rose-500 underline"
+                        className={`block cursor-pointer rounded-xl border-2 border-dashed p-4 text-center transition ${
+                          isDraggingFile
+                            ? 'border-[#D4AF37] bg-[#D4AF37]/10'
+                            : 'border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-[#0F1115]/70 hover:border-[#D4AF37]/60'
+                        }`}
                       >
-                        إزالة الغلاف
-                      </button>
+                        <input
+                          type="file"
+                          multiple
+                          accept={uploadMode === 'images' ? 'image/png,image/jpeg,image/webp,image/gif' : '*/*'}
+                          onChange={(e) => {
+                            pickUploadFiles(e.target.files);
+                            e.target.value = '';
+                          }}
+                          className="hidden"
+                        />
+                        {selectedUploadFiles.length > 0 ? (
+                          <div className="space-y-1">
+                            <div dir="auto" className="text-xs font-bold text-[#9A7409] dark:text-[#D4AF37] truncate bidi-safe">
+                              {selectedUploadFiles.length === 1
+                                ? selectedUploadFiles[0].name
+                                : `تم تحديد ${selectedUploadFiles.length} ${uploadMode === 'images' ? 'صور' : 'ملفات'} للرفع`}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">
+                              {(() => {
+                                const totalSz = selectedUploadFiles.reduce((s, f) => s + f.size, 0);
+                                return totalSz / (1024 * 1024) >= 1
+                                  ? `${(totalSz / (1024 * 1024)).toFixed(2)} MB`
+                                  : `${(totalSz / 1024).toFixed(1)} KB`;
+                              })()}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-1 text-xs text-slate-500 dark:text-slate-400">
+                            {uploadMode === 'images' ? (
+                              <ImageIcon className="w-5 h-5 mx-auto text-[#9A7409] dark:text-[#D4AF37]" />
+                            ) : (
+                              <Upload className="w-5 h-5 mx-auto text-[#9A7409] dark:text-[#D4AF37]" />
+                            )}
+                            <div className="font-semibold text-slate-800 dark:text-slate-200">
+                              {uploadMode === 'images' ? 'اختر أو اسحب صوراً متعددة هنا' : 'اسحب ملفاتك هنا أو اضغط للاختيار'}
+                            </div>
+                            <div className="text-[11px]">
+                              {uploadMode === 'images'
+                                ? 'PNG, JPG, WEBP — ملخصات مصورة، جداول ورسومات'
+                                : 'فيديوهات HD، PDF، مستندات، صوتيات — بلا حدود'}
+                            </div>
+                          </div>
+                        )}
+                      </label>
+
+                      {selectedImagePreviews.length > 0 && (
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {selectedImagePreviews.map((src, i) => (
+                            <img
+                              key={i}
+                              src={src}
+                              alt={`معاينة ${i + 1}`}
+                              className="h-16 w-full rounded-lg object-cover border border-slate-300 dark:border-white/15"
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="space-y-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0F1115]/70 p-3">
+                      <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                        رابط الفيديو أو الملف أو الصورة المباشر (MP4 / YouTube / Vimeo / Drive / PDF)
+                      </label>
+                      <input
+                        type="url"
+                        required
+                        dir="ltr"
+                        value={uploadForm.externalUrl}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          const meta = inferExternalMediaMeta(val);
+                          setUploadForm((prev) => ({
+                            ...prev,
+                            externalUrl: val,
+                            category: val.trim() ? meta.category : prev.category,
+                          }));
+                        }}
+                        placeholder="https://example.com/lesson-video.mp4"
+                        className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100 text-left"
+                      />
                     </div>
                   )}
-                </div>
 
-                <div className="grid grid-cols-2 gap-2">
-                  <select
-                    value={uploadForm.category}
-                    onChange={(e) => setUploadForm({ ...uploadForm, category: e.target.value })}
-                    className="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100"
+                  <input
+                    type="text"
+                    dir="auto"
+                    required={uploadMode === 'url'}
+                    value={uploadForm.title}
+                    onChange={(e) => setUploadForm({ ...uploadForm, title: e.target.value })}
+                    placeholder="عنوان الفيديو أو الصورة أو الملف"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100 bidi-safe"
+                  />
+
+                  {/* Cover Thumbnail URL or Device Upload */}
+                  <div className="space-y-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0F1115]/70 p-3">
+                    <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                      صورة الغلاف / المصغرة (اختياري — رابط صورة أو رفع)
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="url"
+                        dir="ltr"
+                        value={uploadForm.thumbnailUrl.startsWith('data:') ? '' : uploadForm.thumbnailUrl}
+                        onChange={(e) => setUploadForm({ ...uploadForm, thumbnailUrl: e.target.value })}
+                        placeholder="https://example.com/cover.jpg"
+                        className="flex-1 px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 text-xs text-left"
+                      />
+                      <label className="px-2.5 py-1.5 rounded-lg bg-[#D4AF37] text-[#0F1115] text-[11px] font-bold cursor-pointer whitespace-nowrap shrink-0">
+                        رفع صورة
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) handleUploadFileThumb(file);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    </div>
+                    {sanitizeMediaSrc(uploadForm.thumbnailUrl) && (
+                      <div className="flex items-center justify-between gap-2">
+                        <img
+                          src={sanitizeMediaSrc(uploadForm.thumbnailUrl)}
+                          alt="معاينة الغلاف"
+                          referrerPolicy="no-referrer"
+                          className="h-14 w-24 rounded-lg object-cover border border-slate-300 dark:border-white/15"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setUploadForm({ ...uploadForm, thumbnailUrl: '' })}
+                          className="text-[11px] text-rose-500 underline"
+                        >
+                          إزالة الغلاف
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={uploadForm.category}
+                      onChange={(e) => setUploadForm({ ...uploadForm, category: e.target.value })}
+                      className="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100"
+                    >
+                      <option value="صور ورسوم">صور ورسوم</option>
+                      <option value="ملفات تعليمية">ملفات تعليمية</option>
+                      <option value="فيديوهات تعليمية">فيديوهات تعليمية</option>
+                      <option value="ملخصات">ملخصات</option>
+                      <option value="قرآن وتجويد">قرآن وتجويد</option>
+                      <option value="صوتيات">صوتيات</option>
+                    </select>
+                    <select
+                      value={uploadForm.bacTrack}
+                      onChange={(e) => setUploadForm({ ...uploadForm, bacTrack: e.target.value })}
+                      className="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100"
+                    >
+                      {BAC_TRACKS.map((tr) => (
+                        <option key={tr} value={tr}>{tr}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={uploadForm.stage}
+                      onChange={(e) => setUploadForm({ ...uploadForm, stage: e.target.value })}
+                      className="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100"
+                    >
+                      <option value="الثانية باكالوريا">الثانية باكالوريا</option>
+                      <option value="المرحلة الثانوية">المرحلة الثانوية</option>
+                      <option value="عام">عام</option>
+                    </select>
+                    <select
+                      value={uploadForm.visibility}
+                      onChange={(e) => setUploadForm({ ...uploadForm, visibility: e.target.value })}
+                      className="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100"
+                    >
+                      <option value="public">عام لجميع الأعضاء</option>
+                      <option value="private">خاص بالإدارة فقط</option>
+                    </select>
+                  </div>
+                  <textarea
+                    rows={2}
+                    dir="auto"
+                    value={uploadForm.textContent}
+                    onChange={(e) => setUploadForm({ ...uploadForm, textContent: e.target.value })}
+                    placeholder="وصف أو محتوى نصي مفهرس (لتسهيل البحث والتلخيص بالذكاء الاصطناعي)..."
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100 bidi-safe"
+                  />
+                  <button
+                    type="submit"
+                    disabled={uploading}
+                    className="w-full py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#e3bf49] text-[#0F1115] text-xs font-extrabold transition disabled:opacity-50"
                   >
-                    <option value="ملفات تعليمية">ملفات تعليمية</option>
-                    <option value="فيديوهات تعليمية">فيديوهات تعليمية</option>
-                    <option value="ملخصات">ملخصات</option>
-                    <option value="قرآن وتجويد">قرآن وتجويد</option>
-                    <option value="صوتيات">صوتيات</option>
-                    <option value="صور ورسوم">صور ورسوم</option>
-                  </select>
-                  <select
-                    value={uploadForm.bacTrack}
-                    onChange={(e) => setUploadForm({ ...uploadForm, bacTrack: e.target.value })}
-                    className="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100"
-                  >
-                    {BAC_TRACKS.map((tr) => (
-                      <option key={tr} value={tr}>{tr}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <select
-                    value={uploadForm.stage}
-                    onChange={(e) => setUploadForm({ ...uploadForm, stage: e.target.value })}
-                    className="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100"
-                  >
-                    <option value="الثانية باكالوريا">الثانية باكالوريا</option>
-                    <option value="المرحلة الثانوية">المرحلة الثانوية</option>
-                    <option value="عام">عام</option>
-                  </select>
-                  <select
-                    value={uploadForm.visibility}
-                    onChange={(e) => setUploadForm({ ...uploadForm, visibility: e.target.value })}
-                    className="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100"
-                  >
-                    <option value="public">عام لجميع الأعضاء</option>
-                    <option value="private">خاص بحسابي فقط</option>
-                  </select>
-                </div>
-                <textarea
-                  rows={2}
-                  dir="auto"
-                  value={uploadForm.textContent}
-                  onChange={(e) => setUploadForm({ ...uploadForm, textContent: e.target.value })}
-                  placeholder="وصف أو محتوى نصي مفهرس (لتسهيل البحث والتلخيص بالذكاء الاصطناعي)..."
-                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100 bidi-safe"
-                />
-                <button
-                  type="submit"
-                  disabled={uploading}
-                  className="w-full py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#e3bf49] text-[#0F1115] text-xs font-extrabold transition disabled:opacity-50"
-                >
-                  {uploading ? 'جاري الحفظ...' : uploadMode === 'url' ? 'إضافة الرابط والغلاف للمكتبة' : 'رفع وحفظ في المكتبة'}
-                </button>
-              </form>
+                    {uploading ? 'جاري الحفظ...' : uploadMode === 'url' ? 'إضافة الرابط والغلاف للمكتبة' : 'رفع وحفظ في المكتبة'}
+                  </button>
+                </form>
+              )}
             </div>
 
             {/* Files Grid + In-Content Search + Preview */}
-            <div className="lg:col-span-8 space-y-4">
+            <div className={`${canManageFiles ? 'lg:col-span-8' : 'lg:col-span-9'} space-y-4`}>
               <div className="bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 rounded-2xl p-4 space-y-3 shadow-sm">
                 <div className="flex flex-wrap gap-2.5 items-center">
                   <div className="flex-1 min-w-[200px] flex items-center gap-2 bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2">
@@ -953,7 +1011,9 @@ export default function FilesExamsSection({
                   <FileText className="w-10 h-10 mx-auto text-[#9A7409] dark:text-[#D4AF37]/70" />
                   <div className="font-bold text-slate-900 dark:text-white">المكتبة فارغة حالياً</div>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    ارفع أول ملف تعليمي أو فيديو محمي من مركز الرفع الجانبي لمعاينته، تنظيمه في مجلدات، وتلخيصه بالذكاء الاصطناعي.
+                    {canManageFiles
+                      ? 'ارفع أول ملف تعليمي أو صورة أو فيديو محمي من استوديو الرفع الجانبي لمعاينته وتنظيمه.'
+                      : 'لم تقم إدارة المنصة بإضافة ملفات في هذا التصنيف بعد.'}
                   </p>
                 </div>
               ) : (
@@ -965,8 +1025,8 @@ export default function FilesExamsSection({
                     const isAudio = mime.startsWith('audio/');
                     const isImage = mime.startsWith('image/');
                     const isUrlSource = f.sourceType === 'url';
-                    const canModify = Boolean(user && (user.uid === f.ownerUid || user.tier === 1 || permissions?.canEditFiles));
-                    const canRemove = Boolean(user && (user.uid === f.ownerUid || user.tier === 1 || permissions?.canDeleteContent || permissions?.canEditFiles));
+                    const canModify = canManageFiles;
+                    const canRemove = canManageFiles;
                     const TypeIcon = isVideo ? Film : isAudio ? Headphones : isImage ? ImageIcon : mime === 'application/pdf' ? FileText : File;
                     const sizeText = isUrlSource
                       ? 'رابط مباشر'
@@ -1231,12 +1291,22 @@ export default function FilesExamsSection({
                   </div>
 
                   {previewFile.mimeType.startsWith('image/') && (resolvedPreviewUrl || previewFile.downloadUrl) && (
-                    <img
-                      src={resolvedPreviewUrl || withSessionQueryToken(previewFile.downloadUrl)}
-                      alt={previewFile.title}
-                      referrerPolicy="no-referrer"
-                      className="max-h-80 rounded-xl mx-auto"
-                    />
+                    <button
+                      type="button"
+                      onClick={() => setLightboxImageUrl(resolvedPreviewUrl || withSessionQueryToken(previewFile.downloadUrl))}
+                      className="relative group block mx-auto"
+                    >
+                      <img
+                        src={resolvedPreviewUrl || withSessionQueryToken(previewFile.downloadUrl)}
+                        alt={previewFile.title}
+                        referrerPolicy="no-referrer"
+                        className="max-h-80 rounded-xl mx-auto"
+                      />
+                      <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-[#9A7409] dark:text-[#D4AF37]">
+                        <ZoomIn className="w-3.5 h-3.5" />
+                        اضغط لتكبير الصورة بملء الشاشة
+                      </span>
+                    </button>
                   )}
                   {previewFile.mimeType.startsWith('video/') && (resolvedPreviewUrl || previewFile.downloadUrl) && (
                     <ProtectedVideoPlayer
@@ -1296,7 +1366,7 @@ export default function FilesExamsSection({
               <BookOpenCheck className="w-10 h-10 mx-auto text-[#9A7409] dark:text-[#D4AF37]/75" />
               <div className="font-bold text-slate-900 dark:text-white text-base">لا توجد امتحانات منشورة حالياً</div>
               <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-                تم تنظيف المكتبة من الامتحانات التجريبية. يمكن للمعلمين والمشرفين إنشاء امتحانات ذكية مخصصة بنماذج (أ/ب/ج) من منشئ الامتحانات.
+                تم تنظيف المكتبة من الامتحانات التجريبية. يمكن للمالك والمشرفين إنشاء امتحانات ذكية مخصصة بنماذج (أ/ب/ج) من منشئ الامتحانات.
               </p>
               {canManageExamsOrAppeals && (
                 <button
@@ -1607,7 +1677,7 @@ export default function FilesExamsSection({
                           <span className={ap.status === 'resolved' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-300'}>{ap.status}</span>
                         </div>
                         <p className="text-slate-600 dark:text-slate-300">{ap.reason}</p>
-                        {permissions?.canGradeAppeals || user?.tier === 1 ? (
+                        {isStaff ? (
                           ap.status !== 'resolved' && (
                             <div className="flex gap-2 pt-1">
                               <input
@@ -1856,6 +1926,31 @@ export default function FilesExamsSection({
           </div>
         )}
       </div>
+
+      {/* Image Zoom Lightbox Modal */}
+      {lightboxImageUrl && (
+        <div
+          onClick={() => setLightboxImageUrl('')}
+          className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div className="relative max-w-4xl w-full flex flex-col items-center gap-3" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              onClick={() => setLightboxImageUrl('')}
+              className="self-end px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold flex items-center gap-1"
+            >
+              <X className="w-4 h-4" />
+              إغلاق
+            </button>
+            <img
+              src={lightboxImageUrl}
+              alt="معاينة الصورة"
+              referrerPolicy="no-referrer"
+              className="max-h-[82vh] w-auto rounded-2xl object-contain border border-white/15 shadow-2xl"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -158,6 +158,39 @@ export interface PlatformConfigState {
   registrationOpen?: boolean;
 }
 
+export interface SupportAttachment {
+  name: string;
+  mimeType: string;
+  size: number;
+  dataUrl: string;
+}
+
+export interface SupportMessage {
+  id: string;
+  senderUid: string;
+  senderName: string;
+  senderAiId: string;
+  senderTier: number;
+  isStaffReply: boolean;
+  text: string;
+  attachments: SupportAttachment[];
+  createdAt: string;
+}
+
+export interface SupportThread {
+  uid: string;
+  userName: string;
+  userAiId: string;
+  bacTrack: string;
+  topic: string;
+  status: 'open' | 'resolved';
+  unreadForStaff: number;
+  unreadForUser: number;
+  updatedAt: string;
+  createdAt: string;
+  messages: SupportMessage[];
+}
+
 export interface ServerDB {
   sessionSecret?: string;
   ownerPinHash?: string;
@@ -184,6 +217,7 @@ export interface ServerDB {
   posts: any[];
   conversations: any[];
   messages: Record<string, any[]>;
+  supportThreads: Record<string, SupportThread>;
   friendships: any[];
   notifications: any[];
   reports: any[];
@@ -483,6 +517,7 @@ function createInitialDB(): ServerDB {
     posts: [],
     conversations: [],
     messages: {},
+    supportThreads: {},
     friendships: [],
     notifications: [],
     reports: [],

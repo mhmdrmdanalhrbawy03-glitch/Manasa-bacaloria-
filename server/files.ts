@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { Router } from 'express';
-import { createRateLimiter, requireAuth, type AuthenticatedRequest } from './auth.ts';
+import { createRateLimiter, isStaffModerator, requireAuth, requireStaff, type AuthenticatedRequest } from './auth.ts';
 import { inferMimeTypeFromUrl, validateSafeExternalUrl, validateSafeThumbnailUrl } from './security.ts';
 import { UPLOADS_DIR, getDB, safeResolveInDir, saveDB } from './store.ts';
 
@@ -63,7 +63,7 @@ function isMimeAllowed(mime: string): boolean {
 router.get('/', requireAuth, (req: AuthenticatedRequest, res) => {
   const db = getDB();
   const uid = req.user!.uid;
-  const isMod = Boolean(req.user && req.user.tier >= 1 && req.user.tier <= 6);
+  const isMod = isStaffModerator(req.user);
 
   const q = String(req.query.q || '').trim().toLowerCase();
   const category = String(req.query.category || '').trim();
@@ -100,8 +100,8 @@ router.get('/', requireAuth, (req: AuthenticatedRequest, res) => {
   res.json({ files: items, folders: visibleFolders, total, page, pageSize });
 });
 
-// Create folder
-router.post('/folders', requireAuth, (req: AuthenticatedRequest, res) => {
+// Create folder (Owner & Moderators only)
+router.post('/folders', requireStaff, (req: AuthenticatedRequest, res) => {
   const name = String(req.body?.name || '').trim();
   if (!name || name.length > 80) {
     res.status(400).json({ error: 'اسم المجلد غير صالح.' });
@@ -120,8 +120,8 @@ router.post('/folders', requireAuth, (req: AuthenticatedRequest, res) => {
   res.status(201).json({ folder });
 });
 
-// Upload file or add direct external link (supports cover thumbnail + 2ème Bac track)
-router.post('/upload', requireAuth, uploadRateLimiter, (req: AuthenticatedRequest, res) => {
+// Upload file or add direct external link (Owner & Moderators only)
+router.post('/upload', requireStaff, uploadRateLimiter, (req: AuthenticatedRequest, res) => {
   const {
     title,
     fileName,
@@ -268,7 +268,7 @@ router.get('/:id/content', requireAuth, (req: AuthenticatedRequest, res) => {
     return;
   }
   const uid = req.user!.uid;
-  const isMod = Boolean(req.user && req.user.tier >= 1 && req.user.tier <= 6);
+  const isMod = isStaffModerator(req.user);
   if (file.visibility === 'private' && file.ownerUid !== uid && !isMod) {
     res.status(403).json({ error: 'لا تملك صلاحية الوصول لهذا الملف الخاص.' });
     return;
@@ -309,17 +309,17 @@ router.get('/:id/content', requireAuth, (req: AuthenticatedRequest, res) => {
   }
 });
 
-// Update file metadata (title / visibility / category / thumbnail / bacTrack)
-router.patch('/:id', requireAuth, (req: AuthenticatedRequest, res) => {
+// Update file metadata (Owner & Moderators only)
+router.patch('/:id', requireStaff, (req: AuthenticatedRequest, res) => {
   const db = getDB();
   const file = db.files.find((f) => f.id === req.params.id);
   if (!file) {
     res.status(404).json({ error: 'الملف غير موجود.' });
     return;
   }
-  const canEdit = file.ownerUid === req.user!.uid || req.user!.tier === 1 || req.permissions?.canEditFiles;
+  const canEdit = isStaffModerator(req.user);
   if (!canEdit) {
-    res.status(403).json({ error: 'ليس لديك صلاحية تعديل هذا الملف.' });
+    res.status(403).json({ error: 'تعديل الملفات مخصص للمالك والمشرفين فقط.' });
     return;
   }
   const { title, visibility, category, thumbnailUrl, bacTrack } = req.body || {};
@@ -347,8 +347,8 @@ router.patch('/:id', requireAuth, (req: AuthenticatedRequest, res) => {
   res.json({ file });
 });
 
-// Delete file
-router.delete('/:id', requireAuth, (req: AuthenticatedRequest, res) => {
+// Delete file (Owner & Moderators only)
+router.delete('/:id', requireStaff, (req: AuthenticatedRequest, res) => {
   const db = getDB();
   const idx = db.files.findIndex((f) => f.id === req.params.id);
   if (idx < 0) {
@@ -356,9 +356,9 @@ router.delete('/:id', requireAuth, (req: AuthenticatedRequest, res) => {
     return;
   }
   const file = db.files[idx];
-  const canDelete = file.ownerUid === req.user!.uid || req.user!.tier === 1 || req.permissions?.canDeleteContent || req.permissions?.canEditFiles;
+  const canDelete = isStaffModerator(req.user);
   if (!canDelete) {
-    res.status(403).json({ error: 'ليس لديك صلاحية حذف هذا الملف.' });
+    res.status(403).json({ error: 'حذف الملفات مخصص للمالك والمشرفين فقط.' });
     return;
   }
   try {

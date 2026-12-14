@@ -219,6 +219,9 @@
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "category": { "type": "string", "maxLength": 64 },
+        "imageUrl": { "type": "string", "maxLength": 1500 },
+        "isPinned": { "type": "boolean" },
         "content": { "type": "string", "minLength": 1, "maxLength": 2000 },
         "visibility": { "type": "string", "enum": ["public", "friends"] },
         "likesCount": { "type": "integer" },
@@ -266,6 +269,34 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "reporterUid", "kind", "reason", "status", "createdAt"]
+    },
+    "SupportThread": {
+      "title": "SupportThread",
+      "description": "Direct live support conversation thread between a student and staff.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "userAiId": { "type": "string", "maxLength": 32 },
+        "topic": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["open", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "userName", "status", "createdAt", "updatedAt"]
+    },
+    "SupportMessage": {
+      "title": "SupportMessage",
+      "description": "Direct live support chat message.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "isStaffReply": { "type": "boolean" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 3000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "senderUid", "isStaffReply", "text", "createdAt"]
     }
   },
   "firestore": {
@@ -336,6 +367,14 @@
     "/reports/{reportId}": {
       "schema": { "$ref": "#/entities/ContentReport" },
       "description": "Moderation reports, appeals, and suggestions."
+    },
+    "/support_threads/{userId}": {
+      "schema": { "$ref": "#/entities/SupportThread" },
+      "description": "Direct live support chat threads."
+    },
+    "/support_threads/{userId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/SupportMessage" },
+      "description": "Messages inside direct live support threads."
     }
   }
 }

@@ -278,11 +278,16 @@ service cloud.firestore {
 
     function isValidPost(data) {
       return data.keys().hasAll(['id', 'authorUid', 'content', 'visibility', 'likesCount', 'createdAt'])
-        && data.keys().hasOnly(['id', 'authorUid', 'authorName', 'authorAiId', 'content', 'visibility', 'likesCount', 'createdAt'])
+        && data.keys().hasOnly(['id', 'authorUid', 'authorName', 'authorAiId', 'authorTier', 'authorRoleName', 'category', 'imageUrl', 'isPinned', 'content', 'visibility', 'likesCount', 'createdAt'])
         && isValidId(data.id)
         && isValidId(data.authorUid)
         && (!('authorName' in data) || (data.authorName is string && data.authorName.size() <= 80))
         && (!('authorAiId' in data) || (data.authorAiId is string && data.authorAiId.size() <= 32))
+        && (!('authorTier' in data) || (data.authorTier is int && data.authorTier >= 0 && data.authorTier <= 10))
+        && (!('authorRoleName' in data) || (data.authorRoleName is string && data.authorRoleName.size() <= 80))
+        && (!('category' in data) || (data.category is string && data.category.size() <= 64))
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1500))
+        && (!('isPinned' in data) || data.isPinned is bool)
         && data.content is string && data.content.size() >= 1 && data.content.size() <= 2000
         && data.visibility in ['public', 'friends']
         && data.likesCount is int && data.likesCount >= 0
@@ -322,6 +327,29 @@ service cloud.firestore {
         && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 1000
         && data.status in ['open', 'reviewed', 'resolved']
         && (!('resolutionNote' in data) || (data.resolutionNote is string && data.resolutionNote.size() <= 500))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSupportThread(data) {
+      return data.keys().hasAll(['uid', 'userName', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'userName', 'userAiId', 'topic', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 80
+        && (!('userAiId' in data) || (data.userAiId is string && data.userAiId.size() <= 32))
+        && (!('topic' in data) || (data.topic is string && data.topic.size() <= 120))
+        && data.status in ['open', 'resolved']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupportMessage(data) {
+      return data.keys().hasAll(['id', 'senderUid', 'isStaffReply', 'text', 'createdAt'])
+        && data.keys().hasOnly(['id', 'senderUid', 'senderName', 'isStaffReply', 'text', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.senderUid)
+        && (!('senderName' in data) || (data.senderName is string && data.senderName.size() <= 80))
+        && data.isStaffReply is bool
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 3000
         && data.createdAt is timestamp;
     }
 
@@ -434,32 +462,32 @@ service cloud.firestore {
       allow get: if isValidId(courseId) && isSignedIn() && (existing().visibility == 'public' || existing().authorUid == request.auth.uid || isAnyModerator());
       allow list: if isSignedIn() && (existing().visibility == 'public' || existing().authorUid == request.auth.uid || isAnyModerator());
       allow create: if isValidId(courseId)
-        && isSignedIn()
+        && isAnyModerator()
         && isValidCourse(incoming())
         && incoming().authorUid == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(courseId)
+        && isAnyModerator()
         && isValidCourse(incoming())
         && incoming().authorUid == existing().authorUid
         && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && (existing().authorUid == request.auth.uid || isHighAdmin());
-      allow delete: if isValidId(courseId) && (existing().authorUid == request.auth.uid || isPrimaryOwner());
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(courseId) && isAnyModerator();
     }
 
     match /assignments/{assignmentId} {
       allow get: if isValidId(assignmentId) && isSignedIn();
       allow list: if isSignedIn();
       allow create: if isValidId(assignmentId)
-        && isSignedIn()
+        && isAnyModerator()
         && isValidAssignment(incoming())
         && incoming().authorUid == request.auth.uid
         && incoming().createdAt == request.time;
       allow update: if isValidId(assignmentId)
-        && isValidAssignment(incoming())
-        && (existing().authorUid == request.auth.uid || isHighAdmin());
-      allow delete: if isValidId(assignmentId) && (existing().authorUid == request.auth.uid || isPrimaryOwner());
+        && isAnyModerator()
+        && isValidAssignment(incoming());
+      allow delete: if isValidId(assignmentId) && isAnyModerator();
     }
 
     match /submissions/{submissionId} {
@@ -489,15 +517,15 @@ service cloud.firestore {
       allow get: if isValidId(examId) && isSignedIn() && (existing().visibility == 'public' || existing().authorUid == request.auth.uid || isAnyModerator());
       allow list: if isSignedIn() && (existing().visibility == 'public' || existing().authorUid == request.auth.uid || isAnyModerator());
       allow create: if isValidId(examId)
-        && isSignedIn()
+        && isAnyModerator()
         && isValidExam(incoming())
         && incoming().authorUid == request.auth.uid
         && incoming().createdAt == request.time;
       allow update: if isValidId(examId)
+        && isAnyModerator()
         && isValidExam(incoming())
-        && incoming().authorUid == existing().authorUid
-        && (existing().authorUid == request.auth.uid || isHighAdmin());
-      allow delete: if isValidId(examId) && (existing().authorUid == request.auth.uid || isPrimaryOwner());
+        && incoming().authorUid == existing().authorUid;
+      allow delete: if isValidId(examId) && isAnyModerator();
     }
 
     match /exam_attempts/{attemptId} {
@@ -526,15 +554,15 @@ service cloud.firestore {
       allow get: if isValidId(fileId) && isSignedIn() && (existing().visibility == 'public' || existing().ownerUid == request.auth.uid || isAnyModerator());
       allow list: if isSignedIn() && (existing().visibility == 'public' || existing().ownerUid == request.auth.uid || isAnyModerator());
       allow create: if isValidId(fileId)
-        && isSignedIn()
+        && isAnyModerator()
         && isValidFileAsset(incoming())
         && incoming().ownerUid == request.auth.uid
         && incoming().createdAt == request.time;
       allow update: if isValidId(fileId)
+        && isAnyModerator()
         && isValidFileAsset(incoming())
-        && incoming().ownerUid == existing().ownerUid
-        && (existing().ownerUid == request.auth.uid || isHighAdmin());
-      allow delete: if isValidId(fileId) && (existing().ownerUid == request.auth.uid || isHighAdmin());
+        && incoming().ownerUid == existing().ownerUid;
+      allow delete: if isValidId(fileId) && isAnyModerator();
     }
 
     match /tournaments/{tournamentId} {
@@ -611,6 +639,37 @@ service cloud.firestore {
         && isValidReport(incoming())
         && isAnyModerator();
       allow delete: if isValidId(reportId) && isPrimaryOwner();
+    }
+
+    match /support_threads/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAnyModerator());
+      allow list: if isAnyModerator() || (isSignedIn() && existing().uid == request.auth.uid);
+      allow create: if isValidId(userId)
+        && (isOwner(userId) || isAnyModerator())
+        && isValidSupportThread(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && (isOwner(userId) || isAnyModerator())
+        && isValidSupportThread(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(userId) && isPrimaryOwner();
+
+      match /messages/{messageId} {
+        allow get: if isValidId(userId) && isValidId(messageId) && (isOwner(userId) || isAnyModerator());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAnyModerator())
+          && exists(/databases/$(database)/documents/support_threads/$(userId));
+        allow create: if isValidId(userId) && isValidId(messageId)
+          && (isOwner(userId) || isAnyModerator())
+          && exists(/databases/$(database)/documents/support_threads/$(userId))
+          && isValidSupportMessage(incoming())
+          && incoming().senderUid == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
     }
   }
 }

@@ -172,6 +172,7 @@ function createSeededState() {
     posts: [],
     conversations: [],
     messages: {},
+    supportThreads: {},
     friendships: [],
     notifications: [],
     reports: [],
@@ -244,6 +245,17 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
   if (!isPublicEndpoint && !currentUser) {
     throw new Error('يرجى تسجيل الدخول للمتابعة.');
   }
+  const isStaff = Boolean(
+    currentUser &&
+      !currentUser.isSuspended &&
+      ((currentUser.tier >= 1 && currentUser.tier <= 10) ||
+        String(currentUser.email || '').toLowerCase() === OWNER_EMAIL)
+  );
+  const requireStaffStatic = () => {
+    if (!isStaff) {
+      throw new Error('عذراً، إضافة أو إنشاء أو تعديل المحتوى مخصص للمالك والمشرفين فقط.');
+    }
+  };
 
   // ==================== QURAN APIS ====================
   if (path === '/quran/surahs') {
@@ -614,19 +626,23 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     };
   }
   if (path === '/platform/education/subjects' && method === 'POST') {
+    requireStaffStatic();
     const name = String(body.name || '').trim().normalize('NFC').slice(0, 80);
     if (name.length < 2) throw new Error('اسم المادة الدراسية مطلوب (حرفان فأكثر).');
     db.subjects = Array.isArray(db.subjects) ? db.subjects : [];
     if (db.subjects.some((s: any) => String(s.name || '').toLowerCase() === name.toLowerCase())) {
       throw new Error('هذه المادة مضافة بالفعل.');
     }
+    const safeCover = body.coverImageUrl ? sanitizeMediaSrc(body.coverImageUrl) : '';
     const subject = {
       id: `sub_${Date.now()}`,
       name,
       stage: String(body.stage || 'الكل'),
       grade: String(body.grade || 'جميع الصفوف'),
+      bacTrack: String(body.bacTrack || 'جميع المسالك'),
       description: String(body.description || ''),
       accentColor: String(body.accentColor || '#2563EB'),
+      coverImageUrl: safeCover,
       authorUid: currentUid,
       authorName: currentUser?.displayName || 'المعلم',
       createdAt: new Date().toISOString(),
@@ -636,14 +652,19 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     return { subject, subjects: db.subjects };
   }
   if (path.startsWith('/platform/education/subjects/') && method === 'DELETE') {
+    requireStaffStatic();
     const sid = path.split('/').pop();
     db.subjects = (db.subjects || []).filter((s: any) => s.id !== sid);
     saveStaticDB(db);
     return { deleted: true, subjects: db.subjects };
   }
   if (path === '/platform/education/courses' && method === 'POST') {
+    requireStaffStatic();
     const safeThumb = body.thumbnailUrl ? sanitizeMediaSrc(body.thumbnailUrl) : '';
     const safeVideo = body.videoUrl ? sanitizeHttpUrl(body.videoUrl, true) : '';
+    const safeImages = Array.isArray(body.lessonImages)
+      ? body.lessonImages.slice(0, 12).map((u: string) => sanitizeMediaSrc(u)).filter(Boolean)
+      : [];
     const course = {
       id: `course_${Date.now()}`,
       title: String(body.title || '').trim(),
@@ -655,7 +676,7 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
       description: String(body.description || ''),
       thumbnailUrl: safeThumb,
       authorUid: currentUid,
-      authorName: currentUser?.displayName || 'معلم',
+      authorName: currentUser?.displayName || 'الإدارة',
       enrolledUids: currentUid ? [currentUid] : [],
       ratingAvg: 5,
       ratingCount: 0,
@@ -671,6 +692,7 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
                   durationMin: Number(body.durationMin) || 15,
                   videoUrl: safeVideo,
                   thumbnailUrl: safeThumb,
+                  images: safeImages,
                   summary: body.lessonSummary || 'ملخص وشرح الدرس.',
                   mindMap: { root: body.lessonTitle, branches: [{ label: 'الأفكار الرئيسية', children: ['المفهوم الأساسي', 'التطبيق العملي'] }] },
                   flashcards: [{ front: `ما محور درس ${body.lessonTitle}؟`, back: body.lessonSummary || 'فهم القاعدة الأساسية.' }],
@@ -681,10 +703,64 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
             : [],
         },
       ],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
     };
     db.courses.unshift(course);
     saveStaticDB(db);
     return { course };
+  }
+  if (path.startsWith('/platform/education/courses/') && path.split('/').length === 5 && method === 'PATCH') {
+    requireStaffStatic();
+    const cid = path.split('/')[4];
+    const course = db.courses.find((c: any) => c.id === cid);
+    if (!course) throw new Error('الكورس غير موجود.');
+    if (typeof body.title === 'string' && body.title.trim()) course.title = body.title.trim();
+    if (typeof body.stage === 'string' && body.stage.trim()) course.stage = body.stage.trim();
+    if (typeof body.grade === 'string' && body.grade.trim()) course.grade = body.grade.trim();
+    if (typeof body.bacTrack === 'string' && body.bacTrack.trim()) course.bacTrack = body.bacTrack.trim();
+    if (typeof body.subject === 'string' && body.subject.trim()) course.subject = body.subject.trim();
+    if (typeof body.level === 'string' && body.level.trim()) course.level = body.level.trim();
+    if (typeof body.description === 'string') course.description = body.description.trim();
+    if (body.thumbnailUrl !== undefined) course.thumbnailUrl = body.thumbnailUrl ? sanitizeMediaSrc(body.thumbnailUrl) : '';
+    course.updatedAt = new Date().toISOString();
+    saveStaticDB(db);
+    return { course };
+  }
+  if (path.startsWith('/platform/education/courses/') && path.endsWith('/units') && method === 'POST') {
+    requireStaffStatic();
+    const cid = path.split('/')[4];
+    const course = db.courses.find((c: any) => c.id === cid);
+    if (!course) throw new Error('الكورس غير موجود.');
+    const unit = { id: `unit_${Date.now()}`, title: String(body.title || 'وحدة جديدة').trim(), lessons: [] };
+    course.units = course.units || [];
+    course.units.push(unit);
+    saveStaticDB(db);
+    return { course, unit };
+  }
+  if (path.startsWith('/platform/education/courses/') && path.includes('/units/') && method === 'PATCH') {
+    requireStaffStatic();
+    const parts = path.split('/');
+    const cid = parts[4];
+    const unitId = parts[6];
+    const course = db.courses.find((c: any) => c.id === cid);
+    const unit = course?.units?.find((u: any) => u.id === unitId);
+    if (!unit) throw new Error('الوحدة غير موجودة.');
+    if (body.title) unit.title = String(body.title).trim();
+    saveStaticDB(db);
+    return { course, unit };
+  }
+  if (path.startsWith('/platform/education/courses/') && path.includes('/units/') && method === 'DELETE') {
+    requireStaffStatic();
+    const parts = path.split('/');
+    const cid = parts[4];
+    const unitId = parts[6];
+    const course = db.courses.find((c: any) => c.id === cid);
+    if (course) {
+      course.units = (course.units || []).filter((u: any) => u.id !== unitId);
+      saveStaticDB(db);
+    }
+    return { course, deleted: true };
   }
   if (path.startsWith('/platform/education/courses/') && path.endsWith('/enroll') && method === 'POST') {
     const cid = path.split('/')[4];
@@ -697,6 +773,7 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     return { course };
   }
   if (path.startsWith('/platform/education/courses/') && path.endsWith('/lessons') && method === 'POST') {
+    requireStaffStatic();
     const cid = path.split('/')[4];
     const course = db.courses.find((c: any) => c.id === cid);
     if (!course) throw new Error('الكورس غير موجود.');
@@ -712,12 +789,16 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     }
     const safeVideo = body.videoUrl ? sanitizeHttpUrl(body.videoUrl, true) : '';
     const safeThumb = body.thumbnailUrl ? sanitizeMediaSrc(body.thumbnailUrl) : (course.thumbnailUrl || '');
+    const safeImages = Array.isArray(body.images)
+      ? body.images.slice(0, 12).map((u: string) => sanitizeMediaSrc(u)).filter(Boolean)
+      : [];
     const lesson = {
       id: `les_${Date.now()}`,
       title: body.title,
       durationMin: Number(body.durationMin) || 15,
       videoUrl: safeVideo,
       thumbnailUrl: safeThumb,
+      images: safeImages,
       summary: body.summary || 'شرح الدرس.',
       mindMap: { root: body.title, branches: [{ label: 'محاور الدرس', children: ['الفكرة الأساسية', 'أمثلة'] }] },
       flashcards: [{ front: `ما أهم نقطة في ${body.title}؟`, back: body.summary || 'تطبيق القاعدة.' }],
@@ -728,7 +809,48 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     saveStaticDB(db);
     return { course, lesson };
   }
+  if (path.startsWith('/platform/education/courses/') && path.includes('/lessons/') && method === 'PATCH') {
+    requireStaffStatic();
+    const parts = path.split('/');
+    const cid = parts[4];
+    const lid = parts[6];
+    const course = db.courses.find((c: any) => c.id === cid);
+    let targetLesson: any = null;
+    for (const u of course?.units || []) {
+      const f = (u.lessons || []).find((l: any) => l.id === lid);
+      if (f) {
+        targetLesson = f;
+        break;
+      }
+    }
+    if (!targetLesson) throw new Error('الدرس غير موجود.');
+    if (typeof body.title === 'string' && body.title.trim()) targetLesson.title = body.title.trim();
+    if (typeof body.summary === 'string') targetLesson.summary = body.summary.trim();
+    if (body.durationMin !== undefined) targetLesson.durationMin = Math.max(1, Number(body.durationMin) || 15);
+    if (body.videoUrl !== undefined) targetLesson.videoUrl = body.videoUrl ? sanitizeHttpUrl(body.videoUrl, true) : '';
+    if (body.thumbnailUrl !== undefined) targetLesson.thumbnailUrl = body.thumbnailUrl ? sanitizeMediaSrc(body.thumbnailUrl) : '';
+    if (Array.isArray(body.images)) {
+      targetLesson.images = body.images.slice(0, 12).map((u: string) => sanitizeMediaSrc(u)).filter(Boolean);
+    }
+    saveStaticDB(db);
+    return { course, lesson: targetLesson };
+  }
+  if (path.startsWith('/platform/education/courses/') && path.includes('/lessons/') && method === 'DELETE') {
+    requireStaffStatic();
+    const parts = path.split('/');
+    const cid = parts[4];
+    const lid = parts[6];
+    const course = db.courses.find((c: any) => c.id === cid);
+    if (course) {
+      for (const u of course.units || []) {
+        u.lessons = (u.lessons || []).filter((l: any) => l.id !== lid);
+      }
+      saveStaticDB(db);
+    }
+    return { course, deleted: true };
+  }
   if (path.startsWith('/platform/education/courses/') && method === 'DELETE') {
+    requireStaffStatic();
     const cid = path.split('/')[4];
     db.courses = db.courses.filter((c: any) => c.id !== cid);
     saveStaticDB(db);
@@ -752,6 +874,7 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     return { certificate: cert, points: currentUser?.points || 100 };
   }
   if (path === '/platform/education/assignments' && method === 'POST') {
+    requireStaffStatic();
     const assignment = { id: `assign_${Date.now()}`, ...body, dueAt: new Date(Date.now() + 7 * 86400000).toISOString() };
     db.assignments.unshift(assignment);
     saveStaticDB(db);
@@ -773,11 +896,12 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
   }
 
   if (path === '/platform/education/live-classes' && method === 'POST') {
+    requireStaffStatic();
     const cls = {
       id: `live_${Date.now()}`,
       title: String(body.title || 'حصة مباشرة').trim(),
       subject: String(body.subject || 'عام').trim(),
-      instructorName: currentUser?.displayName || 'المعلم',
+      instructorName: currentUser?.displayName || 'الإدارة',
       scheduledAt: body.scheduledAt || new Date().toISOString(),
       attendees: [],
     };
@@ -799,6 +923,7 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     return { exams: db.exams, questionBank: db.questionBank, attempts: db.examAttempts, appeals: db.examAppeals };
   }
   if (path === '/platform/exams' && method === 'POST') {
+    requireStaffStatic();
     const exam = { id: `exam_${Date.now()}`, ...body };
     db.exams.unshift(exam);
     saveStaticDB(db);
@@ -835,12 +960,14 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     return { files: filtered, folders: db.folders, total: filtered.length };
   }
   if (path === '/files/folders' && method === 'POST') {
+    requireStaffStatic();
     const folder = { id: `fld_${Date.now()}`, name: body.name, ownerUid: currentUid };
     db.folders.push(folder);
     saveStaticDB(db);
     return { folder };
   }
   if (path === '/files/upload' && method === 'POST') {
+    requireStaffStatic();
     const id = `file_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const isUrl = Boolean(body.externalUrl || body.sourceType === 'url');
     const safeUrl = isUrl ? sanitizeHttpUrl(body.externalUrl, false) : '';
@@ -889,6 +1016,7 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     return { ok: true };
   }
   if (path.startsWith('/files/') && method === 'PATCH') {
+    requireStaffStatic();
     const fileId = path.split('/')[2];
     const f = db.files.find((x: any) => x.id === fileId);
     if (f) {
@@ -902,6 +1030,7 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     return { file: f };
   }
   if (path.startsWith('/files/') && method === 'DELETE') {
+    requireStaffStatic();
     const fileId = path.split('/')[2];
     db.files = db.files.filter((x: any) => x.id !== fileId);
     saveStaticDB(db);
@@ -947,19 +1076,154 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
 
   // ==================== COMMUNITY & ADMIN ====================
   if (path === '/platform/community/overview') {
-    return { posts: db.posts, conversations: db.conversations, messages: db.messages, friendships: db.friendships, notifications: db.notifications, calendarEvents: db.calendarEvents };
+    const sortedPosts = [...(db.posts || [])].sort((a: any, b: any) => {
+      if (Boolean(b.isPinned) !== Boolean(a.isPinned)) return b.isPinned ? 1 : -1;
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+    return { posts: sortedPosts, conversations: db.conversations, messages: db.messages, friendships: db.friendships, notifications: db.notifications, calendarEvents: db.calendarEvents };
   }
   if (path === '/platform/community/posts' && method === 'POST') {
-    const post = { id: `post_${Date.now()}`, authorUid: currentUid, authorName: currentUser?.displayName || 'عضو', authorAiId: currentUser?.aiId || '', content: body.content, likes: [], comments: [], createdAt: new Date().toISOString() };
+    const safeImage = body.imageUrl ? sanitizeMediaSrc(body.imageUrl) : '';
+    const post = {
+      id: `post_${Date.now()}`,
+      authorUid: currentUid,
+      authorName: currentUser?.displayName || 'عضو',
+      authorAiId: currentUser?.aiId || '',
+      authorTier: currentUser?.tier ?? 0,
+      authorRoleName: currentUser?.roleName || 'طالب / عضو',
+      category: body.category || 'نقاش عام',
+      imageUrl: safeImage,
+      isPinned: false,
+      content: body.content || 'مشاركة صورة',
+      likes: [],
+      comments: [],
+      createdAt: new Date().toISOString(),
+    };
     db.posts.unshift(post);
     saveStaticDB(db);
     return { post };
+  }
+  if (path.startsWith('/platform/community/posts/') && path.endsWith('/pin') && method === 'POST') {
+    requireStaffStatic();
+    const pid = path.split('/')[4];
+    const post = db.posts.find((p: any) => p.id === pid);
+    if (post) {
+      post.isPinned = !post.isPinned;
+      saveStaticDB(db);
+    }
+    return { post };
+  }
+  if (path.startsWith('/platform/community/posts/') && method === 'DELETE') {
+    const pid = path.split('/')[4];
+    const target = db.posts.find((p: any) => p.id === pid);
+    if (target && target.authorUid !== currentUid && !isStaff) {
+      throw new Error('يمكن لصاحب المنشور أو الإدارة فقط حذفه.');
+    }
+    db.posts = db.posts.filter((p: any) => p.id !== pid);
+    saveStaticDB(db);
+    return { deleted: true };
   }
   if (path === '/platform/community/calendar' && method === 'POST') {
     const ev = { id: `cal_${Date.now()}`, ...body };
     db.calendarEvents.unshift(ev);
     saveStaticDB(db);
     return { event: ev };
+  }
+  if (path === '/platform/support/live' && method === 'GET') {
+    db.supportThreads = db.supportThreads || {};
+    if (isStaff) {
+      const reqUid = parsed.searchParams.get('uid') || '';
+      const threads = Object.values(db.supportThreads).sort(
+        (a: any, b: any) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+      );
+      const active: any = reqUid ? db.supportThreads[reqUid] || null : threads[0] || null;
+      if (active && active.unreadForStaff > 0) {
+        active.unreadForStaff = 0;
+        saveStaticDB(db);
+      }
+      return { isStaff: true, threads, thread: active };
+    }
+    let thread = db.supportThreads[currentUid];
+    if (!thread) {
+      const now = new Date().toISOString();
+      thread = {
+        uid: currentUid,
+        userName: currentUser?.displayName || 'طالب',
+        userAiId: currentUser?.aiId || '',
+        bacTrack: currentUser?.bacTrack || 'الثانية باكالوريا',
+        topic: 'استفسار ودعم مباشر',
+        status: 'open',
+        unreadForStaff: 0,
+        unreadForUser: 0,
+        createdAt: now,
+        updatedAt: now,
+        messages: [],
+      };
+      db.supportThreads[currentUid] = thread;
+      saveStaticDB(db);
+    } else if (thread.unreadForUser > 0) {
+      thread.unreadForUser = 0;
+      saveStaticDB(db);
+    }
+    return { isStaff: false, thread, threads: [thread] };
+  }
+  if (path === '/platform/support/live/message' && method === 'POST') {
+    db.supportThreads = db.supportThreads || {};
+    const now = new Date().toISOString();
+    const resolvedUid = isStaff && body.targetUid ? String(body.targetUid) : currentUid;
+    let thread = db.supportThreads[resolvedUid];
+    if (!thread) {
+      const tu = db.users[resolvedUid] || currentUser;
+      thread = {
+        uid: resolvedUid,
+        userName: tu?.displayName || 'طالب',
+        userAiId: tu?.aiId || '',
+        bacTrack: tu?.bacTrack || 'الثانية باكالوريا',
+        topic: body.topic || 'استفسار ودعم مباشر',
+        status: 'open',
+        unreadForStaff: 0,
+        unreadForUser: 0,
+        createdAt: now,
+        updatedAt: now,
+        messages: [],
+      };
+      db.supportThreads[resolvedUid] = thread;
+    }
+    const isStaffReply = isStaff && resolvedUid !== currentUid;
+    const msg = {
+      id: `sup_${Date.now()}`,
+      senderUid: currentUid,
+      senderName: currentUser?.displayName || 'عضو',
+      senderAiId: currentUser?.aiId || '',
+      senderTier: currentUser?.tier ?? 0,
+      isStaffReply,
+      text: String(body.text || '').trim() || 'مرفق توضيحي',
+      attachments: Array.isArray(body.attachments) ? body.attachments : [],
+      createdAt: now,
+    };
+    thread.messages.push(msg);
+    thread.updatedAt = now;
+    if (isStaffReply) {
+      thread.unreadForUser = (thread.unreadForUser || 0) + 1;
+      thread.unreadForStaff = 0;
+    } else {
+      thread.status = 'open';
+      thread.unreadForStaff = (thread.unreadForStaff || 0) + 1;
+      thread.unreadForUser = 0;
+    }
+    saveStaticDB(db);
+    return { thread, message: msg };
+  }
+  if (path.startsWith('/platform/support/live/') && path.endsWith('/status') && method === 'PATCH') {
+    db.supportThreads = db.supportThreads || {};
+    const targetUid = path.split('/')[4];
+    const thread = db.supportThreads[targetUid];
+    if (thread) {
+      thread.status = body.status === 'resolved' ? 'resolved' : 'open';
+      thread.updatedAt = new Date().toISOString();
+      saveStaticDB(db);
+    }
+    return { thread };
   }
   if (path === '/platform/my-reports') {
     const items = [...db.reports, ...db.suggestions]
@@ -985,17 +1249,21 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     return { item };
   }
   if (path === '/platform/admin/dashboard') {
+    requireStaffStatic();
     const usersArr = Object.values(db.users) as any[];
+    const threadsList = Object.values(db.supportThreads || {}) as any[];
     return {
       metrics: {
         totalUsers: usersArr.length,
         activeUsers: usersArr.filter((u) => !u.isSuspended).length,
         teachersCount: usersArr.filter((u) => u.isTeacher).length,
-        moderatorsCount: usersArr.filter((u) => u.tier >= 2).length,
+        moderatorsCount: usersArr.filter((u) => u.tier >= 1 && u.tier <= 10).length,
         filesCount: db.files.length,
         totalStorageBytes: usersArr.reduce((acc, u) => acc + (u.storageUsedBytes || 0), 0),
         examsCount: db.exams.length,
         todayAiCalls: 0,
+        openSupportCount: threadsList.filter((t) => t.status === 'open').length,
+        supportThreadsCount: threadsList.length,
       },
       users: usersArr,
       roles: Object.values(db.roles),
