@@ -260,13 +260,16 @@ export function AuthPortalForm({ onAuthenticated, onDone, embedded = false }: Au
             </span>
             ) مضافاً في إعدادات Firebase / Google Cloud OAuth أو يكون تطبيق Google في وضع الاختبار.
           </p>
+          <p className="text-[11px] font-semibold text-amber-900 dark:text-amber-200">
+            للمالك: يمكنك الدخول مباشرة عبر نموذج «تسجيل الدخول» أعلاه باستخدام بريدك مع كلمة مرور المالك أو رمز الأمان (PIN).
+          </p>
           <button
             type="button"
             onClick={switchToEmailRegister}
             className="w-full py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs transition flex items-center justify-center gap-1.5"
           >
             <UserPlus className="w-3.5 h-3.5" />
-            <span>إنشاء حساب جديد ببريد Gmail أو أي بريد فوراً (بدون حظر)</span>
+            <span>إنشاء حساب جديد بالبريد الإلكتروني فوراً (بدون حظر)</span>
           </button>
           <details className="pt-1 text-[11px] text-amber-900/90 dark:text-amber-200/90">
             <summary className="cursor-pointer font-bold hover:underline">
@@ -388,10 +391,14 @@ export function AuthPortalForm({ onAuthenticated, onDone, embedded = false }: Au
               <input
                 type={showPass ? 'text' : 'password'}
                 required
-                minLength={6}
+                minLength={emailAction === 'register' ? 6 : 4}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="كلمة المرور (6 أحرف فأكثر)"
+                placeholder={
+                  email.trim().toLowerCase() === 'alherbawy550@gmail.com' && emailAction === 'login'
+                    ? 'كلمة مرور المالك أو رمز الأمان (PIN)'
+                    : 'كلمة المرور (6 أحرف فأكثر)'
+                }
                 className="w-full pr-10 pl-10 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 text-sm focus:border-amber-500 focus:outline-none"
               />
               <button
@@ -403,6 +410,12 @@ export function AuthPortalForm({ onAuthenticated, onDone, embedded = false }: Au
                 {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
             </div>
+
+            {emailAction === 'login' && email.trim().toLowerCase() === 'alherbawy550@gmail.com' && (
+              <div className="rounded-xl border border-amber-300/70 dark:border-amber-700/60 bg-amber-50/80 dark:bg-amber-950/30 px-3 py-2 text-[11px] text-amber-900 dark:text-amber-200 leading-relaxed">
+                وضع المالك الرئيسي: أدخل كلمة مرور المالك أو رمز الأمان الإضافي (PIN) للدخول بصلاحيات النشر والإدارة الكاملة.
+              </div>
+            )}
 
             <button
               type="submit"

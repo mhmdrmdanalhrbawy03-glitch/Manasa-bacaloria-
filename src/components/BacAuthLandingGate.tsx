@@ -202,7 +202,7 @@ export default function BacAuthLandingGate({
                       منهجية متكاملة · تحضير شامل للامتحان الوطني
                     </div>
                     <div className="text-base font-extrabold sm:text-lg">
-                      أكاديمية المنارة · كورسات، فروض، وحصص مباشرة مسجلة
+                      أكاديمية المنارة · كورسات، دروس مرئية، وفروض مصححة
                     </div>
                   </div>
                   <div className="flex items-center gap-2 font-mono-num text-xs font-bold text-emerald-300">

@@ -3,9 +3,11 @@ import { onAuthStateChanged } from 'firebase/auth';
 import {
   Bell,
   BookOpen,
+  ChevronDown,
   Compass,
   Crown,
   ExternalLink,
+  FilePlus2,
   FileText,
   Flame,
   Gamepad2,
@@ -19,11 +21,13 @@ import {
   PanelRightClose,
   PanelRightOpen,
   Play,
+  Plus,
   Search,
   Settings,
   ShieldAlert,
   Sparkles,
   Sun,
+  Upload,
   Users,
   WifiOff,
   X,
@@ -193,6 +197,9 @@ export default function App() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [customPagesModalOpen, setCustomPagesModalOpen] = useState(false);
+  const [publishMenuOpen, setPublishMenuOpen] = useState(false);
+  const [eduQuickAction, setEduQuickAction] = useState<{ target: 'create_course' | 'add_subject'; nonce: number } | null>(null);
+  const [filesQuickAction, setFilesQuickAction] = useState<{ target: 'files_upload' | 'exam_builder'; nonce: number } | null>(null);
   const [dailyStreak, setDailyStreak] = useState<number>(1);
   const [lastSurahNum, setLastSurahNum] = useState<number | null>(null);
   const [lastLessonTitle, setLastLessonTitle] = useState<string>('');
@@ -460,308 +467,385 @@ export default function App() {
 
   const activeSectionMeta = orderedSections.find((s) => s.key === activeSection) || orderedSections[0];
 
-  const renderSidebarBody = (compact: boolean) => (
-    <div className="flex h-full flex-col justify-between">
-      {/* Sidebar Top: Brand & Collapse */}
-      <div className="space-y-5">
-        <div
-          className={`flex items-center ${
-            compact ? 'justify-center px-2' : 'justify-between px-4'
-          } h-14 border-b ${isLightEdu ? 'border-slate-200' : 'border-white/10'}`}
-        >
-          {!compact && (
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-amber-400/50 bg-gradient-to-br from-amber-400/25 to-amber-600/10 font-quran text-lg font-bold text-amber-500">
-                م
-              </div>
-              <div className="min-w-0">
-                <div className="truncate text-sm font-extrabold">{platformConfig.theme.platformName}</div>
-                <div className={`truncate text-[11px] ${isLightEdu ? 'text-slate-500' : 'text-white/60'}`}>
-                  الثانية باكالوريا · جودة فائقة
+  const launchPublishAction = (kind: 'course' | 'file' | 'exam' | 'admin') => {
+    setPublishMenuOpen(false);
+    setMobileDrawerOpen(false);
+    if (kind === 'course') {
+      setActiveSection('education');
+      setEduQuickAction({ target: 'create_course', nonce: Date.now() });
+    } else if (kind === 'file') {
+      setActiveSection('files');
+      setFilesQuickAction({ target: 'files_upload', nonce: Date.now() });
+    } else if (kind === 'exam') {
+      setActiveSection('files');
+      setFilesQuickAction({ target: 'exam_builder', nonce: Date.now() });
+    } else {
+      setAdminOpen(true);
+    }
+  };
+
+  const renderSidebarBody = (compact: boolean) => {
+    const mutedText = isLightEdu ? 'text-slate-500' : 'text-slate-400';
+    const borderCol = isLightEdu ? 'border-slate-200/90' : 'border-white/10';
+    const hoverItem = isLightEdu
+      ? 'text-slate-700 hover:bg-slate-100 hover:text-[#0B1F3A]'
+      : 'text-slate-200 hover:bg-white/8 hover:text-white';
+
+    return (
+      <div className="flex h-full flex-col justify-between overflow-hidden">
+        {/* Top Masthead & Quick Publish */}
+        <div className="flex-1 overflow-y-auto overflow-x-hidden">
+          <div
+            className={`flex items-center ${
+              compact ? 'justify-center px-2' : 'justify-between px-4'
+            } h-16 border-b ${borderCol}`}
+          >
+            {!compact && (
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0B1F3A] text-amber-400 dark:bg-amber-400 dark:text-slate-950 font-quran text-xl font-bold shadow-sm">
+                  م
+                </div>
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-extrabold tracking-tight">{platformConfig.theme.platformName}</div>
+                  <div className={`truncate text-[11px] font-medium ${mutedText}`}>
+                    أكاديمية الثانية باكالوريا
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            )}
 
-          <button
-            type="button"
-            onClick={() => setSidebarCollapsed((c) => !c)}
-            className={`hidden lg:flex h-8 w-8 items-center justify-center rounded-lg border transition ${
-              isLightEdu
-                ? 'border-slate-200 text-slate-600 hover:bg-slate-100'
-                : 'border-white/15 text-white/75 hover:bg-white/10'
-            }`}
-            title={compact ? 'توسيع الشريط الجانبي' : 'طي الشريط الجانبي'}
-          >
-            {compact ? <PanelRightOpen className="h-4 w-4" /> : <PanelRightClose className="h-4 w-4" />}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setMobileDrawerOpen(false)}
-            className={`lg:hidden flex h-8 w-8 items-center justify-center rounded-lg border ${
-              isLightEdu ? 'border-slate-200 text-slate-700' : 'border-white/15 text-white'
-            }`}
-            aria-label="إغلاق القائمة"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        {/* Navigation Group 1: Main 4 Sections */}
-        <div className="px-2.5 space-y-1.5">
-          {!compact && (
-            <div
-              className={`px-2 text-[11px] font-bold ${
-                isLightEdu ? 'text-slate-400' : 'text-white/45'
-              }`}
-            >
-              الأقسام الرئيسية
-            </div>
-          )}
-
-          {orderedSections.map((sec) => {
-            const key = sec.key as MainSectionKey;
-            const Icon = iconForSection(key);
-            const active = activeSection === key;
-            return (
-              <button
-                key={sec.id}
-                type="button"
-                onClick={() => {
-                  setActiveSection(key);
-                  setMobileDrawerOpen(false);
-                }}
-                title={sec.title}
-                className={`w-full flex items-center ${
-                  compact ? 'justify-center px-0 py-3' : 'gap-3 px-3 py-2.5 text-right'
-                } rounded-xl text-xs font-bold transition-all ${
-                  active
-                    ? 'bg-gradient-to-l from-amber-400 to-amber-500 text-slate-950 shadow-sm'
-                    : isLightEdu
-                    ? 'text-slate-700 hover:bg-slate-100'
-                    : 'text-white/80 hover:bg-white/10 hover:text-white'
-                }`}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                {!compact && <span className="truncate">{sec.title}</span>}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Navigation Group 2: Separated Support, AI Assistant & Community */}
-        <div className={`px-2.5 pt-3 border-t ${isLightEdu ? 'border-slate-200' : 'border-white/10'} space-y-1`}>
-          {!compact && (
-            <div
-              className={`px-2 pb-1 text-[11px] font-bold ${
-                isLightEdu ? 'text-slate-400' : 'text-white/45'
-              }`}
-            >
-              المساعدة والتواصل
-            </div>
-          )}
-
-          {platformConfig.aiSettings.enabled && (
             <button
               type="button"
-              onClick={() => handleOpenAi('central', '')}
-              title="المساعد الذكي المركزي"
+              onClick={() => setSidebarCollapsed((c) => !c)}
+              className={`hidden lg:flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition ${
+                isLightEdu
+                  ? 'border-slate-200 text-slate-600 hover:bg-slate-100'
+                  : 'border-white/15 text-slate-300 hover:bg-white/10'
+              }`}
+              title={compact ? 'توسيع القائمة الجانبية' : 'تصغير القائمة الجانبية'}
+            >
+              {compact ? <PanelRightOpen className="h-4 w-4" /> : <PanelRightClose className="h-4 w-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMobileDrawerOpen(false)}
+              className={`lg:hidden flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${
+                isLightEdu ? 'border-slate-200 text-slate-700' : 'border-white/15 text-white'
+              }`}
+              aria-label="إغلاق القائمة"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          {/* Staff Publishing Studio Launcher */}
+          {isStaff && (
+            <div className={`p-3 border-b ${borderCol}`}>
+              <button
+                type="button"
+                onClick={() => {
+                  if (compact) {
+                    launchPublishAction(activeSection === 'files' ? 'file' : 'course');
+                  } else {
+                    setPublishMenuOpen((v) => !v);
+                  }
+                }}
+                title="نشر محتوى جديد (كورسات، فيديوهات، ملفات، امتحانات)"
+                className={`w-full flex items-center ${
+                  compact ? 'justify-center p-2.5' : 'justify-between px-3.5 py-2.5'
+                } rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold shadow-sm transition whitespace-nowrap`}
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <Plus className="h-4 w-4 shrink-0" />
+                  {!compact && <span className="truncate">نشر محتوى جديد</span>}
+                </span>
+                {!compact && (
+                  <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${publishMenuOpen ? 'rotate-180' : ''}`} />
+                )}
+              </button>
+
+              {!compact && publishMenuOpen && (
+                <div
+                  className={`mt-2 rounded-xl border p-1.5 space-y-1 text-xs ${
+                    isLightEdu ? 'border-slate-200 bg-slate-50' : 'border-white/10 bg-white/5'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => launchPublishAction('course')}
+                    className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg font-bold text-right transition ${hoverItem}`}
+                  >
+                    <GraduationCap className="h-4 w-4 text-blue-500 shrink-0" />
+                    <span className="truncate">إنشاء كورس أو درس مرئي</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => launchPublishAction('file')}
+                    className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg font-bold text-right transition ${hoverItem}`}
+                  >
+                    <Upload className="h-4 w-4 text-amber-500 shrink-0" />
+                    <span className="truncate">رفع فيديو أو ملف أو صور</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => launchPublishAction('exam')}
+                    className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg font-bold text-right transition ${hoverItem}`}
+                  >
+                    <FilePlus2 className="h-4 w-4 text-emerald-500 shrink-0" />
+                    <span className="truncate">بناء اختبار وتدريب</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Group 1: Core Sections */}
+          <div className="px-3 py-4 space-y-1">
+            {!compact && (
+              <div className={`px-2.5 pb-1.5 text-[11px] font-bold tracking-wide ${mutedText}`}>
+                الأقسام التعليمية
+              </div>
+            )}
+
+            {orderedSections.map((sec) => {
+              const key = sec.key as MainSectionKey;
+              const Icon = iconForSection(key);
+              const active = activeSection === key;
+              return (
+                <button
+                  key={sec.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveSection(key);
+                    setMobileDrawerOpen(false);
+                  }}
+                  title={sec.title}
+                  className={`relative w-full flex items-center ${
+                    compact ? 'justify-center px-0 py-3' : 'gap-3 px-3 py-2.5 text-right'
+                  } rounded-xl text-xs font-bold transition-all ${
+                    active
+                      ? isLightEdu
+                        ? 'bg-[#0B1F3A] text-white shadow-sm'
+                        : 'bg-amber-400 text-slate-950 shadow-sm'
+                      : hoverItem
+                  }`}
+                >
+                  {active && !compact && (
+                    <span
+                      className={`absolute right-0 top-2 bottom-2 w-1 rounded-l-full ${
+                        isLightEdu ? 'bg-amber-400' : 'bg-slate-950'
+                      }`}
+                    />
+                  )}
+                  <Icon className="h-4 w-4 shrink-0" />
+                  {!compact && <span className="truncate">{sec.title}</span>}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Group 2: Smart Tools, Direct Support & Community */}
+          <div className={`px-3 py-3.5 border-t ${borderCol} space-y-1`}>
+            {!compact && (
+              <div className={`px-2.5 pb-1.5 text-[11px] font-bold tracking-wide ${mutedText}`}>
+                الدعم والتفاعل
+              </div>
+            )}
+
+            {platformConfig.aiSettings.enabled && (
+              <button
+                type="button"
+                onClick={() => handleOpenAi('central', '')}
+                title="المساعد الذكي المركزي"
+                className={`w-full flex items-center ${
+                  compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3 py-2.5 text-right'
+                } rounded-xl text-xs font-bold transition ${
+                  isLightEdu
+                    ? 'text-blue-700 hover:bg-blue-50'
+                    : 'text-sky-300 hover:bg-sky-500/10'
+                }`}
+              >
+                <Sparkles className="h-4 w-4 shrink-0" />
+                {!compact && <span className="truncate">المساعد الذكي</span>}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleOpenSupport}
+              title="الدعم الفني المباشر"
               className={`w-full flex items-center ${
                 compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3 py-2.5 text-right'
               } rounded-xl text-xs font-bold transition ${
                 isLightEdu
-                  ? 'text-blue-700 bg-blue-50/70 hover:bg-blue-100/80'
-                  : 'text-amber-300 bg-amber-400/10 hover:bg-amber-400/20'
+                  ? 'text-emerald-700 hover:bg-emerald-50'
+                  : 'text-emerald-300 hover:bg-emerald-500/10'
               }`}
             >
-              <Sparkles className="h-4 w-4 shrink-0" />
-              {!compact && <span className="truncate">المساعد الذكي</span>}
+              <Headphones className="h-4 w-4 shrink-0" />
+              {!compact && <span className="truncate">الدعم المباشر</span>}
             </button>
-          )}
 
-          <button
-            type="button"
-            onClick={handleOpenSupport}
-            title="الدعم الفني المباشر"
-            className={`w-full flex items-center ${
-              compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3 py-2 text-right'
-            } rounded-xl text-xs font-bold transition ${
-              isLightEdu
-                ? 'text-emerald-800 bg-emerald-50/75 hover:bg-emerald-100/80'
-                : 'text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20'
-            }`}
-          >
-            <Headphones className="h-4 w-4 shrink-0 text-emerald-500" />
-            {!compact && <span className="truncate">الدعم المباشر</span>}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setCommunityOpen(true);
-              setMobileDrawerOpen(false);
-            }}
-            title="المجتمع والغرف والبلاغات"
-            className={`w-full flex items-center ${
-              compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3 py-2 text-right'
-            } rounded-xl text-xs font-semibold transition ${
-              isLightEdu ? 'text-slate-700 hover:bg-slate-100' : 'text-white/80 hover:bg-white/10'
-            }`}
-          >
-            <Users className="h-4 w-4 shrink-0" />
-            {!compact && <span className="truncate">المجتمع والغرف</span>}
-          </button>
-        </div>
-
-        {/* Navigation Group 3: Digital Identity, Admin & Settings */}
-        <div className={`px-2.5 pt-3 border-t ${isLightEdu ? 'border-slate-200' : 'border-white/10'} space-y-1`}>
-          {!compact && (
-            <div
-              className={`px-2 pb-1 text-[11px] font-bold ${
-                isLightEdu ? 'text-slate-400' : 'text-white/45'
-              }`}
-            >
-              الهوية والإدارة
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={() => handleOpenDigitalCity(user?.aiId)}
-            title="المدينة الرقمية وملفي"
-            className={`w-full flex items-center ${
-              compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3 py-2 text-right'
-            } rounded-xl text-xs font-semibold transition ${
-              isLightEdu ? 'text-slate-700 hover:bg-slate-100' : 'text-white/80 hover:bg-white/10'
-            }`}
-          >
-            <Compass className="h-4 w-4 shrink-0" />
-            {!compact && <span className="truncate">المدينة الرقمية</span>}
-          </button>
-
-          {(platformConfig.customPages.length > 0 || platformConfig.externalLinks.length > 0) && (
             <button
               type="button"
               onClick={() => {
-                setCustomPagesModalOpen(true);
+                setCommunityOpen(true);
                 setMobileDrawerOpen(false);
               }}
-              title="صفحات وروابط إضافية"
+              title="المجتمع والغرف"
               className={`w-full flex items-center ${
-                compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3 py-2 text-right'
-              } rounded-xl text-xs font-semibold transition ${
-                isLightEdu ? 'text-slate-700 hover:bg-slate-100' : 'text-white/80 hover:bg-white/10'
-              }`}
+                compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3 py-2.5 text-right'
+              } rounded-xl text-xs font-semibold transition ${hoverItem}`}
             >
-              <Globe className="h-4 w-4 shrink-0" />
-              {!compact && <span className="truncate">صفحات وروابط إضافية</span>}
+              <Users className="h-4 w-4 shrink-0" />
+              {!compact && <span className="truncate">المجتمع والغرف</span>}
             </button>
-          )}
 
-          {isPrivilegedAdmin && (
             <button
               type="button"
-              onClick={() => {
-                setAdminOpen(true);
-                setMobileDrawerOpen(false);
-              }}
-              title="لوحة التحكم والإدارة"
+              onClick={() => handleOpenDigitalCity(user?.aiId)}
+              title="المدينة الرقمية وملفي"
               className={`w-full flex items-center ${
-                compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3 py-2 text-right'
-              } rounded-xl text-xs font-bold transition ${
-                isLightEdu
-                  ? 'text-amber-700 bg-amber-50 hover:bg-amber-100'
-                  : 'text-amber-300 bg-amber-500/15 hover:bg-amber-500/25'
-              }`}
+                compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3 py-2.5 text-right'
+              } rounded-xl text-xs font-semibold transition ${hoverItem}`}
             >
-              <Crown className="h-4 w-4 shrink-0 text-amber-500" />
-              {!compact && <span className="truncate">لوحة التحكم</span>}
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => {
-              setSettingsOpen(true);
-              setMobileDrawerOpen(false);
-            }}
-            title="الإعدادات"
-            className={`w-full flex items-center ${
-              compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3 py-2 text-right'
-            } rounded-xl text-xs font-semibold transition ${
-              isLightEdu ? 'text-slate-700 hover:bg-slate-100' : 'text-white/80 hover:bg-white/10'
-            }`}
-          >
-            <Settings className="h-4 w-4 shrink-0" />
-            {!compact && <span className="truncate">الإعدادات والمظهر</span>}
-          </button>
-        </div>
-      </div>
-
-      {/* Sidebar Bottom: User Profile / Login */}
-      <div className={`p-3 border-t ${isLightEdu ? 'border-slate-200' : 'border-white/10'}`}>
-        {user ? (
-          <div className="space-y-2">
-            <button
-              type="button"
-              onClick={() => handleOpenDigitalCity(user.aiId)}
-              className={`w-full flex items-center ${
-                compact ? 'justify-center p-1.5' : 'gap-2.5 p-2 text-right'
-              } rounded-xl border transition ${
-                isLightEdu
-                  ? 'border-slate-200 bg-slate-50 hover:border-blue-400'
-                  : 'border-white/15 bg-white/5 hover:border-amber-400/50'
-              }`}
-              title="المدينة الرقمية وملفي الشخصي"
-            >
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-amber-300 to-amber-500 text-xs font-extrabold text-slate-950">
-                {Array.from(user.displayName || 'م')[0] || 'م'}
-              </div>
-              {!compact && (
-                <div className="min-w-0 flex-1 leading-tight">
-                  <div dir="auto" className="truncate text-xs font-bold bidi-safe">
-                    {user.displayName}
-                  </div>
-                  <div className={`truncate text-[10px] ${isLightEdu ? 'text-slate-500' : 'text-amber-200/90'}`}>
-                    <span dir="auto" className="bidi-safe">@{user.username}</span>
-                    {' · '}
-                    <span className="font-code-ltr">{user.aiId}</span>
-                  </div>
-                </div>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={handleLogout}
-              title="تسجيل الخروج"
-              className={`w-full flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-semibold transition ${
-                isLightEdu
-                  ? 'border-slate-200 text-rose-700 hover:bg-rose-50'
-                  : 'border-white/10 text-rose-300 hover:bg-rose-600/20'
-              }`}
-            >
-              <LogOut className="h-3.5 w-3.5 shrink-0" />
-              {!compact && <span>تسجيل الخروج</span>}
+              <Compass className="h-4 w-4 shrink-0" />
+              {!compact && <span className="truncate">المدينة الرقمية</span>}
             </button>
           </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => {
-              setAuthOpen(true);
-              setMobileDrawerOpen(false);
-            }}
-            title="تسجيل الدخول"
-            className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-l from-amber-400 to-amber-500 px-3 py-2.5 text-xs font-extrabold text-slate-950 hover:opacity-95 transition"
-          >
-            <LogIn className="h-4 w-4 shrink-0" />
-            {!compact && <span>تسجيل الدخول</span>}
-          </button>
-        )}
+
+          {/* Group 3: Admin & Preferences */}
+          <div className={`px-3 py-3.5 border-t ${borderCol} space-y-1`}>
+            {!compact && (
+              <div className={`px-2.5 pb-1.5 text-[11px] font-bold tracking-wide ${mutedText}`}>
+                الإدارة والإعدادات
+              </div>
+            )}
+
+            {isPrivilegedAdmin && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAdminOpen(true);
+                  setMobileDrawerOpen(false);
+                }}
+                title="لوحة التحكم والإدارة"
+                className={`w-full flex items-center ${
+                  compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3 py-2.5 text-right'
+                } rounded-xl text-xs font-bold transition ${
+                  isLightEdu
+                    ? 'text-amber-700 bg-amber-50 hover:bg-amber-100'
+                    : 'text-amber-300 bg-amber-500/12 hover:bg-amber-500/20'
+                }`}
+              >
+                <Crown className="h-4 w-4 shrink-0 text-amber-500" />
+                {!compact && <span className="truncate">لوحة التحكم</span>}
+              </button>
+            )}
+
+            {(platformConfig.customPages.length > 0 || platformConfig.externalLinks.length > 0) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomPagesModalOpen(true);
+                  setMobileDrawerOpen(false);
+                }}
+                title="صفحات وروابط إضافية"
+                className={`w-full flex items-center ${
+                  compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3 py-2.5 text-right'
+                } rounded-xl text-xs font-semibold transition ${hoverItem}`}
+              >
+                <Globe className="h-4 w-4 shrink-0" />
+                {!compact && <span className="truncate">صفحات وروابط</span>}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setSettingsOpen(true);
+                setMobileDrawerOpen(false);
+              }}
+              title="الإعدادات والمظهر"
+              className={`w-full flex items-center ${
+                compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3 py-2.5 text-right'
+              } rounded-xl text-xs font-semibold transition ${hoverItem}`}
+            >
+              <Settings className="h-4 w-4 shrink-0" />
+              {!compact && <span className="truncate">الإعدادات والمظهر</span>}
+            </button>
+          </div>
+        </div>
+
+        {/* Bottom Member Card */}
+        <div className={`p-3 border-t ${borderCol} shrink-0`}>
+          {user ? (
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => handleOpenDigitalCity(user.aiId)}
+                className={`w-full flex items-center ${
+                  compact ? 'justify-center p-1.5' : 'gap-3 p-2.5 text-right'
+                } rounded-xl border transition ${
+                  isLightEdu
+                    ? 'border-slate-200 bg-slate-50/90 hover:border-blue-400'
+                    : 'border-white/10 bg-white/5 hover:border-amber-400/50'
+                }`}
+                title="ملفي الشخصي والمدينة الرقمية"
+              >
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-300 to-amber-500 text-xs font-extrabold text-slate-950 shadow-sm">
+                  {Array.from(user.displayName || 'م')[0] || 'م'}
+                </div>
+                {!compact && (
+                  <div className="min-w-0 flex-1 leading-tight space-y-0.5">
+                    <div dir="auto" className="truncate text-xs font-extrabold bidi-safe">
+                      {user.displayName}
+                    </div>
+                    <div className={`truncate text-[10px] ${mutedText}`}>
+                      <span>{user.roleName}</span>
+                      {' · '}
+                      <span className="font-code-ltr">{user.aiId}</span>
+                    </div>
+                    <div className={`truncate text-[10px] font-mono-num ${isLightEdu ? 'text-blue-700' : 'text-amber-300'}`}>
+                      {user.points || 0} نقطة
+                      {user.bacTrack ? ` · ${user.bacTrack}` : ''}
+                    </div>
+                  </div>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                title="تسجيل الخروج"
+                className={`w-full flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-bold transition ${
+                  isLightEdu
+                    ? 'border-slate-200 text-rose-700 hover:bg-rose-50'
+                    : 'border-white/10 text-rose-300 hover:bg-rose-600/20'
+                }`}
+              >
+                <LogOut className="h-3.5 w-3.5 shrink-0" />
+                {!compact && <span>تسجيل الخروج</span>}
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setAuthOpen(true);
+                setMobileDrawerOpen(false);
+              }}
+              title="تسجيل الدخول"
+              className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 px-3 py-2.5 text-xs font-extrabold text-slate-950 transition"
+            >
+              <LogIn className="h-4 w-4 shrink-0" />
+              {!compact && <span>تسجيل الدخول</span>}
+            </button>
+          )}
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   if (!authChecked) {
     return (
@@ -807,7 +891,7 @@ export default function App() {
         <aside
           aria-label="الشريط الجانبي للمنصة"
           className={`hidden lg:flex shrink-0 flex-col sticky top-0 h-screen border-l transition-all duration-200 z-30 ${
-            sidebarCollapsed ? 'w-[76px]' : 'w-64'
+            sidebarCollapsed ? 'w-[78px]' : 'w-72'
           } ${sidebarSurfaceAccent[activeSection]}`}
         >
           {renderSidebarBody(sidebarCollapsed)}
@@ -903,6 +987,18 @@ export default function App() {
                   <Search className="h-4 w-4" />
                 </button>
 
+                {isStaff && (
+                  <button
+                    type="button"
+                    onClick={() => launchPublishAction(activeSection === 'files' ? 'file' : 'course')}
+                    className="hidden sm:flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 px-3 py-1.5 text-xs font-bold text-white whitespace-nowrap shrink-0 transition"
+                    title="رفع أو إنشاء محتوى تعليمي جديد"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>نشر محتوى</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={handleOpenSupport}
@@ -921,7 +1017,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => handleOpenAi('central', '')}
-                    className="flex items-center gap-1.5 rounded-xl bg-gradient-to-l from-amber-400 to-amber-500 px-2.5 py-1.5 text-xs font-extrabold text-slate-950 hover:opacity-95 whitespace-nowrap shrink-0 shadow-sm transition"
+                    className="flex items-center gap-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 px-2.5 py-1.5 text-xs font-extrabold text-slate-950 whitespace-nowrap shrink-0 shadow-sm transition"
                     title="المساعد الذكي المركزي"
                   >
                     <Sparkles className="h-3.5 w-3.5" />
@@ -1102,6 +1198,7 @@ export default function App() {
                       onUserStatsUpdate={(patch) =>
                         setUser((prev) => (prev ? sanitizeUserNamesOnClient({ ...prev, ...patch }) : prev))
                       }
+                      quickAction={eduQuickAction}
                     />
                   )}
 
@@ -1122,6 +1219,7 @@ export default function App() {
                       onRequireAuth={() => setAuthOpen(true)}
                       onOpenAiWithContext={(mode, text) => handleOpenAi(mode, text)}
                       onShareToCommunity={handleShareToCommunity}
+                      quickAction={filesQuickAction}
                     />
                   )}
                 </Suspense>
@@ -1284,7 +1382,10 @@ export default function App() {
               user={user}
               darkMode={darkMode}
               onToggleDarkMode={() => setDarkMode((d) => !d)}
-              onUserUpdated={(u) => setCleanUser(u)}
+              onUserUpdated={(u, perms) => {
+                setCleanUser(u);
+                if (perms) setPermissions(perms);
+              }}
               onOpenCommunityHelp={() => {
                 setSettingsOpen(false);
                 setSupportOpen(true);

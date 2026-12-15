@@ -178,8 +178,6 @@ function createSeededState() {
     reports: [],
     suggestions: [],
     calendarEvents: [],
-    liveClasses: [],
-    attendance: [],
     studySessions: [],
     dailyChallenges: [],
     certificates: [],
@@ -488,6 +486,13 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     return { user: found, permissions: perms, sessionToken: `static:${found.uid}`, ownerPinConfigured: false };
   }
 
+  if (path === '/platform/auth/set-owner-password' && method === 'POST') {
+    if (!currentUser || currentUser.tier !== 1) throw new Error('هذه العملية للمالك الرئيسي فقط.');
+    currentUser.password = String(body.password || '');
+    saveStaticDB(db);
+    return { ok: true };
+  }
+
   if (path === '/platform/auth/me') {
     if (!currentUser) throw new Error('الجلسة منتهية.');
     const perms = currentUser.tier === 1 ? db.roles.tier_1_owner.permissions : {};
@@ -618,11 +623,9 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
       courses: db.courses,
       assignments: db.assignments,
       submissions: db.submissions,
-      liveClasses: db.liveClasses,
       dailyChallenges: db.dailyChallenges,
       studySessions: db.studySessions,
       certificates: db.certificates,
-      attendance: db.attendance,
     };
   }
   if (path === '/platform/education/subjects' && method === 'POST') {
@@ -893,29 +896,6 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     db.studySessions.unshift({ id: `sess_${Date.now()}`, userId: currentUid, ...body, createdAt: new Date().toISOString() });
     saveStaticDB(db);
     return { studyMinutes: currentUser.studyMinutes, points: currentUser.points, level: currentUser.level };
-  }
-
-  if (path === '/platform/education/live-classes' && method === 'POST') {
-    requireStaffStatic();
-    const cls = {
-      id: `live_${Date.now()}`,
-      title: String(body.title || 'حصة مباشرة').trim(),
-      subject: String(body.subject || 'عام').trim(),
-      instructorName: currentUser?.displayName || 'الإدارة',
-      scheduledAt: body.scheduledAt || new Date().toISOString(),
-      attendees: [],
-    };
-    db.liveClasses.unshift(cls);
-    saveStaticDB(db);
-    return { liveClass: cls };
-  }
-  if (path === '/platform/education/attendance' && method === 'POST') {
-    const cls = db.liveClasses.find((c: any) => c.id === body.liveClassId);
-    if (!cls) throw new Error('الحصة المباشرة غير موجودة.');
-    const record = { id: `att_${Date.now()}`, liveClassId: cls.id, classTitle: cls.title, userId: currentUid, userName: currentUser?.displayName || 'طالب', status: 'حاضر', createdAt: new Date().toISOString() };
-    db.attendance.unshift(record);
-    saveStaticDB(db);
-    return { record };
   }
 
   // ==================== EXAMS & FILES ====================

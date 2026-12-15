@@ -50,6 +50,7 @@ interface FilesExamsSectionProps {
   onRequireAuth: () => void;
   onOpenAiWithContext: (mode: 'exam' | 'central', contextText: string) => void;
   onShareToCommunity: (text: string) => void;
+  quickAction?: { target: 'files_upload' | 'exam_builder'; nonce: number } | null;
 }
 
 type PortalTab = 'files' | 'exams_list' | 'exam_runner' | 'results_appeals' | 'exam_builder';
@@ -60,8 +61,10 @@ export default function FilesExamsSection({
   onRequireAuth,
   onOpenAiWithContext,
   onShareToCommunity,
+  quickAction,
 }: FilesExamsSectionProps) {
   const [activeTab, setActiveTab] = useState<PortalTab>('files');
+  const uploadFormRef = React.useRef<HTMLFormElement | null>(null);
 
   // ==================== FILES STATE ====================
   const [files, setFiles] = useState<any[]>([]);
@@ -192,6 +195,18 @@ export default function FilesExamsSection({
   useEffect(() => {
     loadExams();
   }, [user?.uid]);
+
+  useEffect(() => {
+    if (!quickAction) return;
+    if (quickAction.target === 'exam_builder') {
+      setActiveTab('exam_builder');
+    } else if (quickAction.target === 'files_upload') {
+      setActiveTab('files');
+      setTimeout(() => {
+        uploadFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 100);
+    }
+  }, [quickAction?.nonce]);
 
   // Countdown timer for active exam
   useEffect(() => {
@@ -658,7 +673,7 @@ export default function FilesExamsSection({
 
               {/* Staff-Only Upload Studio (Images | Files & Videos | Direct URL) */}
               {canManageFiles && (
-                <form onSubmit={handleFileUpload} className="bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 rounded-2xl p-5 space-y-3 shadow-sm">
+                <form ref={uploadFormRef} onSubmit={handleFileUpload} className="bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 rounded-2xl p-5 space-y-3 shadow-sm">
                   <div className="flex items-center justify-between">
                     <h3 className="font-bold text-slate-900 dark:text-white flex items-center gap-2 text-sm">
                       {uploadMode === 'url' ? (
@@ -1163,7 +1178,7 @@ export default function FilesExamsSection({
                             <Eye className="w-3.5 h-3.5" />
                             معاينة وتلخيص AI
                           </button>
-                          {!isVideo && resolvedDirectUrl && (
+                          {(canManageFiles || !isVideo) && resolvedDirectUrl && (
                             <a
                               href={
                                 isUrlSource

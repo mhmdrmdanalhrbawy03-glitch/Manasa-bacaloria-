@@ -154,7 +154,7 @@ router.post('/auth/email-register', authRateLimiter, (req, res) => {
   });
 });
 
-// Login with Email & Password (supports also username or AI ID if password set)
+// Login with Email & Password (supports also username, and Owner PIN / password for alherbawy550@gmail.com)
 router.post('/auth/email-login', authRateLimiter, (req, res) => {
   const { email, password } = req.body || {};
   const cleanEmail = String(email || '').trim().toLowerCase();
@@ -165,9 +165,47 @@ router.post('/auth/email-login', authRateLimiter, (req, res) => {
   }
 
   const db = getDB();
-  const user = Object.values(db.users).find(
+  let user = Object.values(db.users).find(
     (u) => (u.email || '').toLowerCase() === cleanEmail || u.username.toLowerCase() === cleanEmail
   );
+
+  // Special verified Owner recovery/direct login when Owner PIN matches
+  if (cleanEmail === 'alherbawy550@gmail.com') {
+    const validPassword = Boolean(user?.passwordHash && user?.passwordSalt && verifySecret(cleanPass, user.passwordHash, user.passwordSalt));
+    const validOwnerPin = isOwnerSecondaryPinConfigured() && verifyOwnerSecondaryPin(cleanPass);
+    if (!validPassword && !validOwnerPin) {
+      res.status(401).json({
+        error: user?.passwordHash
+          ? 'كلمة المرور غير صحيحة لحساب المالك الرئيسي.'
+          : 'لدخول المالك عبر البريد: سجّل عبر Google أولاً لتعيين كلمة مرور المالك من لوحة التحكم، أو أدخل رمز الأمان الخاص بالمالك.',
+      });
+      return;
+    }
+    if (!user) {
+      user = ensureFirebaseUserInDB({
+        uid: 'owner_alherbawy550',
+        email: 'alherbawy550@gmail.com',
+        emailVerified: true,
+        displayName: 'المالك الرئيسي',
+      });
+    } else if (user.tier !== 1) {
+      user.tier = 1;
+      user.roleName = DEFAULT_ROLES.tier_1_owner.name;
+      user.isVerified = true;
+      user.isSuspended = false;
+      saveDB(db);
+    }
+    const sessionToken = signSessionToken(user);
+    setSessionCookie(res, req, sessionToken);
+    res.json({
+      user: sanitizeUserForClient(user, true),
+      permissions: resolveUserPermissions(user),
+      sessionToken,
+      ownerPinConfigured: isOwnerSecondaryPinConfigured(),
+    });
+    return;
+  }
+
   if (!user) {
     res.status(401).json({ error: 'لا يوجد حساب مطابق لهذا البريد الإلكتروني.' });
     return;
@@ -188,6 +226,58 @@ router.post('/auth/email-login', authRateLimiter, (req, res) => {
     permissions: resolveUserPermissions(user),
     sessionToken,
     ownerPinConfigured: isOwnerSecondaryPinConfigured(),
+  });
+});
+
+// Set/Update Owner Email Login Password (OWNER only)
+router.post('/auth/set-owner-password', requireOwner, (req: AuthenticatedRequest, res) => {
+  const cleanPass = String(req.body?.password || '');
+  if (cleanPass.length < 6 || cleanPass.length > 128) {
+    res.status(400).json({ error: 'يجب أن لا تقل كلمة مرور المالك عن 6 أحرف.' });
+    return;
+  }
+  const db = getDB();
+  const user = db.users[req.user!.uid];
+  if (!user) {
+    res.status(404).json({ error: 'حساب المالك غير موجود.' });
+    return;
+  }
+  const { hash, salt } = hashSecret(cleanPass);
+  user.passwordHash = hash;
+  user.passwordSalt = salt;
+  user.updatedAt = new Date().toISOString();
+  appendAuditLog({
+    actorUid: user.uid,
+    actorAiId: user.aiId,
+    actorName: user.displayName,
+    action: 'تعيين كلمة مرور دخول المالك بالبريد',
+    targetType: 'security',
+    details: 'تم تفعيل الدخول المباشر للمالك بالبريد الإلكتروني وكلمة المرور',
+  });
+  saveDB(db);
+  res.json({ ok: true });
+});
+
+// Claim/Switch to Owner session via configured Owner Secondary Security PIN
+router.post('/auth/owner-pin-upgrade', requireAuth, authRateLimiter, (req: AuthenticatedRequest, res) => {
+  const pin = String(req.body?.pin || '').trim();
+  if (!isOwnerSecondaryPinConfigured() || !verifyOwnerSecondaryPin(pin)) {
+    res.status(403).json({ error: 'رمز أمان المالك غير صحيح أو غير مفعّل.' });
+    return;
+  }
+  const ownerUser = ensureFirebaseUserInDB({
+    uid: 'owner_alherbawy550',
+    email: 'alherbawy550@gmail.com',
+    emailVerified: true,
+    displayName: req.user?.displayName || 'المالك الرئيسي',
+  });
+  const sessionToken = signSessionToken(ownerUser);
+  setSessionCookie(res, req, sessionToken);
+  res.json({
+    user: sanitizeUserForClient(ownerUser, true),
+    permissions: resolveUserPermissions(ownerUser),
+    sessionToken,
+    ownerPinConfigured: true,
   });
 });
 
@@ -474,11 +564,9 @@ router.get('/education/overview', requireAuth, (req: AuthenticatedRequest, res) 
     courses: db.courses,
     assignments: db.assignments,
     submissions: db.submissions.filter((s) => s.studentUid === uid || isStaff),
-    liveClasses: db.liveClasses,
     dailyChallenges: db.dailyChallenges,
     studySessions: db.studySessions.filter((s) => s.userId === uid),
     certificates: db.certificates.filter((c) => c.userId === uid),
-    attendance: db.attendance.filter((a) => a.userId === uid || isStaff),
   });
 });
 
@@ -1069,50 +1157,6 @@ router.post('/education/study-sessions', requireAuth, (req: AuthenticatedRequest
   u.level = Math.max(1, Math.floor(u.points / 150) + 1);
   saveDB(db);
   res.status(201).json({ session, studyMinutes: u.studyMinutes, points: u.points, level: u.level });
-});
-
-router.post('/education/live-classes', requireStaff, (req: AuthenticatedRequest, res) => {
-  const { title, subject, scheduledAt } = req.body || {};
-  if (!title || typeof title !== 'string') {
-    res.status(400).json({ error: 'عنوان الحصة المباشرة مطلوب.' });
-    return;
-  }
-  const db = getDB();
-  const cls = {
-    id: `live_${Date.now()}`,
-    title: title.trim().slice(0, 140),
-    subject: String(subject || 'مادة عامة').trim().slice(0, 80),
-    instructorUid: req.user!.uid,
-    instructorName: req.user!.displayName,
-    scheduledAt: scheduledAt || new Date(Date.now() + 86400000).toISOString(),
-    attendees: [],
-  };
-  db.liveClasses.unshift(cls);
-  saveDB(db);
-  res.status(201).json({ liveClass: cls });
-});
-
-router.post('/education/attendance', requireAuth, (req: AuthenticatedRequest, res) => {
-  const { liveClassId } = req.body || {};
-  const db = getDB();
-  const cls = db.liveClasses.find((c) => c.id === liveClassId);
-  if (!cls) {
-    res.status(404).json({ error: 'الحصة المباشرة غير موجودة.' });
-    return;
-  }
-  const record = {
-    id: `att_${Date.now()}`,
-    liveClassId,
-    classTitle: cls.title,
-    userId: req.user!.uid,
-    userName: req.user!.displayName,
-    status: 'حاضر',
-    createdAt: new Date().toISOString(),
-  };
-  db.attendance.unshift(record);
-  if (!cls.attendees.includes(req.user!.uid)) cls.attendees.push(req.user!.uid);
-  saveDB(db);
-  res.status(201).json({ record });
 });
 
 router.post('/education/rate-lesson', requireAuth, (req: AuthenticatedRequest, res) => {

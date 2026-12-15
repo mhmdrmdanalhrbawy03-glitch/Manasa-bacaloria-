@@ -102,10 +102,11 @@ export default function OwnerAdminConsole({
   const [notifBody, setNotifBody] = useState('');
   const [notifAudience, setNotifAudience] = useState<'all' | 'teachers' | 'moderators'>('all');
 
-  // Secondary PIN input for sensitive OWNER actions
+  // Secondary PIN & Email Password for sensitive OWNER actions
   const [ownerPinInput, setOwnerPinInput] = useState('');
   const [newOwnerPin, setNewOwnerPin] = useState('');
   const [currentOwnerPin, setCurrentOwnerPin] = useState('');
+  const [newOwnerEmailPass, setNewOwnerEmailPass] = useState('');
 
   // Users filter
   const [userSearch, setUserSearch] = useState('');
@@ -298,6 +299,22 @@ export default function OwnerAdminConsole({
       setNotice('تم تفعيل وتحديث رمز المصادقة الإضافية للمالك الرئيسي.');
     } catch (e: any) {
       setError(e.message);
+    }
+  };
+
+  const setupOwnerEmailPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setNotice('');
+    try {
+      await apiFetch('/api/platform/auth/set-owner-password', {
+        method: 'POST',
+        body: JSON.stringify({ password: newOwnerEmailPass }),
+      });
+      setNewOwnerEmailPass('');
+      setNotice('تم حفظ كلمة مرور دخول المالك بالبريد الإلكتروني بنجاح — يمكنك الآن الدخول مباشرة ببريدك من أي نطاق.');
+    } catch (e: any) {
+      setError(e.message || 'تعذر حفظ كلمة مرور المالك.');
     }
   };
 
@@ -1469,6 +1486,31 @@ export default function OwnerAdminConsole({
                         className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-zinc-950"
                       >
                         {ownerPinConfigured ? 'تحديث رمز المالك' : 'تفعيل رمز المالك الآن'}
+                      </button>
+                    </form>
+
+                    <form onSubmit={setupOwnerEmailPassword} className="space-y-3 rounded-2xl border border-emerald-500/35 bg-[#121622] p-5">
+                      <h3 className="flex items-center gap-2 font-bold text-emerald-300">
+                        <Shield className="h-4 w-4" />
+                        <span>كلمة مرور دخول المالك بالبريد الإلكتروني</span>
+                      </h3>
+                      <p className="text-xs text-zinc-400 leading-relaxed">
+                        تتيح لك الدخول الفوري بحساب المالك (<span className="font-mono-num" dir="ltr">alherbawy550@gmail.com</span>) عبر البريد وكلمة المرور دون الاعتماد على نافذة Google المنبثقة.
+                      </p>
+                      <input
+                        type="password"
+                        required
+                        minLength={6}
+                        value={newOwnerEmailPass}
+                        onChange={(e) => setNewOwnerEmailPass(e.target.value)}
+                        placeholder="كلمة مرور المالك (6 أحرف فأكثر)..."
+                        className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+                      />
+                      <button
+                        type="submit"
+                        className="rounded-xl bg-emerald-600 hover:bg-emerald-500 px-4 py-2 text-xs font-bold text-white"
+                      >
+                        حفظ كلمة مرور المالك
                       </button>
                     </form>
 

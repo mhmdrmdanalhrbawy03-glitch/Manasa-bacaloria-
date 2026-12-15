@@ -94,7 +94,7 @@ router.get('/', requireAuth, (req: AuthenticatedRequest, res) => {
 
   const total = filtered.length;
   const start = (page - 1) * pageSize;
-  const items = filtered.slice(start, start + pageSize);
+  const items = filtered.slice(start, start + pageSize).map(({ inlineBase64: _strip, ...rest }) => rest);
 
   const visibleFolders = db.folders.filter((fl) => fl.ownerUid === 'SYSTEM' || fl.ownerUid === uid || isMod);
   res.json({ files: items, folders: visibleFolders, total, page, pageSize });
@@ -208,7 +208,12 @@ router.post('/upload', requireStaff, uploadRateLimiter, (req: AuthenticatedReque
     return;
   }
 
-  const record = {
+  let inlineFallback = '';
+  if (finalSourceType === 'upload' && base64Data && actualBytes > 0 && actualBytes <= 1_800_000) {
+    inlineFallback = String(base64Data);
+  }
+
+  const record: any = {
     id,
     title: cleanTitle,
     fileName: String(fileName || cleanTitle).slice(0, 180),
@@ -222,6 +227,7 @@ router.post('/upload', requireStaff, uploadRateLimiter, (req: AuthenticatedReque
     sizeBytes: actualBytes,
     textPreview: extractedPreview,
     thumbnailUrl: validatedThumbnail,
+    ...(inlineFallback ? { inlineBase64: inlineFallback } : {}),
     ownerUid: req.user!.uid,
     ownerName: req.user!.displayName,
     ownerAiId: req.user!.aiId,
@@ -239,7 +245,8 @@ router.post('/upload', requireStaff, uploadRateLimiter, (req: AuthenticatedReque
     user.updatedAt = new Date().toISOString();
   }
   saveDB(db);
-  res.status(201).json({ file: record });
+  const { inlineBase64: _strip, ...safeRecord } = record;
+  res.status(201).json({ file: safeRecord });
 });
 
 // Toggle favorite
@@ -290,7 +297,8 @@ router.get('/:id/content', requireAuth, (req: AuthenticatedRequest, res) => {
 
   try {
     const filePath = safeResolveInDir(UPLOADS_DIR, file.storedName);
-    if (!fs.existsSync(filePath)) {
+    const hasDisk = fs.existsSync(filePath);
+    if (!hasDisk && !file.inlineBase64) {
       res.status(404).json({ error: 'الملف الفعلي غير موجود على الخادم.' });
       return;
     }
@@ -303,7 +311,11 @@ router.get('/:id/content', requireAuth, (req: AuthenticatedRequest, res) => {
     }
     res.setHeader('Content-Type', file.mimeType);
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    fs.createReadStream(filePath).pipe(res);
+    if (hasDisk) {
+      fs.createReadStream(filePath).pipe(res);
+    } else {
+      res.send(Buffer.from(String(file.inlineBase64), 'base64'));
+    }
   } catch {
     res.status(400).json({ error: 'مسار الملف غير صالح.' });
   }

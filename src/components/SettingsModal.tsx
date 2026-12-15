@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Eye, KeyRound, Moon, RefreshCw, Settings, Sun, Trash2, X } from 'lucide-react';
-import { apiFetch, clearClientCache } from '../lib/api';
-import { BAC_TRACKS, type UserProfile } from '../types';
+import { Crown, Eye, KeyRound, Moon, RefreshCw, Settings, Sun, Trash2, X } from 'lucide-react';
+import { apiFetch, clearClientCache, setSessionToken } from '../lib/api';
+import { BAC_TRACKS, type RolePermissions, type UserProfile } from '../types';
 
 interface Props {
   open: boolean;
@@ -9,7 +9,7 @@ interface Props {
   user: UserProfile | null;
   darkMode: boolean;
   onToggleDarkMode: () => void;
-  onUserUpdated: (u: UserProfile) => void;
+  onUserUpdated: (u: UserProfile, permissions?: RolePermissions) => void;
   onOpenCommunityHelp: () => void;
 }
 
@@ -23,6 +23,7 @@ export default function SettingsModal({
   onOpenCommunityHelp,
 }: Props) {
   const [pin, setPin] = useState('');
+  const [ownerUpgradePin, setOwnerUpgradePin] = useState('');
   const [privacy, setPrivacy] = useState<'public' | 'friends' | 'private'>(user?.privacyLevel || 'public');
   const [wirdTime, setWirdTime] = useState(user?.wirdReminderTime || '06:00');
   const [bacTrack, setBacTrack] = useState(user?.bacTrack || 'العلوم الفيزيائية');
@@ -44,6 +45,28 @@ export default function SettingsModal({
       setMsg('تم حفظ رمز الدخول (PIN) الخاص بمعرف AI ID بنجاح.');
     } catch (e: any) {
       setErr(e.message);
+    }
+  };
+
+  const handleOwnerPinUpgrade = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!ownerUpgradePin.trim()) return;
+    setMsg('');
+    setErr('');
+    try {
+      const res = await apiFetch<{ user: UserProfile; permissions: RolePermissions; sessionToken?: string }>(
+        '/api/platform/auth/owner-pin-upgrade',
+        {
+          method: 'POST',
+          body: JSON.stringify({ pin: ownerUpgradePin.trim() }),
+        }
+      );
+      if (res.sessionToken) setSessionToken(res.sessionToken);
+      setOwnerUpgradePin('');
+      onUserUpdated(res.user, res.permissions);
+      setMsg('تم التحقق من رمز المالك وتفعيل صلاحيات النشر والإدارة الكاملة للجلسة.');
+    } catch (e: any) {
+      setErr(e.message || 'تعذر تفعيل جلسة المالك.');
     }
   };
 
@@ -188,6 +211,34 @@ export default function SettingsModal({
             </form>
           )}
 
+          {/* Owner PIN Session Switcher (if logged into another account when Google is blocked) */}
+          {user && user.tier !== 1 && (
+            <form onSubmit={handleOwnerPinUpgrade} className="space-y-2.5 rounded-xl border border-amber-300/70 bg-amber-50/50 p-4 dark:border-amber-700/50 dark:bg-amber-950/20">
+              <div className="flex items-center gap-2 text-sm font-bold text-amber-800 dark:text-amber-300">
+                <Crown className="h-4 w-4" />
+                <span>ترقية الجلسة لحساب المالك (عند تعذر Google OAuth)</span>
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                إذا كنت مالك المنصة وتستخدم جلسة مؤقتة، أدخل رمز أمان المالك لتفعيل صلاحيات رفع ونشر المحتوى.
+              </p>
+              <div className="flex gap-2">
+                <input
+                  type="password"
+                  value={ownerUpgradePin}
+                  onChange={(e) => setOwnerUpgradePin(e.target.value)}
+                  placeholder="رمز أمان المالك الرئيسي..."
+                  className="flex-1 rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm dark:border-amber-700/60 dark:bg-slate-950"
+                />
+                <button
+                  type="submit"
+                  className="rounded-lg bg-amber-500 hover:bg-amber-400 px-4 py-2 text-xs font-bold text-slate-950 whitespace-nowrap"
+                >
+                  تفعيل المالك
+                </button>
+              </div>
+            </form>
+          )}
+
           {/* Cache & Help */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4 dark:border-slate-800">
             <button
@@ -205,7 +256,7 @@ export default function SettingsModal({
               className="flex items-center gap-2 rounded-lg border border-slate-300 px-3.5 py-2 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
             >
               <RefreshCw className="h-4 w-4 text-emerald-600" />
-              <span>مركز الدعم الفني والتذاكر</span>
+              <span>مركز الدعم الفني المباشر</span>
             </button>
           </div>
         </div>
