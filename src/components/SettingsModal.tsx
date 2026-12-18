@@ -9,6 +9,8 @@ interface Props {
   user: UserProfile | null;
   darkMode: boolean;
   onToggleDarkMode: () => void;
+  accentTheme?: 'royal' | 'emerald' | 'gold' | 'violet';
+  onAccentThemeChange?: (theme: 'royal' | 'emerald' | 'gold' | 'violet') => void;
   onUserUpdated: (u: UserProfile, permissions?: RolePermissions) => void;
   onOpenCommunityHelp: () => void;
 }
@@ -19,6 +21,8 @@ export default function SettingsModal({
   user,
   darkMode,
   onToggleDarkMode,
+  accentTheme = 'royal',
+  onAccentThemeChange,
   onUserUpdated,
   onOpenCommunityHelp,
 }: Props) {
@@ -127,11 +131,49 @@ export default function SettingsModal({
             </div>
             <button
               onClick={onToggleDarkMode}
-              className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white dark:bg-amber-500 dark:text-slate-950"
+              className="rounded-lg bg-manara-accent px-4 py-2 text-xs font-semibold text-white"
             >
               {darkMode ? 'تفعيل النهاري' : 'تفعيل الليلي'}
             </button>
           </div>
+
+          {/* Platform Accent Palette Switcher */}
+          {onAccentThemeChange && (
+            <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-800 space-y-3">
+              <div>
+                <div className="text-sm font-bold">سمة المنصة الرئيسية</div>
+                <div className="text-xs text-slate-500">اختر لوحة الألوان المفضلة لديك في كل أقسام المنصة والواجهة ثلاثية الأبعاد</div>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {([
+                  { id: 'royal', label: 'كحلي ملكي', color: '#2563EB' },
+                  { id: 'emerald', label: 'زمردي قرآني', color: '#059669' },
+                  { id: 'gold', label: 'ذهبي فاخر', color: '#D4AF37' },
+                  { id: 'violet', label: 'كوني بنفسجي', color: '#7C3AED' },
+                ] as const).map((th) => {
+                  const active = accentTheme === th.id;
+                  return (
+                    <button
+                      key={th.id}
+                      type="button"
+                      onClick={() => onAccentThemeChange(th.id)}
+                      className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                        active
+                          ? 'border-slate-900 bg-slate-100 text-slate-900 dark:border-white dark:bg-white/10 dark:text-white'
+                          : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-white/5'
+                      }`}
+                    >
+                      <span
+                        className="h-3.5 w-3.5 rounded-full shrink-0 border border-black/10"
+                        style={{ backgroundColor: th.color }}
+                      />
+                      <span className="truncate">{th.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Privacy & Wird Reminder */}
           {user && (

@@ -225,6 +225,15 @@ export default function App() {
       return false;
     }
   });
+  const [accentTheme, setAccentTheme] = useState<'royal' | 'emerald' | 'gold' | 'violet'>(() => {
+    try {
+      const saved = localStorage.getItem('manara_accent_theme');
+      if (saved === 'emerald' || saved === 'gold' || saved === 'violet' || saved === 'royal') return saved;
+      return 'royal';
+    } catch {
+      return 'royal';
+    }
+  });
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem('manara_sidebar_collapsed') === '1';
@@ -351,6 +360,21 @@ export default function App() {
       // ignore
     }
   }, [darkMode]);
+
+  // Accent theme sync & persistence
+  useEffect(() => {
+    document.documentElement.setAttribute('data-accent', accentTheme);
+    try {
+      localStorage.setItem('manara_accent_theme', accentTheme);
+    } catch {
+      // ignore
+    }
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      const map = { royal: '#040C1E', emerald: '#031510', gold: '#0C0D14', violet: '#0A081E' };
+      metaTheme.setAttribute('content', map[accentTheme]);
+    }
+  }, [accentTheme]);
 
   useEffect(() => {
     try {
@@ -819,36 +843,36 @@ export default function App() {
   const sectionShellClass: Record<MainSectionKey, string> = darkMode
     ? {
         quran: 'bg-[#042419] text-[#FAF6EC]',
-        education: 'bg-[#060E1E] text-slate-100',
-        games: 'bg-[#131130] text-white',
-        files: 'bg-[#060E1E] text-slate-100',
+        education: 'bg-[var(--manara-surface-dark)] text-slate-100',
+        games: 'bg-[var(--manara-surface-dark)] text-slate-100',
+        files: 'bg-[var(--manara-surface-dark)] text-slate-100',
       }
     : {
         quran: 'bg-[#F7F3E9] text-[#0B2E1E]',
-        education: 'bg-[#F4F7FB] text-[#0B1F3A]',
-        games: 'bg-[#F3F4FE] text-[#1E1B4B]',
-        files: 'bg-[#F4F7FB] text-[#0B1F3A]',
+        education: 'bg-[var(--manara-surface-light)] text-[#0B1F3A]',
+        games: 'bg-[var(--manara-surface-light)] text-[#0B1F3A]',
+        files: 'bg-[var(--manara-surface-light)] text-[#0B1F3A]',
       };
 
   const sectionHeaderAccent: Record<MainSectionKey, string> = darkMode
     ? {
         quran: 'border-[#D4AF37]/20 bg-[#052B1E]/95 text-[#FAF6EC]',
         education: 'border-slate-800/90 bg-[#0A172D]/95 text-slate-100',
-        games: 'border-indigo-400/20 bg-[#17153B]/95 text-white',
+        games: 'border-slate-800/90 bg-[#0A172D]/95 text-slate-100',
         files: 'border-slate-800/90 bg-[#0A172D]/95 text-slate-100',
       }
     : {
         quran: 'border-[#D4AF37]/25 bg-white/95 text-[#0B2E1E]',
         education: 'border-slate-200/80 bg-white/95 text-[#0B1F3A]',
-        games: 'border-indigo-200/80 bg-white/95 text-[#1E1B4B]',
+        games: 'border-slate-200/80 bg-white/95 text-[#0B1F3A]',
         files: 'border-slate-200/80 bg-white/95 text-[#0B1F3A]',
       };
 
   const sidebarSurfaceAccent: Record<MainSectionKey, string> = {
     quran: 'border-[#D4AF37]/15 bg-[#052218] text-slate-100',
-    education: 'border-white/10 bg-[#08152B] text-slate-100',
-    games: 'border-white/10 bg-[#0B142C] text-slate-100',
-    files: 'border-white/10 bg-[#08152B] text-slate-100',
+    education: 'border-white/10 bg-[var(--manara-sidebar)] text-slate-100',
+    games: 'border-white/10 bg-[var(--manara-sidebar)] text-slate-100',
+    files: 'border-white/10 bg-[var(--manara-sidebar)] text-slate-100',
   };
 
   const isLightEdu = !darkMode;
@@ -1067,7 +1091,7 @@ export default function App() {
                       compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3.5 py-2.5 text-right'
                     } rounded-xl text-[13px] font-bold transition-all ${
                       active
-                        ? 'bg-[#2563EB] text-white shadow-md shadow-blue-600/25'
+                        ? 'bg-manara-accent text-white shadow-md shadow-black/20'
                         : hoverItem
                     }`}
                   >
@@ -1296,6 +1320,8 @@ export default function App() {
           <Manara3DIntro
             platformName={platformConfig.theme.platformName}
             ready={authChecked}
+            initialTheme={accentTheme}
+            onThemeChange={(t) => setAccentTheme(t)}
             onEnter={() => {
               try {
                 sessionStorage.setItem('manara_3d_intro_seen', '1');
@@ -1597,6 +1623,50 @@ export default function App() {
                             <Settings className="h-4 w-4 text-slate-500 dark:text-slate-400 shrink-0" />
                             <span>إعدادات الحساب والخصوصية</span>
                           </button>
+
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setUserMenuOpen(false);
+                              setIntroDismissed(false);
+                            }}
+                            className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 font-semibold text-right transition-colors ${
+                              isLightEdu ? 'hover:bg-slate-100' : 'hover:bg-white/[0.07]'
+                            }`}
+                          >
+                            <Compass className="h-4 w-4 text-sky-500 shrink-0" />
+                            <span>استعراض الواجهة ثلاثية الأبعاد (3D)</span>
+                          </button>
+
+                          {/* Quick Platform Theme Swatches */}
+                          <div className="flex items-center justify-between px-3 py-2">
+                            <span className={`text-xs font-semibold ${isLightEdu ? 'text-slate-500' : 'text-slate-400'}`}>
+                              لون المنصة
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              {([
+                                { id: 'royal', label: 'كحلي ملكي', color: '#2563EB' },
+                                { id: 'emerald', label: 'زمردي', color: '#059669' },
+                                { id: 'gold', label: 'ذهبي', color: '#D4AF37' },
+                                { id: 'violet', label: 'كوني', color: '#7C3AED' },
+                              ] as const).map((th) => (
+                                <button
+                                  key={th.id}
+                                  type="button"
+                                  title={th.label}
+                                  aria-label={th.label}
+                                  onClick={() => setAccentTheme(th.id)}
+                                  className={`h-5 w-5 rounded-full transition-transform ${
+                                    accentTheme === th.id
+                                      ? 'scale-115 ring-2 ring-offset-2 ring-slate-400 dark:ring-white dark:ring-offset-[#0D1B34]'
+                                      : 'opacity-75 hover:opacity-100'
+                                  }`}
+                                  style={{ backgroundColor: th.color }}
+                                />
+                              ))}
+                            </div>
+                          </div>
 
                           {isPrivilegedAdmin && (
                             <button
@@ -1971,6 +2041,8 @@ export default function App() {
               user={user}
               darkMode={darkMode}
               onToggleDarkMode={() => setDarkMode((d) => !d)}
+              accentTheme={accentTheme}
+              onAccentThemeChange={(t) => setAccentTheme(t)}
               onUserUpdated={(u, perms) => {
                 setCleanUser(u);
                 if (perms) setPermissions(perms);

@@ -1,6 +1,56 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Semantic Platform Accent Theme Tokens */
+:root,
+:root[data-accent="royal"] {
+  --manara-accent: #2563EB;
+  --manara-accent-hover: #1D4ED8;
+  --manara-accent-soft: #EFF6FF;
+  --manara-accent-glow: rgba(37, 99, 235, 0.24);
+  --manara-gold: #D4AF37;
+  --manara-surface-light: #F4F7FB;
+  --manara-surface-dark: #060E1E;
+  --manara-sidebar: #08152B;
+  --manara-ring: rgba(37, 99, 235, 0.45);
+}
+
+:root[data-accent="emerald"] {
+  --manara-accent: #059669;
+  --manara-accent-hover: #047857;
+  --manara-accent-soft: #ECFDF5;
+  --manara-accent-glow: rgba(5, 150, 105, 0.24);
+  --manara-gold: #D4AF37;
+  --manara-surface-light: #F2F8F5;
+  --manara-surface-dark: #041A13;
+  --manara-sidebar: #052218;
+  --manara-ring: rgba(5, 150, 105, 0.45);
+}
+
+:root[data-accent="gold"] {
+  --manara-accent: #B45309;
+  --manara-accent-hover: #92400E;
+  --manara-accent-soft: #FFFBEB;
+  --manara-accent-glow: rgba(212, 175, 55, 0.28);
+  --manara-gold: #E0B94A;
+  --manara-surface-light: #FBF8F1;
+  --manara-surface-dark: #0D0F18;
+  --manara-sidebar: #121520;
+  --manara-ring: rgba(212, 175, 55, 0.5);
+}
+
+:root[data-accent="violet"] {
+  --manara-accent: #6D28D9;
+  --manara-accent-hover: #5B21B6;
+  --manara-accent-soft: #F5F3FF;
+  --manara-accent-glow: rgba(109, 40, 217, 0.24);
+  --manara-gold: #D4AF37;
+  --manara-surface-light: #F6F5FC;
+  --manara-surface-dark: #0B0A1F;
+  --manara-sidebar: #111030;
+  --manara-ring: rgba(109, 40, 217, 0.45);
+}
+
 @layer base {
   html {
     font-family: 'Cairo', system-ui, -apple-system, sans-serif;
@@ -26,8 +76,13 @@
     text-wrap: balance;
   }
 
+  :focus-visible {
+    outline: 2px solid var(--manara-ring);
+    outline-offset: 2px;
+  }
+
   ::selection {
-    background-color: rgba(212, 175, 55, 0.28);
+    background-color: var(--manara-accent-glow);
     color: inherit;
   }
 }
@@ -164,19 +219,33 @@ video::cue {
 }
 
 .animate-section-enter {
-  animation: sectionEnter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: sectionEnter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-modal-pop {
-  animation: modalPop 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: modalPop 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .card-interactive {
-  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 200ms ease, box-shadow 200ms ease;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease, box-shadow 180ms ease;
 }
 
 .card-interactive:hover {
   transform: translate3d(0, -2px, 0);
+}
+
+/* Accent Utility Bridges */
+.bg-manara-accent {
+  background-color: var(--manara-accent);
+}
+.bg-manara-accent:hover {
+  background-color: var(--manara-accent-hover);
+}
+.text-manara-accent {
+  color: var(--manara-accent);
+}
+.border-manara-accent {
+  border-color: var(--manara-accent);
 }
 
 /* Refined Executive Scrollbar */
@@ -195,7 +264,7 @@ video::cue {
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(212, 175, 55, 0.65);
+  background: var(--manara-accent);
 }
 
 @media (prefers-reduced-motion: reduce) {
