@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import {
   Award,
@@ -86,22 +86,45 @@ import { sanitizeUserNamesOnClient } from './lib/textSanitize';
 import { sanitizeHttpUrl, sanitizeMediaSrc } from './lib/urlSafety';
 import type { MainSectionKey, PlatformBanner, PlatformConfig, RolePermissions, UserProfile } from './types';
 
-// Code-split 4 core sections and all shell modals
-const QuranSection = lazy(() => import('./sections/QuranSection'));
-const EducationSection = lazy(() => import('./sections/EducationSection'));
-const GamesSection = lazy(() => import('./sections/GamesSection'));
-const FilesExamsSection = lazy(() => import('./sections/FilesExamsSection'));
+// Code-split 4 core sections and all shell modals with preloader helpers for instant clicks
+const loadQuranSection = () => import('./sections/QuranSection');
+const loadEducationSection = () => import('./sections/EducationSection');
+const loadGamesSection = () => import('./sections/GamesSection');
+const loadFilesExamsSection = () => import('./sections/FilesExamsSection');
 
-const AuthModal = lazy(() => import('./components/AuthModal'));
-const CentralAiModal = lazy(() => import('./components/CentralAiModal'));
-const TechnicalSupportModal = lazy(() => import('./components/TechnicalSupportModal'));
-const DigitalCityModal = lazy(() => import('./components/DigitalCityModal'));
-const CommunityModal = lazy(() => import('./components/CommunityModal'));
-const OwnerAdminConsole = lazy(() => import('./components/OwnerAdminConsole'));
-const GlobalSearchModal = lazy(() => import('./components/GlobalSearchModal'));
-const NotificationsModal = lazy(() => import('./components/NotificationsModal'));
-const SettingsModal = lazy(() => import('./components/SettingsModal'));
-const Manara3DIntro = lazy(() => import('./components/Manara3DIntro'));
+const loadAuthModal = () => import('./components/AuthModal');
+const loadCentralAiModal = () => import('./components/CentralAiModal');
+const loadTechnicalSupportModal = () => import('./components/TechnicalSupportModal');
+const loadDigitalCityModal = () => import('./components/DigitalCityModal');
+const loadCommunityModal = () => import('./components/CommunityModal');
+const loadOwnerAdminConsole = () => import('./components/OwnerAdminConsole');
+const loadGlobalSearchModal = () => import('./components/GlobalSearchModal');
+const loadNotificationsModal = () => import('./components/NotificationsModal');
+const loadSettingsModal = () => import('./components/SettingsModal');
+const loadManara3DIntro = () => import('./components/Manara3DIntro');
+
+const QuranSection = lazy(loadQuranSection);
+const EducationSection = lazy(loadEducationSection);
+const GamesSection = lazy(loadGamesSection);
+const FilesExamsSection = lazy(loadFilesExamsSection);
+
+const AuthModal = lazy(loadAuthModal);
+const CentralAiModal = lazy(loadCentralAiModal);
+const TechnicalSupportModal = lazy(loadTechnicalSupportModal);
+const DigitalCityModal = lazy(loadDigitalCityModal);
+const CommunityModal = lazy(loadCommunityModal);
+const OwnerAdminConsole = lazy(loadOwnerAdminConsole);
+const GlobalSearchModal = lazy(loadGlobalSearchModal);
+const NotificationsModal = lazy(loadNotificationsModal);
+const SettingsModal = lazy(loadSettingsModal);
+const Manara3DIntro = lazy(loadManara3DIntro);
+
+function prefetchSectionChunk(key: string) {
+  if (key === 'quran') loadQuranSection().catch(() => {});
+  else if (key === 'games') loadGamesSection().catch(() => {});
+  else if (key === 'exams' || key === 'files' || key === 'favorites') loadFilesExamsSection().catch(() => {});
+  else loadEducationSection().catch(() => {});
+}
 
 const DEFAULT_PERMISSIONS: RolePermissions = {
   canManageSections: false,
@@ -452,7 +475,29 @@ export default function App() {
     } catch {
       // ignore storage errors
     }
-  }, [activeSection]);
+  }, []);
+
+  // Warm lazy section & modal chunks when browser is idle so clicks open immediately
+  useEffect(() => {
+    if (!user) return;
+    const warmAll = () => {
+      loadQuranSection().catch(() => {});
+      loadGamesSection().catch(() => {});
+      loadFilesExamsSection().catch(() => {});
+      loadCentralAiModal().catch(() => {});
+      loadNotificationsModal().catch(() => {});
+      loadGlobalSearchModal().catch(() => {});
+      loadSettingsModal().catch(() => {});
+      loadDigitalCityModal().catch(() => {});
+    };
+    const ric = (window as any).requestIdleCallback;
+    if (typeof ric === 'function') {
+      const id = ric(warmAll, { timeout: 1800 });
+      return () => (window as any).cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(warmAll, 900);
+    return () => window.clearTimeout(timer);
+  }, [Boolean(user)]);
 
   const applyAuthenticatedState = (nextUser: UserProfile, nextPerms?: RolePermissions) => {
     setCleanUser(nextUser);
@@ -803,37 +848,27 @@ export default function App() {
     setCityOpen(true);
   };
 
-  const handleShareToCommunity = async (text: string) => {
+  const handleShareToCommunity = (text: string) => {
     if (!user) {
       setAuthOpen(true);
       return;
     }
-    try {
-      await apiFetch('/api/platform/community/posts', {
-        method: 'POST',
-        body: JSON.stringify({ content: text }),
-      });
-      setCommunityOpen(true);
-    } catch {
-      setCommunityOpen(true);
-    }
+    setCommunityTab('posts');
+    setCommunityOpen(true);
+    apiFetch('/api/platform/community/posts', {
+      method: 'POST',
+      body: JSON.stringify({ content: text }),
+    }).catch(() => {});
   };
 
-  const handleLogout = async () => {
-    try {
-      await apiFetch('/api/platform/auth/logout', { method: 'POST' });
-    } catch {
-      // ignore network error on logout
-    }
+  const handleLogout = () => {
     setSessionToken('');
     setUser(null);
     setPermissions(DEFAULT_PERMISSIONS);
     setMobileDrawerOpen(false);
-    try {
-      await signOutFirebase();
-    } catch {
-      // ignore
-    }
+    setUserMenuOpen(false);
+    apiFetch('/api/platform/auth/logout', { method: 'POST' }).catch(() => {});
+    signOutFirebase().catch(() => {});
   };
 
   const isStaff = Boolean(user && !user.isSuspended && user.tier >= 1 && user.tier <= 10);
@@ -901,52 +936,56 @@ export default function App() {
     setActiveNavKey(navKey);
     setMobileDrawerOpen(false);
     const nonce = Date.now();
-    if (navKey === 'dashboard') {
-      setActiveSection('education');
-      setEduQuickAction({ target: 'tab_dashboard', nonce });
-    } else if (navKey === 'courses') {
-      setActiveSection('education');
-      setEduQuickAction({ target: 'tab_courses', nonce });
-    } else if (navKey === 'assignments') {
-      setActiveSection('education');
-      setEduQuickAction({ target: 'tab_assignments', nonce });
-    } else if (navKey === 'certificates') {
-      setActiveSection('education');
-      setEduQuickAction({ target: 'tab_academy', nonce });
-    } else if (navKey === 'exams') {
-      setActiveSection('files');
-      setFilesQuickAction({ target: 'tab_exams', nonce });
-    } else if (navKey === 'favorites') {
-      setActiveSection('files');
-      setFilesQuickAction({ target: 'tab_favorites', nonce });
-    } else if (navKey === 'files') {
-      setActiveSection('files');
-      setFilesQuickAction({ target: 'tab_files', nonce });
-    } else if (navKey === 'quran') {
-      setActiveSection('quran');
-    } else if (navKey === 'games') {
-      setActiveSection('games');
-    }
+    startTransition(() => {
+      if (navKey === 'dashboard') {
+        setActiveSection('education');
+        setEduQuickAction({ target: 'tab_dashboard', nonce });
+      } else if (navKey === 'courses') {
+        setActiveSection('education');
+        setEduQuickAction({ target: 'tab_courses', nonce });
+      } else if (navKey === 'assignments') {
+        setActiveSection('education');
+        setEduQuickAction({ target: 'tab_assignments', nonce });
+      } else if (navKey === 'certificates') {
+        setActiveSection('education');
+        setEduQuickAction({ target: 'tab_academy', nonce });
+      } else if (navKey === 'exams') {
+        setActiveSection('files');
+        setFilesQuickAction({ target: 'tab_exams', nonce });
+      } else if (navKey === 'favorites') {
+        setActiveSection('files');
+        setFilesQuickAction({ target: 'tab_favorites', nonce });
+      } else if (navKey === 'files') {
+        setActiveSection('files');
+        setFilesQuickAction({ target: 'tab_files', nonce });
+      } else if (navKey === 'quran') {
+        setActiveSection('quran');
+      } else if (navKey === 'games') {
+        setActiveSection('games');
+      }
+    });
   };
 
   const launchPublishAction = (kind: 'course' | 'file' | 'exam' | 'admin') => {
     setPublishMenuOpen(false);
     setMobileDrawerOpen(false);
-    if (kind === 'course') {
-      setActiveSection('education');
-      setActiveNavKey('courses');
-      setEduQuickAction({ target: 'create_course', nonce: Date.now() });
-    } else if (kind === 'file') {
-      setActiveSection('files');
-      setActiveNavKey('files');
-      setFilesQuickAction({ target: 'files_upload', nonce: Date.now() });
-    } else if (kind === 'exam') {
-      setActiveSection('files');
-      setActiveNavKey('exams');
-      setFilesQuickAction({ target: 'exam_builder', nonce: Date.now() });
-    } else {
-      setAdminOpen(true);
-    }
+    startTransition(() => {
+      if (kind === 'course') {
+        setActiveSection('education');
+        setActiveNavKey('courses');
+        setEduQuickAction({ target: 'create_course', nonce: Date.now() });
+      } else if (kind === 'file') {
+        setActiveSection('files');
+        setActiveNavKey('files');
+        setFilesQuickAction({ target: 'files_upload', nonce: Date.now() });
+      } else if (kind === 'exam') {
+        setActiveSection('files');
+        setActiveNavKey('exams');
+        setFilesQuickAction({ target: 'exam_builder', nonce: Date.now() });
+      } else {
+        setAdminOpen(true);
+      }
+    });
   };
 
   const renderSidebarBody = (compact: boolean) => {
@@ -1085,11 +1124,12 @@ export default function App() {
                   <button
                     key={item.id}
                     type="button"
+                    onPointerEnter={() => prefetchSectionChunk(item.id)}
                     onClick={() => navigateQuickHub(item.id as any)}
                     title={item.label}
                     className={`w-full flex items-center whitespace-nowrap ${
                       compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3.5 py-2.5 text-right'
-                    } rounded-xl text-[13px] font-bold transition-all ${
+                    } rounded-xl text-[13px] font-bold transition-colors ${
                       active
                         ? 'bg-manara-accent text-white shadow-md shadow-black/20'
                         : hoverItem
@@ -1112,6 +1152,7 @@ export default function App() {
 
             <button
               type="button"
+              onPointerEnter={() => loadCommunityModal().catch(() => {})}
               onClick={() => {
                 setCommunityTab('chats');
                 setCommunityRoomId('conv_public_study');
@@ -1143,6 +1184,7 @@ export default function App() {
 
             <button
               type="button"
+              onPointerEnter={() => loadTechnicalSupportModal().catch(() => {})}
               onClick={handleOpenSupport}
               title="الدعم الفني المباشر"
               className={`w-full flex items-center whitespace-nowrap ${
@@ -1187,6 +1229,7 @@ export default function App() {
             {isPrivilegedAdmin && (
               <button
                 type="button"
+                onPointerEnter={() => loadOwnerAdminConsole().catch(() => {})}
                 onClick={() => {
                   setAdminOpen(true);
                   setMobileDrawerOpen(false);
@@ -1354,11 +1397,11 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      <div className={`min-h-screen flex transition-colors duration-300 ${sectionShellClass[activeSection]}`}>
+      <div className={`min-h-screen flex ${sectionShellClass[activeSection]}`}>
         {/* Persistent Collapsible Desktop Sidebar (Right-anchored RTL) */}
         <aside
           aria-label="الشريط الجانبي للمنصة"
-          className={`hidden lg:flex shrink-0 flex-col sticky top-0 h-screen border-l transition-all duration-200 z-30 ${
+          className={`hidden lg:flex shrink-0 flex-col sticky top-0 h-screen border-l transition-[width] duration-150 z-30 ${
             sidebarCollapsed ? 'w-[76px]' : 'w-64'
           } ${sidebarSurfaceAccent[activeSection]}`}
         >
@@ -1369,7 +1412,7 @@ export default function App() {
         {mobileDrawerOpen && (
           <div className="fixed inset-0 z-50 flex lg:hidden">
             <div
-              className="fixed inset-0 bg-black/60 backdrop-blur-sm"
+              className="fixed inset-0 bg-black/65"
               onClick={() => setMobileDrawerOpen(false)}
             />
             <aside
@@ -1391,8 +1434,8 @@ export default function App() {
             </div>
           )}
 
-          {/* Clean Reference-Matched Top Header Bar */}
-          <header className={`sticky top-0 z-30 h-[72px] border-b backdrop-blur-md transition-colors ${sectionHeaderAccent[activeSection]}`}>
+          {/* Clean Reference-Matched Top Header Bar (solid surface for zero GPU blur lag) */}
+          <header className={`sticky top-0 z-30 h-[72px] border-b transition-colors ${sectionHeaderAccent[activeSection]}`}>
             <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-4 sm:gap-8 px-4 sm:px-6 lg:px-8">
               {/* Right Zone (Start in RTL): Mobile Menu + Wide Pill Search Bar */}
               <div className="flex items-center gap-3 flex-1 min-w-0">

@@ -555,11 +555,11 @@ export default function QuranSection({
   }, [reciters, selectedRiwayah, reciterSearch]);
 
   return (
-    <div className="min-h-screen bg-[#F7F3E9] dark:bg-[#042419] text-[#0B2E1E] dark:text-[#F5EFE0] pb-12 transition-colors duration-300">
+    <div className="min-h-screen bg-[#F7F3E9] dark:bg-[#042419] text-[#0B2E1E] dark:text-[#F5EFE0] pb-12">
       <audio ref={audioRef} onEnded={handleAudioEnded} onPause={() => setIsPlaying(false)} onPlay={() => setIsPlaying(true)} />
 
       {/* Compact Section Workspace Header & Sub-navigation */}
-      <div className="bg-white/95 dark:bg-[#052B1C]/95 backdrop-blur-xl border-b border-[#D4AF37]/25">
+      <div className="bg-white dark:bg-[#052B1C] border-b border-[#D4AF37]/25">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-3 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-lg sm:text-xl font-bold text-[#063B28] dark:text-[#F5EFE0] font-quran">

@@ -127,12 +127,19 @@ function getRankTitle(level: number): string {
   return 'مستكشف جديد';
 }
 
+let sharedAudioCtx: AudioContext | null = null;
 function playTone(freq: number, durationMs = 140, enabled = true, type: OscillatorType = 'sine') {
   if (!enabled) return;
   try {
     const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
     if (!AudioCtx) return;
-    const ctx = new AudioCtx();
+    if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
+      sharedAudioCtx = new AudioCtx();
+    }
+    if (sharedAudioCtx.state === 'suspended') {
+      sharedAudioCtx.resume().catch(() => {});
+    }
+    const ctx = sharedAudioCtx;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = type;
@@ -143,7 +150,6 @@ function playTone(freq: number, durationMs = 140, enabled = true, type: Oscillat
     gain.connect(ctx.destination);
     osc.start();
     osc.stop(ctx.currentTime + durationMs / 1000);
-    window.setTimeout(() => ctx.close().catch(() => {}), durationMs + 120);
   } catch {
     // ignore audio block
   }
@@ -487,7 +493,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
       } else {
         finishQuizRun(nextScore, nextCorrect, runQuestions.length, activeStage);
       }
-    }, 700);
+    }, 400);
   };
 
   // Quiz countdown timer

@@ -1194,7 +1194,7 @@ export default function FilesExamsSection({
   return (
     <div className="min-h-screen bg-[#F4F7FB] dark:bg-[#060E1E] text-[#0B1F3A] dark:text-slate-100 pb-12 transition-colors">
       {/* Clean Workspace Navigation & Unboxed Library Summary */}
-      <div className="bg-white/95 dark:bg-[#0A172D]/95 backdrop-blur-xl border-b border-slate-200/80 dark:border-slate-800/90">
+      <div className="bg-white dark:bg-[#0A172D] border-b border-slate-200/80 dark:border-slate-800/90">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-3 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-lg sm:text-xl font-extrabold text-[#0B1F3A] dark:text-white">

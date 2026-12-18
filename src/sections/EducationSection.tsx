@@ -1702,7 +1702,7 @@ export default function EducationSection({
     <div className="min-h-screen bg-[#F4F7FB] dark:bg-[#060E1E] text-[#0B1F3A] dark:text-slate-100 pb-14 transition-colors">
       {/* Clean Workspace Sub-Navigation (Shown on inner tabs only; hidden on Home dashboard & Cinema Player) */}
       {!isPlayerMode && activeTab !== 'dashboard' && (
-        <div className="bg-white/95 dark:bg-[#0A172D]/95 backdrop-blur-xl border-b border-slate-200/80 dark:border-slate-800/90">
+        <div className="bg-white dark:bg-[#0A172D] border-b border-slate-200/80 dark:border-slate-800/90">
           <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 overflow-x-auto">
             <nav aria-label="أقسام التعليم" className="flex items-center gap-1">
               {[
@@ -1822,7 +1822,7 @@ export default function EducationSection({
                           setCourseViewMode('catalog');
                           setShowCreateCoursePanel(true);
                         }}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white px-4 py-2.5 text-xs font-bold backdrop-blur-sm transition whitespace-nowrap"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white px-4 py-2.5 text-xs font-bold transition-colors whitespace-nowrap"
                       >
                         <Plus className="w-4 h-4" />
                         <span>نشر كورس</span>
@@ -1831,8 +1831,8 @@ export default function EducationSection({
                   </div>
                 </div>
 
-                {/* Left Side (RTL End): Glassmorphic Streak Counter */}
-                <div className="w-full sm:w-auto min-w-[205px] rounded-2xl bg-white/12 backdrop-blur-md border border-white/20 p-4 sm:p-5 text-center shadow-inner space-y-2">
+                {/* Left Side (RTL End): Streak Counter */}
+                <div className="w-full sm:w-auto min-w-[205px] rounded-2xl bg-white/12 border border-white/20 p-4 sm:p-5 text-center shadow-inner space-y-2">
                   <div className="flex items-center justify-center gap-2.5">
                     <Flame className="w-8 h-8 text-amber-400 fill-amber-400 shrink-0" />
                     <div className="text-right leading-tight">
