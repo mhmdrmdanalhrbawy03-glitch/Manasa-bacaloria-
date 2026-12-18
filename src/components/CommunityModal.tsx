@@ -6,18 +6,14 @@ import {
   Heart,
   Image as ImageIcon,
   MessageSquare,
-  Paperclip,
   Pin,
-  Plus,
   RefreshCw,
-  Send,
   ShieldBan,
   Trash2,
   UserCheck,
   UserPlus,
   Users,
   X,
-  Zap,
   ZoomIn,
 } from 'lucide-react';
 import { apiFetch, getSessionToken, isStaticHostMode, translateNetworkError } from '../lib/api';
@@ -42,6 +38,7 @@ import {
 import { prepareCoverImageDataUrl } from '../lib/mediaStorage';
 import { sanitizeMediaSrc } from '../lib/urlSafety';
 import type { UserProfile } from '../types';
+import StudyChatRoom, { type ChatReplyRef } from './StudyChatRoom';
 
 export type CommunityTab = 'posts' | 'chats' | 'friends' | 'calendar' | 'help';
 
@@ -86,17 +83,14 @@ export default function CommunityModal({
   const [peopleList, setPeopleList] = useState<UserProfile[]>([]);
   const [peopleQuery, setPeopleQuery] = useState('');
 
-  // Chat compose
-  const [chatText, setChatText] = useState('');
-  const [chatImageUrl, setChatImageUrl] = useState('');
-  const [uploadingChatImg, setUploadingChatImg] = useState(false);
-  const [sendingChat, setSendingChat] = useState(false);
-  const [creatingRoom, setCreatingRoom] = useState(false);
-  const [selectedFileId, setSelectedFileId] = useState('');
-  const [newRoomName, setNewRoomName] = useState('');
-  const [newRoomType, setNewRoomType] = useState<'group' | 'channel'>('group');
+  // Chat realtime state
+  const [onlineUsers, setOnlineUsers] = useState<Array<{ uid: string; displayName: string; aiId?: string }>>([]);
+  const [typingUsersMap, setTypingUsersMap] = useState<Record<string, string>>({});
+  const [wsConnected, setWsConnected] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const wsReconnectTimerRef = useRef<number | null>(null);
+  const selectedRoomIdRef = useRef(selectedRoomId);
+  selectedRoomIdRef.current = selectedRoomId;
 
   // Posts compose & filtering
   const [postFilterCategory, setPostFilterCategory] = useState<string>('الكل');
@@ -284,13 +278,10 @@ export default function CommunityModal({
   }, [open, user?.uid]);
 
   useEffect(() => {
-    if (!isStaff && newRoomType === 'channel') {
-      setNewRoomType('group');
-    }
     if (!isStaff && postCategory === 'إعلانات الإدارة') {
       setPostCategory('نقاش عام');
     }
-  }, [isStaff, newRoomType, postCategory]);
+  }, [isStaff, postCategory]);
 
   // Real-time Firestore sync while student chat tab is active, with REST polling fallback
   useEffect(() => {
@@ -340,54 +331,118 @@ export default function CommunityModal({
     return () => window.clearInterval(timer);
   }, [open, tab, selectedRoomId, user?.uid]);
 
-  // Opportunistic WebSocket push only when running on Node/Express (skip on Vercel serverless where /ws is unsupported)
+  // Real-time WebSocket push with auto-reconnect on Node/Express (skip on Vercel serverless where /ws is unsupported)
   useEffect(() => {
     const isVercelRuntime =
       typeof window !== 'undefined' && window.location.hostname.endsWith('.vercel.app');
     if (!open || !user || isStaticHostMode() || isVercelRuntime || typeof WebSocket === 'undefined') {
+      setWsConnected(false);
       return;
     }
+    let disposed = false;
     let ws: WebSocket | null = null;
-    try {
-      const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
-      ws = new WebSocket(`${proto}://${window.location.host}/ws`);
-      wsRef.current = ws;
+    let retryDelay = 1200;
 
-      ws.onopen = () => {
-        const tok = getSessionToken();
-        if (tok) {
-          ws?.send(JSON.stringify({ type: 'auth', token: tok }));
-        }
-        ws?.send(JSON.stringify({ type: 'join_room', roomId: selectedRoomId }));
-      };
+    const connect = () => {
+      if (disposed) return;
+      try {
+        const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
+        ws = new WebSocket(`${proto}://${window.location.host}/ws`);
+        wsRef.current = ws;
 
-      ws.onmessage = (ev) => {
-        try {
-          const msg = JSON.parse(ev.data);
-          if (msg.type === 'room:history' && msg.roomId && Array.isArray(msg.messages)) {
-            setRoomMessages((prev) => ({ ...prev, [msg.roomId]: msg.messages }));
-          } else if (msg.type === 'chat:message' && msg.roomId && msg.message) {
-            setRoomMessages((prev) => {
-              const list = prev[msg.roomId] || [];
-              if (list.some((m) => m.id === msg.message.id)) return prev;
-              return { ...prev, [msg.roomId]: [...list, msg.message] };
-            });
-          } else if (msg.type === 'quiz:buzz') {
-            setNotice(`تنبيه منافسة مباشرة: ${msg.displayName} سجّل تفاعلاً (${msg.score} نقطة)`);
+        ws.onopen = () => {
+          if (disposed) return;
+          retryDelay = 1200;
+          setWsConnected(true);
+          const tok = getSessionToken();
+          if (tok) {
+            ws?.send(JSON.stringify({ type: 'auth', token: tok }));
           }
-        } catch {
-          // ignore
-        }
-      };
+          ws?.send(JSON.stringify({ type: 'join_room', roomId: selectedRoomIdRef.current }));
+        };
 
-      ws.onerror = () => {
-        // Silently rely on REST polling fallback when WS is unavailable
-      };
-    } catch {
-      ws = null;
-    }
+        ws.onmessage = (ev) => {
+          try {
+            const msg = JSON.parse(ev.data);
+            if (msg.type === 'room:history' && msg.roomId && Array.isArray(msg.messages)) {
+              setRoomMessages((prev) => {
+                const existing = prev[msg.roomId] || [];
+                const serverIds = new Set(msg.messages.map((m: any) => m.id));
+                const stillPending = existing.filter((m: any) => m.pending && !serverIds.has(m.id));
+                return { ...prev, [msg.roomId]: [...msg.messages, ...stillPending] };
+              });
+            } else if (msg.type === 'chat:message' && msg.roomId && msg.message) {
+              setRoomMessages((prev) => {
+                const list = prev[msg.roomId] || [];
+                const idx = list.findIndex((m) => m.id === msg.message.id);
+                if (idx >= 0) {
+                  const next = [...list];
+                  next[idx] = { ...msg.message, pending: false };
+                  return { ...prev, [msg.roomId]: next };
+                }
+                return { ...prev, [msg.roomId]: [...list, { ...msg.message, pending: false }] };
+              });
+            } else if (msg.type === 'chat:updated' && msg.roomId && msg.message) {
+              setRoomMessages((prev) => {
+                const list = prev[msg.roomId] || [];
+                const idx = list.findIndex((m) => m.id === msg.message.id);
+                if (idx < 0) return prev;
+                const next = [...list];
+                next[idx] = { ...next[idx], ...msg.message, pending: false };
+                return { ...prev, [msg.roomId]: next };
+              });
+            } else if (msg.type === 'chat:deleted' && msg.roomId && msg.messageId) {
+              setRoomMessages((prev) => {
+                const list = prev[msg.roomId] || [];
+                return { ...prev, [msg.roomId]: list.filter((m) => m.id !== msg.messageId) };
+              });
+            } else if (msg.type === 'presence:update' && msg.roomId === selectedRoomIdRef.current) {
+              setOnlineUsers(Array.isArray(msg.users) ? msg.users : []);
+            } else if (msg.type === 'typing:update' && msg.roomId === selectedRoomIdRef.current && msg.uid) {
+              if (msg.uid === user.uid) return;
+              setTypingUsersMap((prev) => {
+                const next = { ...prev };
+                if (msg.isTyping) next[msg.uid] = msg.displayName || 'طالب';
+                else delete next[msg.uid];
+                return next;
+              });
+            } else if (msg.type === 'quiz:buzz') {
+              setNotice(`تنبيه منافسة مباشرة: ${msg.displayName} سجّل تفاعلاً (${msg.score} نقطة)`);
+            } else if (msg.type === 'error' && msg.message) {
+              setError(String(msg.message));
+            }
+          } catch {
+            // ignore
+          }
+        };
+
+        ws.onerror = () => {
+          // Silently rely on REST polling / Firestore fallback when WS is unavailable
+        };
+
+        ws.onclose = () => {
+          if (wsRef.current === ws) wsRef.current = null;
+          setWsConnected(false);
+          if (!disposed) {
+            wsReconnectTimerRef.current = window.setTimeout(connect, retryDelay);
+            retryDelay = Math.min(retryDelay * 1.6, 12000);
+          }
+        };
+      } catch {
+        ws = null;
+        setWsConnected(false);
+      }
+    };
+
+    connect();
 
     return () => {
+      disposed = true;
+      setWsConnected(false);
+      if (wsReconnectTimerRef.current !== null) {
+        window.clearTimeout(wsReconnectTimerRef.current);
+        wsReconnectTimerRef.current = null;
+      }
       try {
         ws?.close();
       } catch {
@@ -398,121 +453,218 @@ export default function CommunityModal({
   }, [open, user?.uid]);
 
   useEffect(() => {
+    setTypingUsersMap({});
+    setOnlineUsers([]);
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify({ type: 'join_room', roomId: selectedRoomId }));
     }
   }, [selectedRoomId]);
 
-  useEffect(() => {
-    if (tab === 'chats') {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }
-  }, [roomMessages, selectedRoomId, tab]);
-
   if (!open) return null;
 
-  const handlePickChatImage = async (file?: File | null) => {
-    if (!file) return;
-    setUploadingChatImg(true);
+  const handlePickChatImage = async (file?: File | null): Promise<string | null> => {
+    if (!file) return null;
     setError('');
     try {
-      const dataUrl = await prepareCoverImageDataUrl(file);
-      setChatImageUrl(dataUrl);
+      return await prepareCoverImageDataUrl(file);
     } catch (e: any) {
       setError(e.message || 'تعذر قراءة الصورة المختارة.');
-    } finally {
-      setUploadingChatImg(false);
+      return null;
     }
   };
 
-  const sendChatMessage = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSendChatMessage = async (payload: {
+    id: string;
+    text: string;
+    imageUrl?: string;
+    attachmentFileId?: string;
+    attachmentTitle?: string;
+    replyTo?: ChatReplyRef;
+  }) => {
     if (!user) {
       onRequireAuth();
       return;
     }
-    const text = chatText.trim();
-    if ((!text && !chatImageUrl && !selectedFileId) || sendingChat) return;
-    const attached = userFiles.find((f) => f.id === selectedFileId);
-    const currentRoom = conversations.find((c) => c.id === selectedRoomId);
-    setSendingChat(true);
+    const targetRoomId = selectedRoomId;
+    const currentRoom = conversations.find((c) => c.id === targetRoomId);
+    const optimisticMsg = {
+      id: payload.id,
+      roomId: targetRoomId,
+      senderUid: user.uid,
+      senderName: user.displayName,
+      senderAiId: user.aiId,
+      senderTier: user.tier,
+      senderRoleName: user.roleName,
+      text: payload.text,
+      imageUrl: payload.imageUrl || undefined,
+      attachmentFileId: payload.attachmentFileId || null,
+      attachmentTitle: payload.attachmentTitle || null,
+      replyTo: payload.replyTo,
+      reactions: {},
+      isPinned: false,
+      createdAt: new Date().toISOString(),
+      pending: true,
+    };
     setError('');
+    setRoomMessages((prev) => {
+      const list = prev[targetRoomId] || [];
+      if (list.some((m) => m.id === payload.id)) return prev;
+      return { ...prev, [targetRoomId]: [...list, optimisticMsg] };
+    });
+
+    const wsOpen = wsRef.current && wsRef.current.readyState === WebSocket.OPEN;
+    if (wsOpen) {
+      wsRef.current?.send(
+        JSON.stringify({
+          type: 'chat:send',
+          roomId: targetRoomId,
+          id: payload.id,
+          text: payload.text,
+          imageUrl: payload.imageUrl || undefined,
+          attachmentFileId: payload.attachmentFileId || undefined,
+          attachmentTitle: payload.attachmentTitle || undefined,
+          replyTo: payload.replyTo || undefined,
+        })
+      );
+      if (hasVerifiedFirebaseAuth()) {
+        syncConversationMessageToFirestore(targetRoomId, { ...optimisticMsg, pending: false }, currentRoom).catch(() => {});
+      }
+      return;
+    }
+
     try {
       const res = await apiFetch<{ message: any; messages?: any[] }>(
-        `/api/platform/community/rooms/${encodeURIComponent(selectedRoomId)}/messages`,
+        `/api/platform/community/rooms/${encodeURIComponent(targetRoomId)}/messages`,
         {
           method: 'POST',
           body: JSON.stringify({
-            text,
+            text: payload.text,
             roomName: currentRoom?.name || undefined,
-            imageUrl: chatImageUrl || undefined,
-            attachmentFileId: attached?.id || undefined,
-            attachmentTitle: attached?.title || undefined,
+            imageUrl: payload.imageUrl || undefined,
+            attachmentFileId: payload.attachmentFileId || undefined,
+            attachmentTitle: payload.attachmentTitle || undefined,
           }),
         }
       );
       if (res?.message && hasVerifiedFirebaseAuth()) {
-        syncConversationMessageToFirestore(selectedRoomId, res.message, currentRoom).catch(() => {});
+        syncConversationMessageToFirestore(targetRoomId, res.message, currentRoom).catch(() => {});
       }
       setRoomMessages((prev) => {
         if (Array.isArray(res.messages)) {
-          return { ...prev, [selectedRoomId]: res.messages };
+          return { ...prev, [targetRoomId]: res.messages };
         }
-        const list = prev[selectedRoomId] || [];
-        if (res.message && !list.some((m) => m.id === res.message.id)) {
-          return { ...prev, [selectedRoomId]: [...list, res.message] };
-        }
-        return prev;
+        const list = prev[targetRoomId] || [];
+        const withoutOpt = list.filter((m) => m.id !== payload.id && m.id !== res.message?.id);
+        return {
+          ...prev,
+          [targetRoomId]: res.message ? [...withoutOpt, res.message] : withoutOpt,
+        };
       });
-      setChatText('');
-      setChatImageUrl('');
-      setSelectedFileId('');
     } catch (e: any) {
       if (hasVerifiedFirebaseAuth()) {
         try {
-          const fallbackMsg = {
-            id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-            roomId: selectedRoomId,
-            senderUid: user.uid,
-            senderName: user.displayName,
-            senderAiId: user.aiId,
-            senderTier: user.tier,
-            text,
-            imageUrl: chatImageUrl || undefined,
-            attachmentFileId: attached?.id || undefined,
-            attachmentTitle: attached?.title || undefined,
-            createdAt: new Date().toISOString(),
-          };
-          await syncConversationMessageToFirestore(selectedRoomId, fallbackMsg, currentRoom);
-          setChatText('');
-          setChatImageUrl('');
-          setSelectedFileId('');
+          const fallbackMsg = { ...optimisticMsg, pending: false };
+          await syncConversationMessageToFirestore(targetRoomId, fallbackMsg, currentRoom);
+          setRoomMessages((prev) => ({
+            ...prev,
+            [targetRoomId]: (prev[targetRoomId] || []).map((m) =>
+              m.id === payload.id ? fallbackMsg : m
+            ),
+          }));
           return;
         } catch {
-          // fall through to display translated error
+          // fall through
         }
       }
+      setRoomMessages((prev) => ({
+        ...prev,
+        [targetRoomId]: (prev[targetRoomId] || []).filter((m) => m.id !== payload.id),
+      }));
       setError(translateNetworkError(e));
-    } finally {
-      setSendingChat(false);
+    }
+  };
+
+  const handleReactMessage = (msgId: string, emoji: string) => {
+    if (!user) {
+      onRequireAuth();
+      return;
+    }
+    const targetRoomId = selectedRoomId;
+    setRoomMessages((prev) => {
+      const list = prev[targetRoomId] || [];
+      return {
+        ...prev,
+        [targetRoomId]: list.map((m) => {
+          if (m.id !== msgId) return m;
+          const reactions = { ...(m.reactions || {}) };
+          const users: string[] = Array.isArray(reactions[emoji]) ? [...reactions[emoji]] : [];
+          const idx = users.indexOf(user.uid);
+          if (idx >= 0) users.splice(idx, 1);
+          else users.push(user.uid);
+          if (users.length > 0) reactions[emoji] = users;
+          else delete reactions[emoji];
+          return { ...m, reactions };
+        }),
+      };
+    });
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(
+        JSON.stringify({ type: 'chat:react', roomId: targetRoomId, messageId: msgId, emoji })
+      );
+    }
+  };
+
+  const handlePinMessage = (msgId: string) => {
+    if (!user || !isStaff) return;
+    const targetRoomId = selectedRoomId;
+    setRoomMessages((prev) => {
+      const list = prev[targetRoomId] || [];
+      const target = list.find((m) => m.id === msgId);
+      if (!target) return prev;
+      const nextPinned = !Boolean(target.isPinned);
+      return {
+        ...prev,
+        [targetRoomId]: list.map((m) => ({
+          ...m,
+          isPinned: m.id === msgId ? nextPinned : nextPinned ? false : m.isPinned,
+        })),
+      };
+    });
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(
+        JSON.stringify({ type: 'chat:pin', roomId: targetRoomId, messageId: msgId })
+      );
+    }
+  };
+
+  const handleTypingChange = (isTyping: boolean) => {
+    if (!user) return;
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(
+        JSON.stringify({ type: 'typing:set', roomId: selectedRoomId, isTyping })
+      );
     }
   };
 
   const deleteChatMessage = async (msgId: string) => {
+    const targetRoomId = selectedRoomId;
+    setRoomMessages((prev) => ({
+      ...prev,
+      [targetRoomId]: (prev[targetRoomId] || []).filter((m) => m.id !== msgId),
+    }));
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(
+        JSON.stringify({ type: 'chat:delete', roomId: targetRoomId, messageId: msgId })
+      );
+    }
     try {
-      const res = await apiFetch<{ messages?: any[] }>(
-        `/api/platform/community/rooms/${encodeURIComponent(selectedRoomId)}/messages/${encodeURIComponent(msgId)}`,
+      await apiFetch<{ messages?: any[] }>(
+        `/api/platform/community/rooms/${encodeURIComponent(targetRoomId)}/messages/${encodeURIComponent(msgId)}`,
         { method: 'DELETE' }
-      ).catch(() => ({ messages: undefined }));
+      ).catch(() => {});
       if (hasVerifiedFirebaseAuth()) {
-        deleteConversationMessageFromFirestore(selectedRoomId, msgId).catch(() => {});
+        deleteConversationMessageFromFirestore(targetRoomId, msgId).catch(() => {});
       }
-      setRoomMessages((prev) => ({
-        ...prev,
-        [selectedRoomId]: Array.isArray(res.messages)
-          ? res.messages
-          : (prev[selectedRoomId] || []).filter((m) => m.id !== msgId),
-      }));
     } catch (e: any) {
       setError(translateNetworkError(e));
     }
@@ -530,35 +682,37 @@ export default function CommunityModal({
     }
   };
 
-  const createConversation = async () => {
+  const handleCreateRoom = async (name: string, type: 'group' | 'channel', subject: string) => {
     if (!user) {
       onRequireAuth();
       return;
     }
-    if (!newRoomName.trim() || creatingRoom) return;
-    setCreatingRoom(true);
+    const cleanName = name.trim();
+    if (!cleanName) return;
     setError('');
     try {
       const res = await apiFetch<any>('/api/platform/community/conversations', {
         method: 'POST',
         body: JSON.stringify({
-          name: newRoomName.trim(),
-          type: isStaff ? newRoomType : 'group',
-          subject: 'الثانية باكالوريا',
+          name: cleanName,
+          type: isStaff ? type : 'group',
+          subject: subject || 'الثانية باكالوريا',
         }),
       });
       if (res?.conversation && hasVerifiedFirebaseAuth()) {
         ensureConversationRoomInFirestore(res.conversation).catch(() => {});
       }
-      setConversations((prev) => [...prev, res.conversation]);
-      setRoomMessages((prev) => ({ ...prev, [res.conversation.id]: [] }));
+      setConversations((prev) =>
+        prev.some((c) => c.id === res.conversation.id) ? prev : [...prev, res.conversation]
+      );
+      setRoomMessages((prev) => ({
+        ...prev,
+        [res.conversation.id]: prev[res.conversation.id] || [],
+      }));
       setSelectedRoomId(res.conversation.id);
-      setNewRoomName('');
       setNotice(`تم إنشاء غرفة "${res.conversation.name}" بنجاح!`);
     } catch (e: any) {
       setError(translateNetworkError(e));
-    } finally {
-      setCreatingRoom(false);
     }
   };
 
@@ -753,11 +907,11 @@ export default function CommunityModal({
   );
 
   const currentMessages = roomMessages[selectedRoomId] || [];
-  const activeConv = conversations.find((c) => c.id === selectedRoomId);
+  const typingUsers = Object.values(typingUsersMap);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 sm:p-5 backdrop-blur-sm">
-      <div className="flex h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl dark:border-slate-800 dark:bg-[#0B121E] dark:text-slate-100">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-1.5 sm:p-4">
+      <div className="flex h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl dark:border-slate-800 dark:bg-[#0B121E] dark:text-slate-100">
         {/* Clean Top Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-5 py-4 dark:border-slate-800 dark:bg-[#070C15]">
           <div className="flex items-center gap-3 min-w-0">
@@ -860,8 +1014,8 @@ export default function CommunityModal({
         )}
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5">
-          {loading && (
+        <div className={tab === 'chats' ? 'flex-1 overflow-hidden p-0' : 'flex-1 overflow-y-auto p-5'}>
+          {loading && tab !== 'chats' && (
             <div className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">
               جاري تحميل ساحة المجتمع...
             </div>
@@ -1132,290 +1286,36 @@ export default function CommunityModal({
             </div>
           )}
 
-          {/* TAB 2: STUDENT REALTIME CHATS & CHANNELS */}
+          {/* TAB 2: REBUILT REALTIME STUDY CHAT ROOM */}
           {tab === 'chats' && (
-            <div className="grid h-full min-h-[520px] grid-cols-1 gap-4 md:grid-cols-12">
-              {/* Rooms Sidebar */}
-              <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-[#0E1626] md:col-span-4">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-extrabold text-slate-800 dark:text-slate-100">
-                    غرف دردشة الطلاب ({conversations.length})
-                  </h3>
-                  <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                    متصل
-                  </span>
-                </div>
-
-                <div className="flex-1 space-y-1.5 overflow-y-auto max-h-[360px]">
-                  {conversations.map((c) => {
-                    const count = (roomMessages[c.id] || []).length;
-                    return (
-                      <button
-                        key={c.id}
-                        type="button"
-                        onClick={() => setSelectedRoomId(c.id)}
-                        className={`w-full rounded-xl border px-3 py-2.5 text-right transition ${
-                          selectedRoomId === c.id
-                            ? 'border-emerald-600 bg-emerald-50 text-emerald-900 shadow-sm dark:border-emerald-500 dark:bg-emerald-950/60 dark:text-emerald-100'
-                            : 'border-slate-200 bg-white hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span dir="auto" className="truncate text-xs sm:text-sm font-extrabold bidi-safe">
-                            {c.name}
-                          </span>
-                          <span className="font-mono-num rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300 shrink-0">
-                            {count}
-                          </span>
-                        </div>
-                        <div className="mt-1 flex items-center justify-between gap-1 text-[11px] text-slate-500 dark:text-slate-400">
-                          <span className="truncate">
-                            {c.type === 'channel' ? 'قناة إعلانات رسمية' : 'غرفة نقاش دراسي'} · {c.subject || 'عام'}
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Create Room */}
-                <div className="space-y-2 border-t border-slate-200 pt-3 dark:border-slate-800">
-                  <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                    إنشاء غرفة مذاكرة جديدة
-                  </div>
-                  <input
-                    dir="auto"
-                    value={newRoomName}
-                    onChange={(e) => setNewRoomName(e.target.value)}
-                    placeholder="اسم غرفة المذاكرة..."
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 bidi-safe"
-                  />
-                  <div className="flex items-center gap-2">
-                    <select
-                      value={newRoomType}
-                      onChange={(e) => setNewRoomType(e.target.value as 'group' | 'channel')}
-                      className="flex-1 rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-950"
-                    >
-                      <option value="group">مجموعة مذاكرة طلابية</option>
-                      {isStaff && <option value="channel">قناة إعلانات (للمشرفين)</option>}
-                    </select>
-                    <button
-                      type="button"
-                      disabled={creatingRoom || !newRoomName.trim()}
-                      onClick={createConversation}
-                      className="flex items-center gap-1 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-600 disabled:opacity-50 whitespace-nowrap shrink-0"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      <span>{creatingRoom ? '...' : 'إنشاء'}</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* Active Chat Messages */}
-              <div className="flex flex-col rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0E1626] md:col-span-8">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
-                  <div className="min-w-0">
-                    <div dir="auto" className="truncate text-sm sm:text-base font-extrabold bidi-safe">
-                      {activeConv?.name || 'غرفة المذاكرة'}
-                    </div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400">
-                      {activeConv?.type === 'channel'
-                        ? 'قناة متابعة رسمية للإعلانات والتوجيهات الدراسية'
-                        : 'دردشة طلابية مباشرة · شارك الأسئلة والصور وملفات المراجعة'}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => fetchRoomMessages(selectedRoomId, true)}
-                      title="تحديث الرسائل"
-                      className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" />
-                      <span>تحديث</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={sendQuizBuzz}
-                      className="flex items-center gap-1.5 rounded-xl border border-amber-400/60 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-100 whitespace-nowrap shrink-0 dark:border-amber-600/40 dark:bg-amber-950/50 dark:text-amber-200"
-                    >
-                      <Zap className="h-3.5 w-3.5" />
-                      <span>تفاعل سريع</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex-1 space-y-3 overflow-y-auto p-4 min-h-[340px] max-h-[52vh] bg-slate-50/50 dark:bg-[#090F1A]">
-                  {currentMessages.length === 0 ? (
-                    <div className="py-16 text-center space-y-2 text-sm text-slate-500 dark:text-slate-400">
-                      <MessageSquare className="mx-auto h-8 w-8 opacity-40" />
-                      <div className="font-bold">لا توجد رسائل بعد في هذه الغرفة.</div>
-                      <p className="text-xs">ابدأ النقاش الآن بطرح سؤال أو مشاركة ملخص مع زملائك.</p>
-                    </div>
-                  ) : (
-                    currentMessages.map((m) => {
-                      const mine = Boolean(user && m.senderUid === user.uid);
-                      const canDeleteMsg = Boolean(user && (mine || isStaff));
-                      const safeMsgImg = sanitizeMediaSrc(m.imageUrl);
-                      const isSenderStaff = Boolean(m.senderTier >= 1 && m.senderTier <= 10);
-                      return (
-                        <div key={m.id} className={`flex flex-col ${mine ? 'items-start' : 'items-end'}`}>
-                          <div
-                            className={`group relative max-w-[85%] rounded-2xl px-4 py-2.5 text-sm shadow-sm ${
-                              mine
-                                ? 'bg-emerald-700 text-white'
-                                : 'border border-slate-200 bg-white text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100'
-                            }`}
-                          >
-                            <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-[11px] opacity-85">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => onOpenDigitalCity(m.senderAiId || m.senderUid)}
-                                  dir="auto"
-                                  className="font-extrabold hover:underline bidi-safe"
-                                >
-                                  {m.senderName}
-                                </button>
-                                {isSenderStaff && (
-                                  <span className="rounded bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-200 dark:text-amber-300">
-                                    {m.senderRoleName || 'الإدارة'}
-                                  </span>
-                                )}
-                                {m.senderAiId && <span className="font-code-ltr opacity-75">{m.senderAiId}</span>}
-                              </div>
-                              <div className="flex items-center gap-1.5">
-                                <span className="font-mono-num text-[10px] opacity-75">
-                                  {m.createdAt
-                                    ? new Date(m.createdAt).toLocaleTimeString('ar-EG', {
-                                        hour: '2-digit',
-                                        minute: '2-digit',
-                                      })
-                                    : ''}
-                                </span>
-                                {canDeleteMsg && (
-                                  <button
-                                    type="button"
-                                    onClick={() => deleteChatMessage(m.id)}
-                                    title="حذف الرسالة"
-                                    className="opacity-70 hover:opacity-100"
-                                  >
-                                    <Trash2 className="h-3 w-3" />
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-
-                            {m.text && (
-                              <p dir="auto" className="whitespace-pre-wrap leading-relaxed bidi-safe">
-                                {m.text}
-                              </p>
-                            )}
-
-                            {safeMsgImg && (
-                              <button
-                                type="button"
-                                onClick={() => setLightboxImg(safeMsgImg)}
-                                className="mt-2 block overflow-hidden rounded-xl border border-black/15"
-                              >
-                                <img
-                                  src={safeMsgImg}
-                                  alt="صورة مرفقة في الدردشة"
-                                  referrerPolicy="no-referrer"
-                                  className="max-h-56 w-auto object-contain bg-black/20"
-                                />
-                              </button>
-                            )}
-
-                            {m.attachmentTitle && (
-                              <a
-                                href={`/api/files/${m.attachmentFileId}/content`}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="mt-2 flex items-center gap-1.5 rounded-lg bg-black/15 px-2.5 py-1.5 text-xs underline"
-                              >
-                                <Paperclip className="h-3.5 w-3.5 shrink-0" />
-                                <span className="truncate">{m.attachmentTitle}</span>
-                              </a>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                  <div ref={messagesEndRef} />
-                </div>
-
-                {activeConv?.type === 'channel' && !isStaff ? (
-                  <div className="border-t border-slate-200 bg-slate-50 px-4 py-3 text-center text-xs font-bold text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
-                    هذه قناة إعلانات رسمية للقراءة فقط — اختر غرفة نقاش طلابية للمشاركة والكتابة.
-                  </div>
-                ) : (
-                  <form onSubmit={sendChatMessage} className="border-t border-slate-200 p-3 space-y-2 dark:border-slate-800">
-                    {chatImageUrl && (
-                      <div className="relative inline-block overflow-hidden rounded-xl border border-slate-300 dark:border-slate-700">
-                        <img src={chatImageUrl} alt="معاينة الصورة" className="max-h-28 w-auto object-cover" />
-                        <button
-                          type="button"
-                          onClick={() => setChatImageUrl('')}
-                          className="absolute top-1 left-1 rounded-lg bg-black/75 p-1 text-white"
-                          aria-label="إزالة الصورة"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    )}
-                    <div className="flex flex-wrap items-center gap-2">
-                      <label
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-2 text-xs font-bold text-slate-700 hover:border-emerald-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 shrink-0"
-                        title="إرفاق صورة في الدردشة"
-                      >
-                        <ImageIcon className="h-4 w-4 text-emerald-600" />
-                        <span className="hidden sm:inline">{uploadingChatImg ? '...' : 'صورة'}</span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          className="hidden"
-                          onChange={(e) => {
-                            handlePickChatImage(e.target.files?.[0]);
-                            e.target.value = '';
-                          }}
-                        />
-                      </label>
-                      {userFiles.length > 0 && (
-                        <select
-                          value={selectedFileId}
-                          onChange={(e) => setSelectedFileId(e.target.value)}
-                          className="max-w-[150px] rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-950"
-                        >
-                          <option value="">إرفاق ملف...</option>
-                          {userFiles.map((f) => (
-                            <option key={f.id} value={f.id}>{f.title}</option>
-                          ))}
-                        </select>
-                      )}
-                      <input
-                        dir="auto"
-                        value={chatText}
-                        onChange={(e) => setChatText(e.target.value)}
-                        placeholder={user ? 'اكتب رسالتك أو سؤالك لزملائك...' : 'سجل الدخول للمشاركة في الدردشة...'}
-                        className="flex-1 min-w-[160px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 bidi-safe"
-                      />
-                      <button
-                        type="submit"
-                        disabled={sendingChat || (!chatText.trim() && !chatImageUrl && !selectedFileId)}
-                        className="flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-extrabold text-white hover:bg-emerald-600 disabled:opacity-50 whitespace-nowrap shrink-0"
-                      >
-                        <Send className="h-4 w-4" />
-                        <span>{sendingChat ? 'جاري الإرسال...' : 'إرسال'}</span>
-                      </button>
-                    </div>
-                  </form>
-                )}
-              </div>
-            </div>
+            <StudyChatRoom
+              user={user}
+              isStaff={isStaff}
+              conversations={conversations}
+              selectedRoomId={selectedRoomId}
+              onSelectRoom={(id) => {
+                setSelectedRoomId(id);
+                setError('');
+              }}
+              messages={currentMessages}
+              roomMessagesMap={roomMessages}
+              userFiles={userFiles}
+              onlineUsers={onlineUsers}
+              typingUsers={typingUsers}
+              wsConnected={wsConnected}
+              onSendMessage={handleSendChatMessage}
+              onDeleteMessage={deleteChatMessage}
+              onReactMessage={handleReactMessage}
+              onPinMessage={handlePinMessage}
+              onTypingChange={handleTypingChange}
+              onPickImage={handlePickChatImage}
+              onCreateRoom={handleCreateRoom}
+              onRefreshRoom={() => fetchRoomMessages(selectedRoomId, true)}
+              onSendBuzz={sendQuizBuzz}
+              onOpenDigitalCity={onOpenDigitalCity}
+              onOpenLightbox={(url) => setLightboxImg(url)}
+              onRequireAuth={onRequireAuth}
+            />
           )}
 
           {/* TAB 3: FRIENDS & DIRECTORY */}
@@ -1643,7 +1543,7 @@ export default function CommunityModal({
       {/* Image Lightbox Modal */}
       {lightboxImg && (
         <div
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/90 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/92 p-4"
           onClick={() => setLightboxImg(null)}
         >
           <div className="relative max-h-[90vh] max-w-5xl" onClick={(e) => e.stopPropagation()}>
