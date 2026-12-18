@@ -21,6 +21,7 @@ import {
   ShieldAlert,
   Sparkles,
   Sun,
+  Timer,
   User,
   WifiOff,
   X,
@@ -103,6 +104,8 @@ const GlobalSearchModal = lazy(loadGlobalSearchModal);
 const NotificationsModal = lazy(loadNotificationsModal);
 const SettingsModal = lazy(loadSettingsModal);
 const Manara3DIntro = lazy(loadManara3DIntro);
+const loadStudyToolsDrawer = () => import('./components/StudyToolsDrawer');
+const StudyToolsDrawer = lazy(loadStudyToolsDrawer);
 
 function prefetchSectionChunk(key: string) {
   if (key === 'quran') loadQuranSection().catch(() => {});
@@ -271,6 +274,7 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [studyToolsOpen, setStudyToolsOpen] = useState(false);
   const [customPagesModalOpen, setCustomPagesModalOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [aiIdCopied, setAiIdCopied] = useState(false);
@@ -1144,6 +1148,21 @@ export default function App() {
 
                 <button
                   type="button"
+                  onMouseEnter={() => loadStudyToolsDrawer().catch(() => {})}
+                  onClick={() => setStudyToolsOpen(true)}
+                  className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors shrink-0 ${
+                    isLightEdu
+                      ? 'bg-[#F4F7FB] text-slate-700 hover:bg-[#E7EEF7]'
+                      : 'bg-white/[0.06] text-sky-300 hover:bg-white/[0.12]'
+                  }`}
+                  title="حقيبة المذاكرة (مؤقت التركيز وملاحظاتك)"
+                  aria-label="حقيبة المذاكرة"
+                >
+                  <Timer className="h-[18px] w-[18px]" />
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => setDarkMode((d) => !d)}
                   className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors shrink-0 ${
                     isLightEdu
@@ -1717,6 +1736,21 @@ export default function App() {
               onOpenCommunityHelp={() => {
                 setSettingsOpen(false);
                 setSupportOpen(true);
+              }}
+            />
+          )}
+
+          {studyToolsOpen && (
+            <StudyToolsDrawer
+              open={studyToolsOpen}
+              onClose={() => setStudyToolsOpen(false)}
+              darkMode={darkMode}
+              onOpenCommunityPosts={() => {
+                setCommunityTab('posts');
+                setCommunityOpen(true);
+              }}
+              onOpenLibrary={() => {
+                navigateQuickHub('files');
               }}
             />
           )}

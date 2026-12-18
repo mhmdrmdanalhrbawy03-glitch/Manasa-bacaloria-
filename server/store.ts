@@ -10,6 +10,7 @@ export const DATA_DIR = IS_SERVERLESS
 export const UPLOADS_DIR = path.resolve(DATA_DIR, 'uploads');
 export const QURAN_CACHE_DIR = path.resolve(DATA_DIR, 'quran-cache');
 const DB_FILE = path.resolve(DATA_DIR, 'server-db.json');
+const DB_BACKUP_FILE = path.resolve(DATA_DIR, 'server-db.backup.json');
 
 for (const dir of [DATA_DIR, UPLOADS_DIR, QURAN_CACHE_DIR]) {
   if (!fs.existsSync(dir)) {
@@ -667,27 +668,36 @@ function ensureDefaultConversations(db: ServerDB): boolean {
   return modified;
 }
 
+function loadDbFileSafe(filePath: string): ServerDB | null {
+  if (!fs.existsSync(filePath)) return null;
+  try {
+    const raw = fs.readFileSync(filePath, 'utf8');
+    if (!raw || raw.trim().length < 2) return null;
+    const parsed = JSON.parse(raw) as ServerDB;
+    if (!parsed || typeof parsed !== 'object') return null;
+    return parsed;
+  } catch (err) {
+    console.error(`Failed reading ${path.basename(filePath)}:`, err);
+    return null;
+  }
+}
+
 export function getDB(): ServerDB {
   if (cachedDB) return cachedDB;
-  if (fs.existsSync(DB_FILE)) {
-    try {
-      const raw = fs.readFileSync(DB_FILE, 'utf8');
-      const parsed = JSON.parse(raw) as ServerDB;
-      cachedDB = {
-        ...createInitialDB(),
-        ...parsed,
-        pendingRoleAssignments: parsed.pendingRoleAssignments || {},
-        roles: { ...DEFAULT_ROLES, ...(parsed.roles || {}) },
-      };
-      const repaired = repairLoadedDbNames(cachedDB);
-      const seededRooms = ensureDefaultConversations(cachedDB);
-      if (repaired || seededRooms) {
-        saveDB(cachedDB);
-      }
-      return cachedDB;
-    } catch (err) {
-      console.error('Failed reading server-db.json, initializing fresh DB:', err);
+  const parsed = loadDbFileSafe(DB_FILE) || loadDbFileSafe(DB_BACKUP_FILE);
+  if (parsed) {
+    cachedDB = {
+      ...createInitialDB(),
+      ...parsed,
+      pendingRoleAssignments: parsed.pendingRoleAssignments || {},
+      roles: { ...DEFAULT_ROLES, ...(parsed.roles || {}) },
+    };
+    const repaired = repairLoadedDbNames(cachedDB);
+    const seededRooms = ensureDefaultConversations(cachedDB);
+    if (repaired || seededRooms || !fs.existsSync(DB_FILE)) {
+      saveDB(cachedDB);
     }
+    return cachedDB;
   }
   cachedDB = createInitialDB();
   saveDB(cachedDB);
@@ -700,6 +710,14 @@ let shutdownHooksInstalled = false;
 
 function writeDbSyncSnapshot(db: ServerDB): void {
   const tmpFile = path.resolve(DATA_DIR, `server-db.${Date.now()}.${Math.random().toString(36).slice(2, 6)}.tmp`);
+  if (fs.existsSync(DB_FILE)) {
+    try {
+      const stat = fs.statSync(DB_FILE);
+      if (stat.size > 20) fs.copyFileSync(DB_FILE, DB_BACKUP_FILE);
+    } catch {
+      // non-fatal backup copy
+    }
+  }
   fs.writeFileSync(tmpFile, JSON.stringify(db), 'utf8');
   fs.renameSync(tmpFile, DB_FILE);
 }
@@ -708,6 +726,14 @@ async function flushDbAsync(): Promise<void> {
   if (!cachedDB) return;
   const payload = JSON.stringify(cachedDB);
   const tmpFile = path.resolve(DATA_DIR, `server-db.${Date.now()}.${Math.random().toString(36).slice(2, 6)}.tmp`);
+  try {
+    const stat = await fs.promises.stat(DB_FILE);
+    if (stat.size > 20) {
+      await fs.promises.copyFile(DB_FILE, DB_BACKUP_FILE);
+    }
+  } catch {
+    // non-fatal backup copy
+  }
   await fs.promises.writeFile(tmpFile, payload, 'utf8');
   await fs.promises.rename(tmpFile, DB_FILE);
 }

@@ -46,16 +46,46 @@ const ALLOWED_MIME_TYPES = new Set([
   'application/json',
 ]);
 
+const BLOCKED_ACTIVE_MIME_TYPES = new Set([
+  'image/svg+xml',
+  'text/html',
+  'application/xhtml+xml',
+  'text/javascript',
+  'application/javascript',
+  'text/ecmascript',
+  'application/x-javascript',
+  'text/xml',
+  'application/xml',
+]);
+
+const SAFE_TEXT_MIME_TYPES = new Set([
+  'text/plain',
+  'text/markdown',
+  'text/csv',
+  'text/tab-separated-values',
+]);
+
 function isMimeAllowed(mime: string): boolean {
-  const clean = String(mime || '').toLowerCase().trim();
+  const clean = String(mime || '').toLowerCase().trim().split(';')[0];
   if (!clean) return true;
-  if (clean === 'image/svg+xml' || clean === 'text/html') return false;
-  if (ALLOWED_MIME_TYPES.has(clean)) return true;
+  if (BLOCKED_ACTIVE_MIME_TYPES.has(clean)) return false;
+  if (ALLOWED_MIME_TYPES.has(clean) || SAFE_TEXT_MIME_TYPES.has(clean)) return true;
   return (
     (clean.startsWith('image/') && clean !== 'image/svg+xml') ||
     clean.startsWith('video/') ||
-    clean.startsWith('audio/') ||
-    clean.startsWith('text/')
+    clean.startsWith('audio/')
+  );
+}
+
+function isSafeInlineMime(mime: string): boolean {
+  const clean = String(mime || '').toLowerCase().trim().split(';')[0];
+  if (BLOCKED_ACTIVE_MIME_TYPES.has(clean)) return false;
+  if (clean === 'application/pdf') return true;
+  if (SAFE_TEXT_MIME_TYPES.has(clean)) return true;
+  return (
+    ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif', 'image/bmp'].includes(clean) ||
+    clean.startsWith('video/') ||
+    clean.startsWith('audio/')
   );
 }
 
@@ -92,9 +122,19 @@ router.get('/', requireAuth, (req: AuthenticatedRequest, res) => {
     return true;
   });
 
-  const total = filtered.length;
+  const sort = String(req.query.sort || 'newest').trim();
+  const sorted = [...filtered];
+  if (sort === 'popular') {
+    sorted.sort((a, b) => (Number(b.downloadsCount) || 0) - (Number(a.downloadsCount) || 0));
+  } else if (sort === 'name') {
+    sorted.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'ar'));
+  } else {
+    sorted.sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+  }
+
+  const total = sorted.length;
   const start = (page - 1) * pageSize;
-  const items = filtered.slice(start, start + pageSize).map(({ inlineBase64: _strip, ...rest }) => rest);
+  const items = sorted.slice(start, start + pageSize).map(({ inlineBase64: _strip, ...rest }) => rest);
 
   const visibleFolders = db.folders.filter((fl) => fl.ownerUid === 'SYSTEM' || fl.ownerUid === uid || isMod);
   res.json({ files: items, folders: visibleFolders, total, page, pageSize });
@@ -108,16 +148,54 @@ router.post('/folders', requireStaff, (req: AuthenticatedRequest, res) => {
     return;
   }
   const db = getDB();
+  const exists = db.folders.some((f) => String(f.name || '').trim().toLowerCase() === name.toLowerCase());
+  if (exists) {
+    res.status(409).json({ error: 'يوجد مجلد بنفس هذا الاسم بالفعل.' });
+    return;
+  }
+  const parentId = req.body?.parentId ? String(req.body.parentId) : null;
+  if (parentId && !db.folders.some((f) => f.id === parentId)) {
+    res.status(400).json({ error: 'المجلد الأب غير موجود.' });
+    return;
+  }
   const folder = {
     id: `fld_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
     name,
     ownerUid: req.user!.uid,
-    parentId: req.body?.parentId || null,
+    parentId,
     createdAt: new Date().toISOString(),
   };
   db.folders.push(folder);
   saveDB(db);
   res.status(201).json({ folder });
+});
+
+// Delete folder (Owner & Moderators only) — safely relocates files to root
+router.delete('/folders/:id', requireStaff, (req: AuthenticatedRequest, res) => {
+  const folderId = String(req.params.id || '').trim();
+  if (!folderId || folderId === 'folder_root') {
+    res.status(400).json({ error: 'لا يمكن حذف المجلد الرئيسي.' });
+    return;
+  }
+  const db = getDB();
+  const idx = db.folders.findIndex((f) => f.id === folderId);
+  if (idx < 0) {
+    res.status(404).json({ error: 'المجلد غير موجود.' });
+    return;
+  }
+  if (db.folders[idx].ownerUid === 'SYSTEM') {
+    res.status(403).json({ error: 'لا يمكن حذف مجلدات النظام الافتراضية.' });
+    return;
+  }
+  for (const f of db.files) {
+    if (f.folderId === folderId) {
+      f.folderId = 'folder_root';
+      f.updatedAt = new Date().toISOString();
+    }
+  }
+  db.folders.splice(idx, 1);
+  saveDB(db);
+  res.json({ deleted: true, movedTo: 'folder_root' });
 });
 
 // Upload file or add direct external link (Owner & Moderators only)
@@ -302,14 +380,17 @@ router.get('/:id/content', requireAuth, (req: AuthenticatedRequest, res) => {
       res.status(404).json({ error: 'الملف الفعلي غير موجود على الخادم.' });
       return;
     }
+    const forceAttachment = req.query.download === '1' || !isSafeInlineMime(file.mimeType);
     if (req.query.download === '1') {
       file.downloadsCount = (file.downloadsCount || 0) + 1;
       saveDB(db);
+    }
+    if (forceAttachment) {
       res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(file.fileName || file.storedName)}`);
     } else {
       res.setHeader('Content-Disposition', 'inline');
     }
-    res.setHeader('Content-Type', file.mimeType);
+    res.setHeader('Content-Type', isSafeInlineMime(file.mimeType) ? file.mimeType : 'application/octet-stream');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     if (hasDisk) {
       fs.createReadStream(filePath).pipe(res);
@@ -355,8 +436,10 @@ router.patch('/:id', requireStaff, (req: AuthenticatedRequest, res) => {
     }
     file.thumbnailUrl = safeThumb;
   }
+  file.updatedAt = new Date().toISOString();
   saveDB(db);
-  res.json({ file });
+  const { inlineBase64: _strip, ...safeFile } = file;
+  res.json({ file: safeFile });
 });
 
 // Delete file (Owner & Moderators only)

@@ -25,7 +25,7 @@ if (process.env.VERCEL_URL) {
   ALLOWED_ORIGINS.add(`https://${process.env.VERCEL_URL}`);
 }
 
-function isOriginAllowed(origin: string | undefined, hostHeader?: string): boolean {
+export function isOriginAllowed(origin: string | undefined, hostHeader?: string): boolean {
   if (!origin) return false;
   if (ALLOWED_ORIGINS.has(origin)) return true;
   try {
@@ -102,8 +102,39 @@ export function createApiApp(): Express {
     next();
   });
 
-  app.use(express.json({ limit: '250mb' }));
-  app.use(express.urlencoded({ extended: true, limit: '250mb' }));
+  // Lightweight per-IP rate limiter for API routes to prevent flooding without affecting normal browsing
+  const apiBuckets = new Map<string, { count: number; resetAt: number }>();
+  app.use('/api', (req, res, next) => {
+    if (req.path === '/health' || req.method === 'OPTIONS') {
+      next();
+      return;
+    }
+    const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
+    const now = Date.now();
+    if (apiBuckets.size > 2000) {
+      for (const [k, v] of apiBuckets) {
+        if (v.resetAt <= now) apiBuckets.delete(k);
+      }
+    }
+    const entry = apiBuckets.get(ip);
+    if (!entry || entry.resetAt <= now) {
+      apiBuckets.set(ip, { count: 1, resetAt: now + 30_000 });
+      next();
+      return;
+    }
+    entry.count += 1;
+    if (entry.count > 220) {
+      res.status(429).json({ error: 'طلبات كثيرة جداً في وقت قصير، يرجى الانتظار بضع ثوانٍ ثم المحاولة مجدداً.' });
+      return;
+    }
+    next();
+  });
+
+  // Scope large payload parsing strictly to file upload and owner backup restore routes
+  app.use('/api/files/upload', express.json({ limit: '150mb' }));
+  app.use('/api/platform/admin/backup/restore', express.json({ limit: '150mb' }));
+  app.use(express.json({ limit: '25mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '25mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({

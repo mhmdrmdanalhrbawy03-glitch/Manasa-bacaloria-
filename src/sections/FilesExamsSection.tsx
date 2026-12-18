@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  Copy,
   Download,
   Edit3,
   ExternalLink,
@@ -242,6 +243,11 @@ export default function FilesExamsSection({
   const [uploading, setUploading] = useState(false);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [filesViewMode, setFilesViewMode] = useState<'grid' | 'list'>('grid');
+  const [filesSort, setFilesSort] = useState<'newest' | 'popular' | 'name'>('newest');
+  const [confirmDeleteFileId, setConfirmDeleteFileId] = useState<string | null>(null);
+  const [confirmDeleteFolderId, setConfirmDeleteFolderId] = useState<string | null>(null);
+  const [copiedFileId, setCopiedFileId] = useState<string | null>(null);
+  const [examCompletionFilter, setExamCompletionFilter] = useState<'all' | 'pending' | 'done'>('all');
   const [editingFileId, setEditingFileId] = useState<string | null>(null);
   const [editingFileTitle, setEditingFileTitle] = useState('');
   const [aiFileStyle, setAiFileStyle] = useState<'summary' | 'flashcards'>('summary');
@@ -360,6 +366,7 @@ export default function FilesExamsSection({
       bacTrack: fileBacTrack,
       folderId: selectedFolderId,
       favorites: String(onlyFavFiles),
+      sort: filesSort,
       page: String(filesPage),
       pageSize: '24',
     });
@@ -405,10 +412,19 @@ export default function FilesExamsSection({
       });
     }
 
-    setFiles(displayFiles);
+    const sortedDisplay = [...displayFiles];
+    if (filesSort === 'popular') {
+      sortedDisplay.sort((a, b) => (Number(b.downloadsCount) || 0) - (Number(a.downloadsCount) || 0));
+    } else if (filesSort === 'name') {
+      sortedDisplay.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'ar'));
+    } else {
+      sortedDisplay.sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+    }
+
+    setFiles(sortedDisplay);
     if (serverFolders.length > 0) setFolders(serverFolders);
     else if ((fullSnap.folders || []).length > 0) setFolders(fullSnap.folders);
-    setFilesTotal(Math.max(Number(serverRes?.total || 0), displayFiles.length));
+    setFilesTotal(Math.max(Number(serverRes?.total || 0), sortedDisplay.length));
 
     if (canStaffFiles && isUnfiltered && serverRes) {
       const serverIds = new Set(serverFiles.map((f: any) => f.id));
@@ -483,7 +499,7 @@ export default function FilesExamsSection({
 
   useEffect(() => {
     loadFiles();
-  }, [filesSearch, fileCategory, fileStage, fileBacTrack, selectedFolderId, onlyFavFiles, filesPage, user?.uid, canManageFiles]);
+  }, [filesSearch, fileCategory, fileStage, fileBacTrack, selectedFolderId, onlyFavFiles, filesSort, filesPage, user?.uid, canManageFiles]);
 
   useEffect(() => {
     void loadExams();
@@ -1272,9 +1288,12 @@ export default function FilesExamsSection({
 
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
         {statusMsg && (
-          <div className="bg-amber-50 dark:bg-[#1C2028] border border-amber-300 dark:border-[#D4AF37]/40 text-slate-900 dark:text-slate-100 rounded-xl px-4 py-2.5 text-sm flex items-center justify-between gap-3">
-            <span>{statusMsg}</span>
-            <button onClick={() => setStatusMsg('')} className="text-xs text-[#9A7409] dark:text-[#D4AF37] underline whitespace-nowrap shrink-0">إغلاق</button>
+          <div className="bg-blue-50 dark:bg-[#0D1E3A] border border-blue-200 dark:border-sky-500/40 text-slate-900 dark:text-slate-100 rounded-xl px-4 py-2.5 text-sm flex items-center justify-between gap-3 shadow-sm">
+            <span className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-manara-accent shrink-0" />
+              <span>{statusMsg}</span>
+            </span>
+            <button onClick={() => setStatusMsg('')} className="text-xs font-bold text-manara-accent hover:underline whitespace-nowrap shrink-0">إغلاق</button>
           </div>
         )}
 
@@ -1283,8 +1302,8 @@ export default function FilesExamsSection({
           <div className="grid lg:grid-cols-12 gap-6 items-start">
             {/* Sidebar: Folders & Staff-Only Upload Studio */}
             <div className={`${canManageFiles ? 'lg:col-span-4' : 'lg:col-span-3'} space-y-4`}>
-              <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3 shadow-sm">
-                <h2 className="font-extrabold text-sm text-[#0B1F3A] dark:text-amber-300">المجلدات والوصول السريع</h2>
+              <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 space-y-3 shadow-sm">
+                <h2 className="font-extrabold text-sm text-[#0B1F3A] dark:text-white">المجلدات والوصول السريع</h2>
                 {canManageFiles && (
                   <div className="flex gap-2">
                     <input
@@ -1292,20 +1311,32 @@ export default function FilesExamsSection({
                       value={newFolderName}
                       onChange={(e) => setNewFolderName(e.target.value)}
                       placeholder="اسم مجلد جديد..."
-                      className="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#081428] border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100"
+                      className="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#081326] border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 outline-none focus:border-manara-accent"
                     />
                     <button
+                      type="button"
                       onClick={async () => {
                         if (!user) return onRequireAuth();
-                        if (!newFolderName.trim()) return;
-                        await apiFetch('/api/files/folders', {
-                          method: 'POST',
-                          body: JSON.stringify({ name: newFolderName }),
-                        });
-                        setNewFolderName('');
-                        loadFiles();
+                        const trimmed = newFolderName.trim();
+                        if (!trimmed) return;
+                        try {
+                          const res: any = await apiFetch('/api/files/folders', {
+                            method: 'POST',
+                            body: JSON.stringify({ name: trimmed }),
+                          });
+                          if (res?.folder) {
+                            const nextFolders = [...folders, res.folder];
+                            setFolders(nextFolders);
+                            writeFilesSnapshot(files, nextFolders);
+                          }
+                          setNewFolderName('');
+                          setStatusMsg(`تم إنشاء وحفظ المجلد «${trimmed}» بنجاح.`);
+                          loadFiles();
+                        } catch (err: any) {
+                          setStatusMsg(err?.message || 'تعذر إنشاء المجلد.');
+                        }
                       }}
-                      className="px-3 py-2 rounded-xl bg-[#D4AF37] hover:bg-[#e3bf49] text-[#0F1115] text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0"
+                      className="px-3 py-2 rounded-xl bg-manara-accent hover:opacity-95 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0 transition"
                     >
                       <FolderPlus className="w-4 h-4" />
                       إنشاء
@@ -1315,10 +1346,11 @@ export default function FilesExamsSection({
 
                 <div className="space-y-1">
                   <button
+                    type="button"
                     onClick={() => { setSelectedFolderId('all'); setOnlyFavFiles(false); }}
                     className={`w-full text-right px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition ${
                       selectedFolderId === 'all' && !onlyFavFiles
-                        ? 'bg-[#D4AF37] text-[#0F1115]'
+                        ? 'bg-manara-accent text-white shadow-sm'
                         : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
                     }`}
                   >
@@ -1326,10 +1358,11 @@ export default function FilesExamsSection({
                     <span className="truncate">جميع الملفات ({filesTotal})</span>
                   </button>
                   <button
+                    type="button"
                     onClick={() => setOnlyFavFiles((v) => !v)}
                     className={`w-full text-right px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition ${
                       onlyFavFiles
-                        ? 'bg-[#D4AF37] text-[#0F1115]'
+                        ? 'bg-manara-accent text-white shadow-sm'
                         : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
                     }`}
                   >
@@ -1338,19 +1371,65 @@ export default function FilesExamsSection({
                   </button>
                   {folders.map((fl) => {
                     const isActive = selectedFolderId === fl.id;
+                    const canDeleteFolder = canManageFiles && fl.ownerUid !== 'SYSTEM' && fl.id !== 'folder_root';
                     return (
-                      <button
-                        key={fl.id}
-                        onClick={() => { setSelectedFolderId(fl.id); setOnlyFavFiles(false); }}
-                        className={`w-full text-right px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition ${
-                          isActive
-                            ? 'bg-[#D4AF37] text-[#0F1115]'
-                            : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
-                        }`}
-                      >
-                        {isActive ? <FolderOpen className="w-3.5 h-3.5 shrink-0" /> : <Folder className="w-3.5 h-3.5 shrink-0" />}
-                        <span dir="auto" className="truncate bidi-safe">{fl.name}</span>
-                      </button>
+                      <div key={fl.id} className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => { setSelectedFolderId(fl.id); setOnlyFavFiles(false); }}
+                          className={`flex-1 min-w-0 text-right px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition ${
+                            isActive
+                              ? 'bg-manara-accent text-white shadow-sm'
+                              : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
+                          }`}
+                        >
+                          {isActive ? <FolderOpen className="w-3.5 h-3.5 shrink-0" /> : <Folder className="w-3.5 h-3.5 shrink-0" />}
+                          <span dir="auto" className="truncate bidi-safe">{fl.name}</span>
+                        </button>
+                        {canDeleteFolder && (
+                          confirmDeleteFolderId === fl.id ? (
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    await apiFetch(`/api/files/folders/${fl.id}`, { method: 'DELETE' });
+                                    const nextFolders = folders.filter((x) => x.id !== fl.id);
+                                    const nextFiles = files.map((item) => item.folderId === fl.id ? { ...item, folderId: 'folder_root' } : item);
+                                    setFolders(nextFolders);
+                                    setFiles(nextFiles);
+                                    writeFilesSnapshot(nextFiles, nextFolders);
+                                    if (selectedFolderId === fl.id) setSelectedFolderId('all');
+                                    setConfirmDeleteFolderId(null);
+                                    setStatusMsg('تم حذف المجلد ونقل ملفاته بأمان إلى الرئيسية.');
+                                  } catch (err: any) {
+                                    setStatusMsg(err?.message || 'تعذر حذف المجلد.');
+                                  }
+                                }}
+                                className="px-2 py-1 rounded-lg bg-rose-600 text-white text-[10px] font-bold"
+                              >
+                                تأكيد
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteFolderId(null)}
+                                className="p-1 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteFolderId(fl.id)}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 shrink-0"
+                              title="حذف المجلد (تُحفظ الملفات في الرئيسية)"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )
+                        )}
+                      </div>
                     );
                   })}
                 </div>
@@ -1358,22 +1437,22 @@ export default function FilesExamsSection({
 
               {/* Staff-Only Upload Studio (Images | Files & Videos | Direct URL) */}
               {canManageFiles && (
-                <form ref={uploadFormRef} onSubmit={handleFileUpload} className="bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 rounded-2xl p-5 space-y-3 shadow-sm">
+                <form ref={uploadFormRef} onSubmit={handleFileUpload} className="bg-white dark:bg-[#0D1E3A] border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 space-y-3 shadow-sm">
                   <div className="flex items-center justify-between">
                     <h3 className="font-bold text-slate-900 dark:text-white flex items-center gap-2 text-sm">
                       {uploadMode === 'url' ? (
-                        <Link2 className="w-4 h-4 text-[#9A7409] dark:text-[#D4AF37]" />
+                        <Link2 className="w-4 h-4 text-manara-accent" />
                       ) : uploadMode === 'images' ? (
-                        <ImageIcon className="w-4 h-4 text-[#9A7409] dark:text-[#D4AF37]" />
+                        <ImageIcon className="w-4 h-4 text-manara-accent" />
                       ) : (
-                        <Upload className="w-4 h-4 text-[#9A7409] dark:text-[#D4AF37]" />
+                        <Upload className="w-4 h-4 text-manara-accent" />
                       )}
                       استوديو رفع المحتوى (للمالك والمشرفين)
                     </h3>
                   </div>
 
                   {/* 3-Tab Mode Switch */}
-                  <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-[#0F1115] p-1 text-[11px] font-bold">
+                  <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-[#081326] p-1 text-[11px] font-bold">
                     <button
                       type="button"
                       onClick={() => {
@@ -1382,7 +1461,7 @@ export default function FilesExamsSection({
                       }}
                       className={`py-2 rounded-lg transition ${
                         uploadMode === 'images'
-                          ? 'bg-[#D4AF37] text-[#0F1115] shadow-sm'
+                          ? 'bg-manara-accent text-white shadow-sm'
                           : 'text-slate-600 dark:text-slate-300'
                       }`}
                     >
@@ -1396,7 +1475,7 @@ export default function FilesExamsSection({
                       }}
                       className={`py-2 rounded-lg transition ${
                         uploadMode === 'file'
-                          ? 'bg-[#D4AF37] text-[#0F1115] shadow-sm'
+                          ? 'bg-manara-accent text-white shadow-sm'
                           : 'text-slate-600 dark:text-slate-300'
                       }`}
                     >
@@ -1407,7 +1486,7 @@ export default function FilesExamsSection({
                       onClick={() => setUploadMode('url')}
                       className={`py-2 rounded-lg transition ${
                         uploadMode === 'url'
-                          ? 'bg-[#D4AF37] text-[#0F1115] shadow-sm'
+                          ? 'bg-manara-accent text-white shadow-sm'
                           : 'text-slate-600 dark:text-slate-300'
                       }`}
                     >
@@ -1427,8 +1506,8 @@ export default function FilesExamsSection({
                         }}
                         className={`block cursor-pointer rounded-xl border-2 border-dashed p-4 text-center transition ${
                           isDraggingFile
-                            ? 'border-[#D4AF37] bg-[#D4AF37]/10'
-                            : 'border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-[#0F1115]/70 hover:border-[#D4AF37]/60'
+                            ? 'border-manara-accent bg-blue-500/10'
+                            : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#081326]/70 hover:border-manara-accent/60'
                         }`}
                       >
                         <input
@@ -1624,7 +1703,7 @@ export default function FilesExamsSection({
                   <button
                     type="submit"
                     disabled={uploading}
-                    className="w-full py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#e3bf49] text-[#0F1115] text-xs font-extrabold transition disabled:opacity-50"
+                    className="w-full py-2.5 rounded-xl bg-manara-accent hover:opacity-95 text-white text-xs font-extrabold transition disabled:opacity-50 shadow-sm"
                   >
                     {uploading ? 'جاري الحفظ...' : uploadMode === 'url' ? 'إضافة الرابط والغلاف للمكتبة' : 'رفع وحفظ في المكتبة'}
                   </button>
@@ -1634,10 +1713,10 @@ export default function FilesExamsSection({
 
             {/* Files Grid + In-Content Search + Preview */}
             <div className={`${canManageFiles ? 'lg:col-span-8' : 'lg:col-span-9'} space-y-4`}>
-              <div className="bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 rounded-2xl p-4 space-y-3 shadow-sm">
+              <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 space-y-3 shadow-sm">
                 <div className="flex flex-wrap gap-2.5 items-center">
-                  <div className="flex-1 min-w-[200px] flex items-center gap-2 bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2">
-                    <Search className="w-4 h-4 text-[#9A7409] dark:text-[#D4AF37]" />
+                  <div className="flex-1 min-w-[200px] flex items-center gap-2 bg-slate-50 dark:bg-[#081326] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 focus-within:border-manara-accent">
+                    <Search className="w-4 h-4 text-manara-accent shrink-0" />
                     <input
                       type="text"
                       dir="auto"
@@ -1650,7 +1729,7 @@ export default function FilesExamsSection({
                   <select
                     value={fileBacTrack}
                     onChange={(e) => { setFileBacTrack(e.target.value); setFilesPage(1); }}
-                    className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100"
+                    className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#081326] border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100"
                   >
                     <option value="الكل">كل المسالك</option>
                     {BAC_TRACKS.map((tr) => (
@@ -1660,18 +1739,28 @@ export default function FilesExamsSection({
                   <select
                     value={fileStage}
                     onChange={(e) => { setFileStage(e.target.value); setFilesPage(1); }}
-                    className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100"
+                    className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#081326] border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100"
                   >
                     <option value="الكل">كل المراحل</option>
                     <option value="الثانية باكالوريا">الثانية باكالوريا</option>
                     <option value="المرحلة الثانوية">المرحلة الثانوية</option>
                     <option value="عام">عام</option>
                   </select>
-                  <div className="flex items-center rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0F1115] p-1">
+                  <select
+                    value={filesSort}
+                    onChange={(e) => setFilesSort(e.target.value as 'newest' | 'popular' | 'name')}
+                    className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#081326] border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-slate-100"
+                    title="ترتيب الملفات"
+                  >
+                    <option value="newest">الأحدث</option>
+                    <option value="popular">الأكثر تحميلاً</option>
+                    <option value="name">أبجدياً</option>
+                  </select>
+                  <div className="flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081326] p-1">
                     <button
                       type="button"
                       onClick={() => setFilesViewMode('grid')}
-                      className={`p-1.5 rounded-lg ${filesViewMode === 'grid' ? 'bg-[#D4AF37] text-[#0F1115]' : 'text-slate-500 dark:text-slate-400'}`}
+                      className={`p-1.5 rounded-lg transition ${filesViewMode === 'grid' ? 'bg-manara-accent text-white' : 'text-slate-500 dark:text-slate-400'}`}
                       title="عرض شبكي"
                     >
                       <LayoutGrid className="w-3.5 h-3.5" />
@@ -1679,7 +1768,7 @@ export default function FilesExamsSection({
                     <button
                       type="button"
                       onClick={() => setFilesViewMode('list')}
-                      className={`p-1.5 rounded-lg ${filesViewMode === 'list' ? 'bg-[#D4AF37] text-[#0F1115]' : 'text-slate-500 dark:text-slate-400'}`}
+                      className={`p-1.5 rounded-lg transition ${filesViewMode === 'list' ? 'bg-manara-accent text-white' : 'text-slate-500 dark:text-slate-400'}`}
                       title="عرض قائمة"
                     >
                       <List className="w-3.5 h-3.5" />
@@ -1694,10 +1783,10 @@ export default function FilesExamsSection({
                       key={cat}
                       type="button"
                       onClick={() => { setFileCategory(cat); setFilesPage(1); }}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition ${
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition ${
                         fileCategory === cat
-                          ? 'bg-[#D4AF37] text-[#0F1115]'
-                          : 'bg-slate-50 dark:bg-[#0F1115] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-white/10 hover:border-[#D4AF37]/40'
+                          ? 'bg-manara-accent text-white shadow-sm'
+                          : 'bg-slate-100 dark:bg-[#081326] text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700 hover:border-manara-accent/50'
                       }`}
                     >
                       {cat === 'الكل' ? 'جميع التصنيفات' : cat}
@@ -1707,8 +1796,8 @@ export default function FilesExamsSection({
               </div>
 
               {files.length === 0 ? (
-                <div className="bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 rounded-2xl p-12 text-center space-y-2 shadow-sm">
-                  <FileText className="w-10 h-10 mx-auto text-[#9A7409] dark:text-[#D4AF37]/70" />
+                <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200/80 dark:border-slate-800 rounded-2xl p-12 text-center space-y-2 shadow-sm">
+                  <FileText className="w-10 h-10 mx-auto text-manara-accent/80" />
                   <div className="font-bold text-slate-900 dark:text-white">المكتبة فارغة حالياً</div>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     {canManageFiles
@@ -1815,7 +1904,11 @@ export default function FilesExamsSection({
                                         if (canCloud) {
                                           await syncFileToFirestore(nextFile);
                                         }
+                                        const updatedFiles = files.map((item) => item.id === f.id ? nextFile : item);
+                                        setFiles(updatedFiles);
+                                        writeFilesSnapshot(updatedFiles, folders);
                                         setEditingFileId(null);
+                                        setStatusMsg('تم تحديث وحفظ اسم الملف بنجاح.');
                                         loadFiles();
                                       } catch (err: any) {
                                         setStatusMsg(err?.message || 'تعذر تعديل اسم الملف.');
@@ -1886,8 +1979,9 @@ export default function FilesExamsSection({
 
                         <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-slate-100 dark:border-white/10 text-xs">
                           <button
+                            type="button"
                             onClick={() => openFilePreview(f)}
-                            className="px-3 py-1.5 rounded-lg bg-[#D4AF37] hover:bg-[#e3bf49] text-[#0F1115] font-bold flex items-center gap-1 whitespace-nowrap"
+                            className="px-3 py-1.5 rounded-lg bg-manara-accent hover:opacity-95 text-white font-bold flex items-center gap-1 whitespace-nowrap shadow-sm transition"
                           >
                             <Eye className="w-3.5 h-3.5" />
                             معاينة وتلخيص AI
@@ -1908,18 +2002,33 @@ export default function FilesExamsSection({
                               target={isUrlSource ? '_blank' : undefined}
                               rel={isUrlSource ? 'noopener noreferrer' : undefined}
                               download={!isUrlSource ? f.fileName || f.title : undefined}
-                              className="px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/15 hover:border-[#D4AF37] text-slate-800 dark:text-slate-100 flex items-center gap-1 whitespace-nowrap"
+                              className="px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-[#081326] border border-slate-200 dark:border-slate-700 hover:border-manara-accent text-slate-800 dark:text-slate-100 flex items-center gap-1 whitespace-nowrap transition"
                             >
                               {isUrlSource ? <ExternalLink className="w-3.5 h-3.5" /> : <Download className="w-3.5 h-3.5" />}
                               {isUrlSource ? 'فتح الرابط' : 'تنزيل'}
                             </a>
                           )}
                           <button
+                            type="button"
+                            onClick={() => {
+                              const shareText = `${f.title}${isUrlSource && resolvedDirectUrl ? `\n${resolvedDirectUrl}` : ''}`;
+                              navigator.clipboard?.writeText(shareText).then(() => {
+                                setCopiedFileId(f.id);
+                                window.setTimeout(() => setCopiedFileId((p) => (p === f.id ? null : p)), 1500);
+                              }).catch(() => {});
+                            }}
+                            className="p-1.5 rounded-lg bg-slate-50 dark:bg-[#081326] border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-manara-accent transition"
+                            title="نسخ عنوان/رابط الملف"
+                          >
+                            {copiedFileId === f.id ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => {
                               onShareToCommunity(`مشاركة ملف من المكتبة: ${f.title}`);
                               setStatusMsg('تمت مشاركة الملف في المجتمع.');
                             }}
-                            className="p-1.5 rounded-lg bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                            className="p-1.5 rounded-lg bg-slate-50 dark:bg-[#081326] border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition"
                             title="مشاركة"
                           >
                             <Share2 className="w-3.5 h-3.5" />
@@ -1933,7 +2042,7 @@ export default function FilesExamsSection({
                                   setEditingFileId(f.id);
                                   setEditingFileTitle(f.title);
                                 }}
-                                className="p-1.5 rounded-lg bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:text-[#9A7409] dark:hover:text-[#D4AF37]"
+                                className="p-1.5 rounded-lg bg-slate-50 dark:bg-[#081326] border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-manara-accent transition"
                                 title="تعديل الاسم"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
@@ -1957,12 +2066,16 @@ export default function FilesExamsSection({
                                     if (canCloud) {
                                       await syncFileToFirestore(nextFile);
                                     }
+                                    const updatedFiles = files.map((item) => item.id === f.id ? nextFile : item);
+                                    setFiles(updatedFiles);
+                                    writeFilesSnapshot(updatedFiles, folders);
+                                    setStatusMsg(nextVis === 'public' ? 'أصبح الملف متاحاً للجميع وتم الحفظ.' : 'أصبح الملف خاصاً بالإدارة وتم الحفظ.');
                                     loadFiles();
                                   } catch (err: any) {
                                     setStatusMsg(err?.message || 'تعذر تغيير صلاحية الملف.');
                                   }
                                 }}
-                                className="p-1.5 rounded-lg bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:text-amber-500 dark:hover:text-amber-300"
+                                className="p-1.5 rounded-lg bg-slate-50 dark:bg-[#081326] border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-amber-500 dark:hover:text-amber-300 transition"
                                 title="تبديل الصلاحية (عام/خاص)"
                               >
                                 {f.visibility === 'private' ? <Lock className="w-3.5 h-3.5" /> : <Globe className="w-3.5 h-3.5" />}
@@ -1971,30 +2084,55 @@ export default function FilesExamsSection({
                           )}
 
                           {canRemove && (
-                            <button
-                              onClick={async () => {
-                                addDeletedFileId(f.id);
-                                const canCloud = hasVerifiedFirebaseAuth();
-                                try {
-                                  try {
-                                    await apiFetch(`/api/files/${f.id}`, { method: 'DELETE' });
-                                  } catch (err: any) {
-                                    if (!canCloud) throw err;
-                                  }
-                                  if (canCloud) {
-                                    await deleteFileFromFirestore(f.id);
-                                  }
-                                  if (previewFile?.id === f.id) setPreviewFile(null);
-                                  loadFiles();
-                                } catch (err: any) {
-                                  setStatusMsg(err?.message || 'تعذر حذف الملف.');
-                                }
-                              }}
-                              className="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900 mr-auto"
-                              title="حذف"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            confirmDeleteFileId === f.id ? (
+                              <div className="flex items-center gap-1 mr-auto">
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    addDeletedFileId(f.id);
+                                    const canCloud = hasVerifiedFirebaseAuth();
+                                    try {
+                                      try {
+                                        await apiFetch(`/api/files/${f.id}`, { method: 'DELETE' });
+                                      } catch (err: any) {
+                                        if (!canCloud) throw err;
+                                      }
+                                      if (canCloud) {
+                                        await deleteFileFromFirestore(f.id);
+                                      }
+                                      const nextFiles = files.filter((item) => item.id !== f.id);
+                                      setFiles(nextFiles);
+                                      writeFilesSnapshot(nextFiles, folders);
+                                      setConfirmDeleteFileId(null);
+                                      if (previewFile?.id === f.id) setPreviewFile(null);
+                                      setStatusMsg('تم حذف الملف نهائياً من المكتبة.');
+                                      loadFiles();
+                                    } catch (err: any) {
+                                      setStatusMsg(err?.message || 'تعذر حذف الملف.');
+                                    }
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold"
+                                >
+                                  تأكيد
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteFileId(null)}
+                                  className="px-2 py-1 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[11px] font-bold"
+                                >
+                                  إلغاء
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteFileId(f.id)}
+                                className="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900 mr-auto transition"
+                                title="حذف"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )
                           )}
                         </div>
                         </div>
@@ -2143,6 +2281,9 @@ export default function FilesExamsSection({
           const q = examSearchQuery.trim().toLowerCase();
           const filteredExams = exams.filter((ex) => {
             if (examSubjectFilter !== 'الكل' && ex.subject !== examSubjectFilter) return false;
+            const hasAttempted = myAttempts.some((a) => a.examId === ex.id);
+            if (examCompletionFilter === 'pending' && hasAttempted) return false;
+            if (examCompletionFilter === 'done' && !hasAttempted) return false;
             if (!q) return true;
             return (
               String(ex.title || '').toLowerCase().includes(q) ||
@@ -2217,6 +2358,25 @@ export default function FilesExamsSection({
                   />
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
+                  {([
+                    { id: 'all', label: 'الكل' },
+                    { id: 'pending', label: 'لم أبدأها' },
+                    { id: 'done', label: 'مكتملة' },
+                  ] as const).map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => setExamCompletionFilter(st.id)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                        examCompletionFilter === st.id
+                          ? 'bg-emerald-600 text-white shadow-sm'
+                          : 'bg-slate-100 dark:bg-[#081326] text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {st.label}
+                    </button>
+                  ))}
+                  <span className="h-5 w-px bg-slate-200 dark:bg-slate-700 mx-1" />
                   {subjects.map((sub) => (
                     <button
                       key={sub}
@@ -2352,12 +2512,16 @@ export default function FilesExamsSection({
                         </div>
 
                         <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-                          {(['نموذج أ', 'نموذج ب', 'نموذج ج'] as const).map((mdl) => (
+                          {(['نموذج أ', 'نموذج ب', 'نموذج ج'] as const).map((mdl, idx) => (
                             <button
                               key={mdl}
                               type="button"
                               onClick={() => startExam(ex, mdl)}
-                              className="px-3.5 py-2 rounded-xl bg-[#D4AF37] hover:bg-[#e5c14f] text-[#0F1115] text-xs font-extrabold whitespace-nowrap transition active:scale-[0.98]"
+                              className={`px-3.5 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition active:scale-[0.98] ${
+                                idx === 0
+                                  ? 'bg-manara-accent hover:opacity-95 text-white shadow-sm'
+                                  : 'bg-slate-100 dark:bg-[#081326] border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:border-manara-accent'
+                              }`}
                             >
                               بدء ({mdl})
                             </button>

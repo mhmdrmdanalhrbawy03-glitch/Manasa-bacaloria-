@@ -4,16 +4,35 @@ import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
 import { WebSocketServer, WebSocket } from 'ws';
-import { createApiApp } from './server/api-app.ts';
+import { createApiApp, isOriginAllowed } from './server/api-app.ts';
 import { getDB, saveDB } from './server/store.ts';
 import { verifySessionToken } from './server/auth.ts';
+import { validateSafeThumbnailUrl } from './server/security.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 const app = createApiApp();
 const server = http.createServer(app);
 
+const ROOM_ID_RE = /^[a-zA-Z0-9_-]{2,80}$/;
+function sanitizeRoomId(raw: unknown, fallback = 'conv_public_study'): string {
+  const s = String(raw || '').trim();
+  return ROOM_ID_RE.test(s) ? s : fallback;
+}
+
 // Real-Time WebSocket Server for Chats, Study Groups, Notifications, and Live Competitions
-const wss = new WebSocketServer({ server, path: '/ws' });
+const wss = new WebSocketServer({
+  server,
+  path: '/ws',
+  maxPayload: 8 * 1024 * 1024,
+  verifyClient: ({ origin, req }, cb) => {
+    if (!origin) {
+      cb(true);
+      return;
+    }
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
+    cb(isOriginAllowed(origin, host), 403, 'Origin not allowed');
+  },
+});
 
 interface ClientMeta {
   ws: WebSocket;
@@ -22,6 +41,9 @@ interface ClientMeta {
   aiId?: string;
   tier?: number;
   roomId: string;
+  isAlive: boolean;
+  msgCount: number;
+  msgWindowStart: number;
 }
 
 const clients = new Set<ClientMeta>();
@@ -55,12 +77,34 @@ function broadcastRoomPresence(roomId: string) {
 }
 
 wss.on('connection', (ws) => {
-  const meta: ClientMeta = { ws, roomId: 'conv_public_study' };
+  const meta: ClientMeta = {
+    ws,
+    roomId: 'conv_public_study',
+    isAlive: true,
+    msgCount: 0,
+    msgWindowStart: Date.now(),
+  };
   clients.add(meta);
+
+  ws.on('pong', () => {
+    meta.isAlive = true;
+  });
 
   ws.on('message', (raw) => {
     try {
+      const now = Date.now();
+      if (now - meta.msgWindowStart > 5000) {
+        meta.msgWindowStart = now;
+        meta.msgCount = 0;
+      }
+      meta.msgCount += 1;
+      if (meta.msgCount > 30) {
+        ws.send(JSON.stringify({ type: 'error', message: 'تم تجاوز معدل الرسائل المسموح مؤقتاً، انتظر لحظة.' }));
+        return;
+      }
+
       const msg = JSON.parse(String(raw));
+      if (!msg || typeof msg !== 'object') return;
       if (msg.type === 'auth' && msg.token) {
         const verified = verifySessionToken(String(msg.token));
         if (verified) {
@@ -76,8 +120,9 @@ wss.on('connection', (ws) => {
           }
         }
       } else if (msg.type === 'join_room' && msg.roomId) {
+        const nextRoom = sanitizeRoomId(msg.roomId, meta.roomId);
         const prevRoom = meta.roomId;
-        meta.roomId = String(msg.roomId);
+        meta.roomId = nextRoom;
         const db = getDB();
         const history = db.messages[meta.roomId] || [];
         ws.send(JSON.stringify({ type: 'room:history', roomId: meta.roomId, messages: history.slice(-100) }));
@@ -86,7 +131,7 @@ wss.on('connection', (ws) => {
         }
         broadcastRoomPresence(meta.roomId);
       } else if (msg.type === 'typing:set' && meta.uid) {
-        const roomId = String(msg.roomId || meta.roomId);
+        const roomId = sanitizeRoomId(msg.roomId, meta.roomId);
         broadcastRoom(
           roomId,
           {
@@ -100,19 +145,28 @@ wss.on('connection', (ws) => {
         );
       } else if (msg.type === 'chat:send' && meta.uid) {
         const text = String(msg.text || '').trim();
-        const imageUrl = typeof msg.imageUrl === 'string' ? msg.imageUrl : undefined;
-        const roomId = String(msg.roomId || meta.roomId);
-        if (!text && !imageUrl && !msg.attachmentFileId) return;
+        let safeImageUrl: string | undefined;
+        if (typeof msg.imageUrl === 'string' && msg.imageUrl.trim()) {
+          const checked = validateSafeThumbnailUrl(msg.imageUrl);
+          if (checked === null) {
+            ws.send(JSON.stringify({ type: 'error', message: 'صيغة أو رابط الصورة المرفقة غير آمن.' }));
+            return;
+          }
+          safeImageUrl = checked || undefined;
+        }
+        const roomId = sanitizeRoomId(msg.roomId, meta.roomId);
+        if (!text && !safeImageUrl && !msg.attachmentFileId) return;
         const db = getDB();
         const conv = db.conversations.find((c) => c.id === roomId);
         const sender = db.users[meta.uid];
-        if (conv?.type === 'channel' && sender && sender.tier === 0) {
+        if (!sender || sender.isSuspended) return;
+        if (conv?.type === 'channel' && sender.tier === 0) {
           ws.send(JSON.stringify({ type: 'error', message: 'فقط المشرفون يمكنهم النشر في القنوات الإعلانية.' }));
           return;
         }
         const entryId =
-          typeof msg.id === 'string' && msg.id.startsWith('msg_')
-            ? msg.id.slice(0, 64)
+          typeof msg.id === 'string' && /^msg_[a-zA-Z0-9_-]{3,60}$/.test(msg.id)
+            ? msg.id
             : `msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
         if (!db.messages[roomId]) db.messages[roomId] = [];
         if (db.messages[roomId].some((m: any) => m.id === entryId)) return;
@@ -122,17 +176,17 @@ wss.on('connection', (ws) => {
           senderUid: meta.uid,
           senderName: meta.displayName || 'مستخدم',
           senderAiId: meta.aiId || '',
-          senderTier: sender?.tier ?? meta.tier ?? 0,
-          senderRoleName: sender?.roleName || undefined,
+          senderTier: sender.tier ?? meta.tier ?? 0,
+          senderRoleName: sender.roleName || undefined,
           text: text.slice(0, 2500),
-          imageUrl: imageUrl || undefined,
-          attachmentFileId: msg.attachmentFileId || null,
-          attachmentTitle: msg.attachmentTitle || null,
+          imageUrl: safeImageUrl,
+          attachmentFileId: msg.attachmentFileId ? String(msg.attachmentFileId).slice(0, 120) : null,
+          attachmentTitle: msg.attachmentTitle ? String(msg.attachmentTitle).slice(0, 180) : null,
           replyTo:
             msg.replyTo && msg.replyTo.id
               ? {
-                  id: String(msg.replyTo.id),
-                  senderName: String(msg.replyTo.senderName || ''),
+                  id: String(msg.replyTo.id).slice(0, 80),
+                  senderName: String(msg.replyTo.senderName || '').slice(0, 80),
                   text: String(msg.replyTo.text || '').slice(0, 180),
                 }
               : undefined,
@@ -216,6 +270,28 @@ wss.on('connection', (ws) => {
     broadcastRoomPresence(prevRoom);
   });
 });
+
+// Clean up disconnected WebSocket clients periodically
+const wsHeartbeat = setInterval(() => {
+  for (const c of clients) {
+    if (!c.isAlive) {
+      clients.delete(c);
+      try {
+        c.ws.terminate();
+      } catch {
+        // ignore
+      }
+      continue;
+    }
+    c.isAlive = false;
+    try {
+      c.ws.ping();
+    } catch {
+      // ignore
+    }
+  }
+}, 30_000);
+wsHeartbeat.unref?.();
 
 async function start() {
   const isProd = process.env.NODE_ENV === 'production';
