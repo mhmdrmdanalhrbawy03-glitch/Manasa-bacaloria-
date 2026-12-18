@@ -1,19 +1,26 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
   Check,
   Copy,
+  Download,
   FileText,
   GraduationCap,
   Headphones,
+  History,
   Image as ImageIcon,
   Languages,
   Layers,
   Loader2,
+  MessageSquarePlus,
   Mic,
+  PanelRightClose,
+  PanelRightOpen,
   Paperclip,
+  Pin,
   RotateCcw,
+  Search,
   Send,
   Sparkles,
   Square,
@@ -27,6 +34,7 @@ import aiStudyCompanionImg from '../assets/images/ai_study_companion_17975001689
 import type { UserProfile } from '../types';
 
 export type AiModalMode = 'central' | 'quran' | 'lesson' | 'exam';
+type ActiveWorkspaceMode = AiModalMode | 'tools';
 type StudyDepth = 'balanced' | 'simple' | 'step_by_step' | 'exam_prep' | 'practice';
 
 interface AttachedFileItem {
@@ -44,6 +52,17 @@ interface ChatMessage {
   text: string;
   attachments?: AttachedFileItem[];
   streaming?: boolean;
+  createdAt?: string;
+}
+
+interface SavedAiSession {
+  id: string;
+  title: string;
+  mode: AiModalMode;
+  subjectHint: string;
+  pinned?: boolean;
+  updatedAt: string;
+  messages: Array<{ role: 'user' | 'ai'; text: string; createdAt?: string }>;
 }
 
 interface CentralAiModalProps {
@@ -56,28 +75,124 @@ interface CentralAiModalProps {
   initialContext: string;
 }
 
-const MODE_PROMPTS: Record<AiModalMode, string[]> = {
+const AI_SESSIONS_KEY = 'manara_ai_sessions_v1';
+const MAX_SAVED_SESSIONS = 30;
+
+function readSavedSessions(): SavedAiSession[] {
+  try {
+    const raw = localStorage.getItem(AI_SESSIONS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeSavedSessions(sessions: SavedAiSession[]): void {
+  try {
+    localStorage.setItem(AI_SESSIONS_KEY, JSON.stringify(sessions.slice(0, MAX_SAVED_SESSIONS)));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+const MODE_META: Record<
+  ActiveWorkspaceMode,
+  { label: string; shortDesc: string; icon: React.ComponentType<{ className?: string }> }
+> = {
+  central: {
+    label: 'المساعد الشامل',
+    shortDesc: 'تخطيط المذاكرة، تحليل الصور والملفات، وشرح كل المواد',
+    icon: Sparkles,
+  },
+  quran: {
+    label: 'القرآن والتفسير',
+    shortDesc: 'تفسير موثوق، لطائف تدبرية، معاني مفردات وإعراب ميسر',
+    icon: BookOpen,
+  },
+  lesson: {
+    label: 'المعلم الذكي',
+    shortDesc: 'تبسيط الدروس، استخراج القوانين، وأمثلة تطبيقية واضحة',
+    icon: GraduationCap,
+  },
+  exam: {
+    label: 'مدرب الامتحانات',
+    shortDesc: 'تلميحات ذكية ومنهجية حل أسئلة الباكالوريا خطوة بخطوة',
+    icon: FileText,
+  },
+  tools: {
+    label: 'أدوات التلخيص والصوت',
+    shortDesc: 'تلخيص، بطاقات سؤال وجواب، خريطة ذهنية، نطق وترجمة',
+    icon: Layers,
+  },
+};
+
+const MODE_PROMPTS: Record<AiModalMode, Array<{ title: string; prompt: string }>> = {
   central: [
-    'نظم لي خطة مذاكرة يومية متوازنة بين القرآن ومواد الباكالوريا',
-    'حلل الصورة أو الملف المرفق واستخرج أهم الأفكار والشرح',
-    'لخص أهم قواعد التركيز والمراجعة قبل الامتحان الوطني',
+    {
+      title: 'خطة مذاكرة يومية',
+      prompt: 'نظم لي خطة مذاكرة يومية متوازنة بين القرآن ومواد الباكالوريا مع فترات راحة ذكية',
+    },
+    {
+      title: 'تحليل ملف أو صورة',
+      prompt: 'حلل الصورة أو الملف المرفق واستخرج أهم الأفكار والشرح المنظم في نقاط واضحة',
+    },
+    {
+      title: 'استعداد للامتحان الوطني',
+      prompt: 'لخص أهم قواعد التركيز والمراجعة الفعالة قبل الامتحان الوطني للثانية باكالوريا',
+    },
   ],
   quran: [
-    'ما سبب نزول هذه الآية وما أبرز لطائفها التدبرية؟',
-    'أعرب هذه الآية إعراباً واضحاً ميسراً للطلاب',
-    'اشرح معاني المفردات الصعبة في سورة الملك',
+    {
+      title: 'تفسير وتدبر آية',
+      prompt: 'ما سبب نزول هذه الآية وما أبرز لطائفها التدبرية وفق كتب التفسير الموثوقة؟',
+    },
+    {
+      title: 'إعراب واضح للطلاب',
+      prompt: 'أعرب هذه الآية إعراباً واضحاً ميسراً للطلاب مع بيان الدلالة اللغوية',
+    },
+    {
+      title: 'معاني مفردات سورة الملك',
+      prompt: 'اشرح معاني المفردات الصعبة في سورة الملك في جدول نقاط مبسط وسهل الحفظ',
+    },
   ],
   lesson: [
-    'اشرح هذا الدرس أو الملف المرفق بأسلوب مبسط مع مثال تطبيقي',
-    'حوّل هذا المفهوم إلى 5 نقاط رئيسية للحفظ السريع',
-    'ضع لي 3 أسئلة تدريبية لاختبار فهمي للدرس',
+    {
+      title: 'شرح بمثال تطبيقي',
+      prompt: 'اشرح هذا الدرس أو الملف المرفق بأسلوب مبسط مع مثال تطبيقي محلول خطوة بخطوة',
+    },
+    {
+      title: '5 نقاط للحفظ السريع',
+      prompt: 'حوّل هذا المفهوم إلى 5 نقاط رئيسية مركزة للحفظ السريع قبل الفرض',
+    },
+    {
+      title: 'اختبر فهمي',
+      prompt: 'ضع لي 3 أسئلة تدريبية متدرجة الصعوبة لاختبار فهمي للدرس مع عناصر الإجابة',
+    },
   ],
   exam: [
-    'أعطني تلميحاً ذكياً لحل السؤال في الصورة/النص دون إفساد التدريب',
-    'اشرح لي الفكرة العلمية وراء هذا السؤال خطوة بخطوة',
-    'رتب لي استراتيجية إدارة الوقت داخل قاعة الاختبار',
+    {
+      title: 'تلميح ذكي بدون حل جاهز',
+      prompt: 'أعطني تلميحاً ذكياً لحل السؤال في الصورة أو النص دون إفساد التدريب',
+    },
+    {
+      title: 'منهجية الحل خطوة بخطوة',
+      prompt: 'اشرح لي الفكرة العلمية ومنهجية حل هذا السؤال خطوة بخطوة مع التنبيه للأخطاء الشائعة',
+    },
+    {
+      title: 'إدارة الوقت داخل القاعة',
+      prompt: 'رتب لي استراتيجية عملية لإدارة الوقت وتوزيع الدرجات داخل قاعة الامتحان',
+    },
   ],
 };
+
+const QUICK_FOLLOW_UPS = [
+  'بسّط الشرح أكثر بأسلوب سهل',
+  'أعطني مثالاً تطبيقياً محلولاً',
+  'اختبرني بسؤال قصير على هذا الموضوع',
+  'لخّص الإجابة في 5 نقاط سريعة',
+] as const;
 
 const SUBJECT_FOCUS_OPTIONS = [
   'كل المواد',
@@ -154,15 +269,14 @@ function FormattedAiText({ text, streaming }: { text: string; streaming?: boolea
         return (
           <div key={`blk_${sIdx}`} className="space-y-1.5">
             {lines.map((rawLine, lIdx) => {
-              const line = rawLine.trimEnd();
-              const trimmed = line.trim();
+              const trimmed = rawLine.trimEnd().trim();
               if (!trimmed) return <div key={`sp_${lIdx}`} className="h-1" />;
               if (trimmed === '---' || trimmed === '***') {
                 return <hr key={`hr_${lIdx}`} className="my-2 border-slate-200 dark:border-slate-700" />;
               }
               if (trimmed.startsWith('### ')) {
                 return (
-                  <h4 key={`h4_${lIdx}`} className="pt-1 text-sm font-extrabold text-[#2563EB] dark:text-sky-300">
+                  <h4 key={`h4_${lIdx}`} className="pt-1.5 text-sm font-extrabold text-[#2563EB] dark:text-sky-300">
                     {renderInlineSpans(trimmed.slice(4), `h4_${sIdx}_${lIdx}`)}
                   </h4>
                 );
@@ -172,7 +286,7 @@ function FormattedAiText({ text, streaming }: { text: string; streaming?: boolea
                 return (
                   <h3
                     key={`h3_${lIdx}`}
-                    className="pt-1.5 text-sm sm:text-[15px] font-extrabold text-[#0B1F3A] dark:text-white"
+                    className="pt-2 text-sm sm:text-[15px] font-extrabold text-[#0B1F3A] dark:text-white border-b border-slate-200/70 dark:border-slate-800 pb-1"
                   >
                     {renderInlineSpans(body, `h3_${sIdx}_${lIdx}`)}
                   </h3>
@@ -181,7 +295,7 @@ function FormattedAiText({ text, streaming }: { text: string; streaming?: boolea
               const bulletMatch = trimmed.match(/^[-•*]\s+(.*)$/);
               if (bulletMatch) {
                 return (
-                  <div key={`ul_${lIdx}`} className="flex items-start gap-2 pr-1">
+                  <div key={`ul_${lIdx}`} className="flex items-start gap-2.5 pr-1">
                     <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#2563EB] dark:bg-sky-400" />
                     <span className="flex-1">{renderInlineSpans(bulletMatch[1], `ul_${sIdx}_${lIdx}`)}</span>
                   </div>
@@ -191,7 +305,7 @@ function FormattedAiText({ text, streaming }: { text: string; streaming?: boolea
               if (numMatch) {
                 return (
                   <div key={`ol_${lIdx}`} className="flex items-start gap-2 pr-1">
-                    <span className="font-mono-num shrink-0 font-extrabold text-[#2563EB] dark:text-sky-300">
+                    <span className="tabular-nums shrink-0 font-extrabold text-[#2563EB] dark:text-sky-300">
                       {numMatch[1]}
                     </span>
                     <span className="flex-1">{renderInlineSpans(numMatch[2], `ol_${sIdx}_${lIdx}`)}</span>
@@ -217,9 +331,17 @@ export default function CentralAiModal({
   initialMode,
   initialContext,
 }: CentralAiModalProps) {
-  const [mode, setMode] = useState<AiModalMode | 'tools'>(initialMode);
+  const [mode, setMode] = useState<ActiveWorkspaceMode>(initialMode);
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState<boolean>(false);
   const [subjectHint, setSubjectHint] = useState<string>('كل المواد');
   const [depth, setDepth] = useState<StudyDepth>('balanced');
+
+  // Saved conversation history state
+  const [sessions, setSessions] = useState<SavedAiSession[]>(() => readSavedSessions());
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [historySearch, setHistorySearch] = useState<string>('');
+
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [attachments, setAttachments] = useState<AttachedFileItem[]>([]);
@@ -227,10 +349,14 @@ export default function CentralAiModal({
   const [loading, setLoading] = useState(false);
   const [statusBanner, setStatusBanner] = useState('');
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
+  const [copiedTool, setCopiedTool] = useState(false);
+
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const streamAbortRef = useRef<AbortController | null>(null);
 
+  // Study Tools tab state
   const [toolText, setToolText] = useState(initialContext || '');
   const [toolAttachments, setToolAttachments] = useState<AttachedFileItem[]>([]);
   const [targetLang, setTargetLang] = useState('الإنجليزية');
@@ -244,6 +370,7 @@ export default function CentralAiModal({
     setMode(initialMode);
     if (initialContext) setToolText(initialContext);
     setStatusBanner('');
+    setSessions(readSavedSessions());
   }, [initialMode, initialContext, isOpen]);
 
   useEffect(() => {
@@ -251,12 +378,139 @@ export default function CentralAiModal({
   }, [messages, loading]);
 
   useEffect(() => {
+    if (!textareaRef.current) return;
+    textareaRef.current.style.height = 'auto';
+    textareaRef.current.style.height = `${Math.min(140, textareaRef.current.scrollHeight)}px`;
+  }, [input]);
+
+  useEffect(() => {
     return () => {
       streamAbortRef.current?.abort();
     };
   }, []);
 
+  // Persist completed conversation messages into saved sessions automatically
+  useEffect(() => {
+    if (mode === 'tools') return;
+    const finalized = messages.filter((m) => !m.streaming && m.text.trim().length > 0 && !m.text.startsWith('تنبيه:'));
+    if (finalized.length === 0) return;
+    const firstUser = finalized.find((m) => m.role === 'user');
+    if (!firstUser) return;
+
+    const sessionId = activeSessionId || `ai_s_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    if (!activeSessionId) {
+      setActiveSessionId(sessionId);
+    }
+
+    const title = firstUser.text.replace(/\s+/g, ' ').trim().slice(0, 48) || 'محادثة جديدة';
+    const compactMsgs = finalized.slice(-40).map((m) => ({
+      role: m.role,
+      text: m.text.slice(0, 6000),
+      createdAt: m.createdAt || new Date().toISOString(),
+    }));
+    const chatMode: AiModalMode = mode;
+
+    setSessions((prev) => {
+      const existing = prev.find((s) => s.id === sessionId);
+      const nextItem: SavedAiSession = {
+        id: sessionId,
+        title: existing?.title || title,
+        mode: existing?.mode || chatMode,
+        subjectHint,
+        pinned: existing?.pinned || false,
+        updatedAt: new Date().toISOString(),
+        messages: compactMsgs,
+      };
+      const rest = prev.filter((s) => s.id !== sessionId);
+      const updated = [nextItem, ...rest].slice(0, MAX_SAVED_SESSIONS);
+      writeSavedSessions(updated);
+      return updated;
+    });
+  }, [messages, activeSessionId, mode, subjectHint]);
+
+  const filteredSessions = useMemo(() => {
+    const q = historySearch.trim().toLowerCase();
+    const list = sessions.filter((s) => {
+      if (!q) return true;
+      return (
+        s.title.toLowerCase().includes(q) ||
+        s.subjectHint.toLowerCase().includes(q) ||
+        s.messages.some((m) => m.text.toLowerCase().includes(q))
+      );
+    });
+    return [...list].sort((a, b) => {
+      if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+      return b.updatedAt.localeCompare(a.updatedAt);
+    });
+  }, [sessions, historySearch]);
+
   if (!isOpen) return null;
+
+  const startNewChat = (nextMode?: AiModalMode) => {
+    streamAbortRef.current?.abort();
+    setLoading(false);
+    setActiveSessionId(null);
+    setMessages([]);
+    setAttachments([]);
+    setInput('');
+    setStatusBanner('');
+    if (nextMode) setMode(nextMode);
+    setMobileSidebarOpen(false);
+  };
+
+  const openSavedSession = (s: SavedAiSession) => {
+    streamAbortRef.current?.abort();
+    setLoading(false);
+    setActiveSessionId(s.id);
+    setMode(s.mode);
+    setSubjectHint(s.subjectHint || 'كل المواد');
+    setMessages(s.messages.map((m) => ({ role: m.role, text: m.text, createdAt: m.createdAt })));
+    setAttachments([]);
+    setStatusBanner('');
+    setMobileSidebarOpen(false);
+  };
+
+  const togglePinSession = (id: string) => {
+    setSessions((prev) => {
+      const updated = prev.map((s) => (s.id === id ? { ...s, pinned: !s.pinned } : s));
+      writeSavedSessions(updated);
+      return updated;
+    });
+  };
+
+  const deleteSavedSession = (id: string) => {
+    setSessions((prev) => {
+      const updated = prev.filter((s) => s.id !== id);
+      writeSavedSessions(updated);
+      return updated;
+    });
+    if (activeSessionId === id) {
+      setActiveSessionId(null);
+      setMessages([]);
+    }
+  };
+
+  const exportConversation = (titleText: string, content: string) => {
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${titleText.replace(/[\\/:*?"<>|]/g, '_').slice(0, 48) || 'manara-ai'}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const handleExportCurrentChat = () => {
+    if (messages.length === 0) return;
+    const text = messages
+      .filter((m) => m.text.trim())
+      .map((m) => `${m.role === 'user' ? 'الطالب' : 'المساعد الذكي'}:\n${m.text}`)
+      .join('\n\n' + '─'.repeat(28) + '\n\n');
+    const activeTitle = sessions.find((s) => s.id === activeSessionId)?.title || 'محادثة-المساعد-الذكي';
+    exportConversation(activeTitle, `${activeTitle}\n\n${text}`);
+  };
 
   const stopStreaming = () => {
     streamAbortRef.current?.abort();
@@ -267,13 +521,11 @@ export default function CentralAiModal({
 
   const addFilesToTarget = async (filesList: FileList | File[] | null, target: 'chat' | 'tools') => {
     if (!filesList || filesList.length === 0) return;
-    const filesArr = Array.from(filesList);
     const accepted: AttachedFileItem[] = [];
-    for (const file of filesArr) {
+    for (const file of Array.from(filesList)) {
       const item = await prepareAttachmentForWire(file);
       accepted.push(item);
     }
-
     if (accepted.length > 0) {
       setStatusBanner('');
       if (target === 'chat') {
@@ -318,11 +570,12 @@ export default function CentralAiModal({
     if (!overrideAttachments) setAttachments([]);
     setStatusBanner('');
 
+    const nowIso = new Date().toISOString();
     const displayUserText = text || 'يرجى فحص الملفات والصور المرفقة ومساعدتي.';
     setMessages((prev) => [
       ...prev,
-      { role: 'user', text: displayUserText, attachments: pendingAttachments },
-      { role: 'ai', text: '', streaming: true },
+      { role: 'user', text: displayUserText, attachments: pendingAttachments, createdAt: nowIso },
+      { role: 'ai', text: '', streaming: true, createdAt: nowIso },
     ]);
     setLoading(true);
 
@@ -350,7 +603,12 @@ export default function CentralAiModal({
         });
         setMessages((prev) => {
           const copy = [...prev];
-          copy[copy.length - 1] = { role: 'ai', text: res.reply || 'تمت المعالجة.', streaming: false };
+          copy[copy.length - 1] = {
+            role: 'ai',
+            text: res.reply || 'تمت المعالجة.',
+            streaming: false,
+            createdAt: new Date().toISOString(),
+          };
           return copy;
         });
       } catch (err: any) {
@@ -436,9 +694,7 @@ export default function CentralAiModal({
             if (!rawJson) continue;
             try {
               const parsed = JSON.parse(rawJson);
-              if (parsed.error) {
-                throw new Error(parsed.error);
-              }
+              if (parsed.error) throw new Error(parsed.error);
               if (typeof parsed.delta === 'string' && parsed.delta) {
                 accumulated += parsed.delta;
                 setMessages((prev) => {
@@ -457,7 +713,12 @@ export default function CentralAiModal({
                   const copy = [...prev];
                   const lastIdx = copy.length - 1;
                   if (lastIdx >= 0 && copy[lastIdx].role === 'ai') {
-                    copy[lastIdx] = { ...copy[lastIdx], text: finalReply, streaming: false };
+                    copy[lastIdx] = {
+                      ...copy[lastIdx],
+                      text: finalReply,
+                      streaming: false,
+                      createdAt: new Date().toISOString(),
+                    };
                   }
                   return copy;
                 });
@@ -508,8 +769,8 @@ export default function CentralAiModal({
     submitQuestion(lastUserMsg.text, lastUserMsg.attachments || []);
   };
 
-  const sendChat = (e: React.FormEvent) => {
-    e.preventDefault();
+  const sendChat = (e?: React.FormEvent) => {
+    e?.preventDefault();
     submitQuestion(input);
   };
 
@@ -525,7 +786,6 @@ export default function CentralAiModal({
         setTtsAudioSrc(`data:${res.mimeType};base64,${res.audioBase64}`);
       }
     } catch (err: any) {
-      setToolOutput(err.message);
       setStatusBanner(err.message);
     } finally {
       setLoading(false);
@@ -616,15 +876,180 @@ export default function CentralAiModal({
   };
 
   const copyMessage = (text: string, idx: number) => {
-    navigator.clipboard?.writeText(text);
+    navigator.clipboard?.writeText(text).catch(() => {});
     setCopiedIdx(idx);
-    setTimeout(() => setCopiedIdx(null), 1500);
+    window.setTimeout(() => setCopiedIdx(null), 1500);
   };
 
   const activeModeForPrompts: AiModalMode = mode === 'tools' ? 'central' : mode;
+  const activeModeInfo = MODE_META[mode];
+  const ActiveModeIcon = activeModeInfo.icon;
+
+  const sidebarContent = (
+    <div className="flex h-full flex-col bg-white dark:bg-[#081326] text-[#0B1F3A] dark:text-slate-100">
+      {/* Brand Header */}
+      <div className="flex items-center justify-between gap-2 px-4 py-4 border-b border-slate-200/80 dark:border-slate-800">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <img
+            src={aiStudyCompanionImg}
+            alt="المساعد الذكي"
+            className="h-9 w-9 shrink-0 rounded-xl object-cover border border-slate-200 dark:border-slate-700"
+          />
+          <div className="min-w-0">
+            <div className="text-sm font-extrabold truncate">المساعد الذكي</div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">استوديو المنارة الدراسي</div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setMobileSidebarOpen(false)}
+          className="lg:hidden p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
+          aria-label="إغلاق القائمة"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      {/* New Chat Primary Button */}
+      <div className="p-3">
+        <button
+          type="button"
+          onClick={() => startNewChat(mode === 'tools' ? 'central' : mode)}
+          className="w-full flex items-center justify-center gap-2 rounded-xl bg-manara-accent hover:opacity-95 text-white py-2.5 px-3 text-xs font-extrabold shadow-xs transition"
+        >
+          <MessageSquarePlus className="h-4 w-4" />
+          <span>محادثة جديدة</span>
+        </button>
+      </div>
+
+      {/* Organized Modes Navigation */}
+      <div className="px-3 pb-3 space-y-1 border-b border-slate-200/80 dark:border-slate-800">
+        <div className="px-2 pb-1 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+          الأوضاع التعليمية
+        </div>
+        {(['central', 'quran', 'lesson', 'exam', 'tools'] as const).map((key) => {
+          const item = MODE_META[key];
+          const Icon = item.icon;
+          const active = mode === key;
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => {
+                setMode(key);
+                setMobileSidebarOpen(false);
+              }}
+              className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                active
+                  ? 'bg-blue-50 text-[#2563EB] dark:bg-[#11264A] dark:text-sky-300'
+                  : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/[0.05]'
+              }`}
+            >
+              <Icon className="h-4 w-4 shrink-0" />
+              <span className="truncate">{item.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Saved Conversations History */}
+      <div className="flex-1 flex flex-col min-h-0 p-3 space-y-2.5">
+        <div className="flex items-center justify-between px-1">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+            <History className="h-3.5 w-3.5" />
+            <span>السجل المحفوظ ({sessions.length})</span>
+          </span>
+        </div>
+
+        <div className="relative">
+          <Search className="h-3.5 w-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            dir="auto"
+            value={historySearch}
+            onChange={(e) => setHistorySearch(e.target.value)}
+            placeholder="بحث في محادثاتك..."
+            className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0D1E3A] pr-8 pl-2.5 py-1.5 text-[11px] outline-none focus:border-[#2563EB] bidi-safe"
+          />
+        </div>
+
+        <div className="flex-1 overflow-y-auto space-y-1 pl-0.5">
+          {filteredSessions.length === 0 ? (
+            <div className="px-2 py-6 text-center text-[11px] text-slate-400">
+              {sessions.length === 0
+                ? 'ستُحفظ محادثاتك هنا تلقائياً للرجوع إليها لاحقاً.'
+                : 'لا توجد نتائج مطابقة للبحث.'}
+            </div>
+          ) : (
+            filteredSessions.map((s) => {
+              const isActive = activeSessionId === s.id && mode !== 'tools';
+              return (
+                <div
+                  key={s.id}
+                  className={`group flex items-center gap-1 rounded-xl px-2 py-1.5 transition ${
+                    isActive
+                      ? 'bg-slate-100 dark:bg-[#13284A]'
+                      : 'hover:bg-slate-50 dark:hover:bg-white/[0.04]'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => openSavedSession(s)}
+                    className="flex-1 min-w-0 text-right py-0.5"
+                  >
+                    <div className="flex items-center gap-1">
+                      {s.pinned && <Pin className="h-3 w-3 text-manara-accent shrink-0" />}
+                      <span dir="auto" className="text-[11px] font-bold truncate bidi-safe">
+                        {s.title}
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-slate-400 truncate mt-0.5">
+                      {MODE_META[s.mode]?.label || 'شامل'} · {s.messages.length} رسالة
+                    </div>
+                  </button>
+                  <div className="flex items-center gap-0.5 opacity-80 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => togglePinSession(s.id)}
+                      className={`p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-white/10 ${s.pinned ? 'text-manara-accent' : 'text-slate-400'}`}
+                      title="تثبيت"
+                    >
+                      <Pin className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteSavedSession(s.id)}
+                      className="p-1 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10"
+                      title="حذف المحادثة"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+
+      {/* Footer Quick Link */}
+      {onOpenSupport && (
+        <div className="p-3 border-t border-slate-200/80 dark:border-slate-800">
+          <button
+            type="button"
+            onClick={onOpenSupport}
+            className="w-full flex items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/[0.05] transition"
+          >
+            <Headphones className="h-3.5 w-3.5 text-manara-accent" />
+            <span>التواصل مع الدعم الفني</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-end sm:items-center justify-center p-0 sm:p-4" dir="rtl">
       <div
         onDragOver={(e) => {
           e.preventDefault();
@@ -636,486 +1061,585 @@ export default function CentralAiModal({
           setDragActive(false);
           addFilesToTarget(e.dataTransfer.files, mode === 'tools' ? 'tools' : 'chat');
         }}
-        className={`animate-modal-pop relative bg-[#F4F7FB] dark:bg-[#071225] border rounded-t-3xl sm:rounded-3xl max-w-4xl w-full h-[92vh] flex flex-col text-[#0B1F3A] dark:text-slate-100 shadow-2xl overflow-hidden transition-colors ${
+        className={`relative flex bg-[#F4F7FB] dark:bg-[#060E1E] border rounded-t-3xl sm:rounded-3xl max-w-6xl w-full h-[94vh] sm:h-[90vh] text-[#0B1F3A] dark:text-slate-100 shadow-2xl overflow-hidden transition-colors ${
           dragActive ? 'border-[#2563EB] ring-2 ring-[#2563EB]/40' : 'border-slate-200 dark:border-slate-800'
         }`}
       >
-        {/* Cohesive Royal Cobalt Study Studio Header */}
-        <div className="px-5 py-4 border-b border-white/10 bg-gradient-to-l from-[#082659] via-[#103D8B] to-[#0A2658] text-white flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <img
-              src={aiStudyCompanionImg}
-              alt="المساعد الذكي"
-              className="h-11 w-11 shrink-0 rounded-2xl object-cover border border-white/25 shadow-sm"
-            />
-            <div className="min-w-0">
-              <h2 className="font-extrabold text-sm sm:text-base truncate">
-                المساعد الذكي للدراسة والباكالوريا
-              </h2>
-              <p dir="auto" className="text-[11px] text-blue-100/80 truncate bidi-safe mt-0.5">
-                {user
-                  ? `${user.displayName} · تحليل الصور والملفات وشرح المنهج خطوة بخطوة`
-                  : 'سجل الدخول للاستفادة الكاملة من تحليل الصور والشرح التفاعلي'}
-              </p>
-            </div>
-          </div>
+        {/* Desktop Collapsible Right Sidebar */}
+        {sidebarOpen && (
+          <aside className="hidden lg:block w-72 shrink-0 border-l border-slate-200/90 dark:border-slate-800">
+            {sidebarContent}
+          </aside>
+        )}
 
-          <div className="flex items-center gap-2 shrink-0">
-            {onOpenSupport && (
+        {/* Mobile Drawer Sidebar */}
+        {mobileSidebarOpen && (
+          <div className="fixed inset-0 z-30 flex lg:hidden">
+            <div className="fixed inset-0 bg-slate-950/50" onClick={() => setMobileSidebarOpen(false)} />
+            <aside className="relative z-10 w-72 max-w-[85vw] h-full border-l border-slate-200 dark:border-slate-800 shadow-2xl">
+              {sidebarContent}
+            </aside>
+          </div>
+        )}
+
+        {/* Main Workspace Column */}
+        <div className="flex-1 flex flex-col min-w-0">
+          {/* Streamlined Single Header */}
+          <header className="px-4 sm:px-6 py-3.5 bg-white dark:bg-[#0A172D] border-b border-slate-200/90 dark:border-slate-800 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
               <button
                 type="button"
-                onClick={onOpenSupport}
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-bold text-white hover:bg-white/20 whitespace-nowrap transition"
+                onClick={() => setMobileSidebarOpen(true)}
+                className="lg:hidden p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                aria-label="فتح السجل والأوضاع"
               >
-                <Headphones className="w-3.5 h-3.5 text-sky-300" />
-                <span>الدعم الفني</span>
+                <PanelRightOpen className="h-4 w-4" />
               </button>
-            )}
-            {!user && (
               <button
-                onClick={onRequireAuth}
-                className="hidden sm:inline-flex rounded-xl bg-white px-3.5 py-1.5 text-xs font-extrabold text-[#0B1F3A] hover:bg-blue-50 whitespace-nowrap transition"
+                type="button"
+                onClick={() => setSidebarOpen((v) => !v)}
+                className="hidden lg:inline-flex p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                title={sidebarOpen ? 'إخفاء القائمة الجانبية' : 'إظهار القائمة الجانبية'}
               >
-                تسجيل الدخول
+                {sidebarOpen ? <PanelRightClose className="h-4 w-4" /> : <PanelRightOpen className="h-4 w-4" />}
               </button>
-            )}
-            {messages.length > 0 && mode !== 'tools' && (
-              <button
-                onClick={() => setMessages([])}
-                className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition"
-                title="بدء محادثة جديدة"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            )}
-            <button onClick={onClose} className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition" aria-label="إغلاق">
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
 
-        {/* Clean Underline Mode Navigation */}
-        <div className="px-5 bg-white dark:bg-[#0B1A34] border-b border-slate-200/90 dark:border-slate-800 flex gap-1 overflow-x-auto text-xs font-bold">
-          {[
-            { id: 'central', label: 'المساعد الشامل', icon: Sparkles },
-            { id: 'quran', label: 'القرآن والتفسير', icon: BookOpen },
-            { id: 'lesson', label: 'المعلم الذكي', icon: GraduationCap },
-            { id: 'exam', label: 'مدرب الامتحانات', icon: FileText },
-            { id: 'tools', label: 'أدوات التلخيص والصوت', icon: Layers },
-          ].map((m) => {
-            const Icon = m.icon;
-            const active = mode === m.id;
-            return (
-              <button
-                key={m.id}
-                onClick={() => setMode(m.id as any)}
-                className={`px-3.5 py-3 border-b-2 flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors ${
-                  active
-                    ? 'border-[#2563EB] dark:border-sky-400 text-[#2563EB] dark:text-sky-300'
-                    : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-[#0B1F3A] dark:hover:text-white'
-                }`}
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span>{m.label}</span>
-              </button>
-            );
-          })}
-        </div>
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 dark:bg-[#11264A] text-[#2563EB] dark:text-sky-300">
+                <ActiveModeIcon className="h-4.5 w-4.5" />
+              </div>
 
-        {/* Segmented Explanation Style & Subject Controls */}
-        {mode !== 'tools' && (
-          <div className="px-5 py-2.5 bg-white/80 dark:bg-[#09162D] border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5 text-[11px]">
-            <div className="flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-[#061022] p-1 overflow-x-auto">
-              {DEPTH_OPTIONS.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setDepth(opt.id)}
-                  className={`rounded-lg px-2.5 py-1 font-bold whitespace-nowrap shrink-0 transition ${
-                    depth === opt.id
-                      ? 'bg-white text-[#2563EB] shadow-xs dark:bg-[#13294D] dark:text-sky-300'
-                      : 'text-slate-600 hover:text-[#0B1F3A] dark:text-slate-400 dark:hover:text-white'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
+              <div className="min-w-0">
+                <h2 className="text-sm sm:text-base font-extrabold truncate">{activeModeInfo.label}</h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate hidden sm:block">
+                  {activeModeInfo.shortDesc}
+                </p>
+              </div>
             </div>
+
             <div className="flex items-center gap-2 shrink-0">
-              <span className="font-bold text-slate-500 dark:text-slate-400">المادة:</span>
-              <select
-                value={subjectHint}
-                onChange={(e) => setSubjectHint(e.target.value)}
-                className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-[#0B1F3A] focus:border-[#2563EB] focus:outline-none dark:border-slate-700 dark:bg-[#0D1E3A] dark:text-slate-100"
+              {!user && (
+                <button
+                  type="button"
+                  onClick={onRequireAuth}
+                  className="hidden sm:inline-flex rounded-xl bg-manara-accent px-3.5 py-2 text-xs font-extrabold text-white hover:opacity-95 whitespace-nowrap"
+                >
+                  تسجيل الدخول
+                </button>
+              )}
+              {mode !== 'tools' && messages.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleExportCurrentChat}
+                  className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                  title="تصدير المحادثة كملف نصي"
+                >
+                  <Download className="h-4 w-4" />
+                </button>
+              )}
+              {mode !== 'tools' && messages.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => startNewChat()}
+                  className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                  title="محادثة جديدة"
+                >
+                  <MessageSquarePlus className="h-4 w-4" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                aria-label="إغلاق"
               >
-                {SUBJECT_FOCUS_OPTIONS.map((sub) => (
-                  <option key={sub} value={sub}>
-                    {sub}
-                  </option>
-                ))}
-              </select>
+                <X className="h-4 w-4" />
+              </button>
             </div>
-          </div>
-        )}
+          </header>
 
-        {statusBanner && (
-          <div className="px-5 py-2 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-800 text-xs font-semibold text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
-            <span>{statusBanner}</span>
-            <button onClick={() => setStatusBanner('')} className="underline shrink-0">إغلاق</button>
-          </div>
-        )}
-
-        {mode === 'tools' ? (
-          <div className="flex-1 overflow-y-auto p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                ألصق نصاً أو أرفق ملفاً / صورة (PDF, TXT, CSV, PNG, JPG) للمعالجة الفورية
-              </span>
-              <label className="cursor-pointer px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1E3A] hover:border-[#2563EB] text-[#0B1F3A] dark:text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shadow-xs transition">
-                <Paperclip className="w-3.5 h-3.5 text-[#2563EB] dark:text-sky-400" />
-                إرفاق ملف أو صورة
-                <input
-                  type="file"
-                  multiple
-                  accept="image/*,.pdf,.txt,.md,.csv,.json"
-                  className="hidden"
-                  onChange={(e) => {
-                    addFilesToTarget(e.target.files, 'tools');
-                    e.target.value = '';
-                  }}
-                />
-              </label>
-            </div>
-
-            {toolAttachments.length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                {toolAttachments.map((att) => (
-                  <div key={att.id} className="flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1E3A] px-2.5 py-1.5 text-xs">
-                    {att.mimeType.startsWith('image/') && (
-                      <img src={att.dataUrl} alt={att.name} className="h-7 w-7 rounded object-cover" />
-                    )}
-                    <span dir="auto" className="max-w-[160px] truncate font-medium bidi-safe">{att.name}</span>
-                    <button
-                      type="button"
-                      onClick={() => setToolAttachments((prev) => prev.filter((x) => x.id !== att.id))}
-                      className="text-rose-500"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <textarea
-              rows={5}
-              value={toolText}
-              onChange={(e) => setToolText(e.target.value)}
-              placeholder="ألصق نص الدرس أو الفقرة أو الآية أو اكتب ملاحظة مع الملف المرفق..."
-              className="w-full p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1E3A] text-sm focus:border-[#2563EB] focus:outline-none shadow-xs"
-            />
-
-            <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0D1E3A] p-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  onClick={() => runSummarize('summary')}
-                  disabled={loading}
-                  className="px-3.5 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-extrabold whitespace-nowrap transition"
-                >
-                  تلخيص ذكي
-                </button>
-                <button
-                  onClick={() => runSummarize('flashcards')}
-                  disabled={loading}
-                  className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081428] hover:border-[#2563EB] text-[#0B1F3A] dark:text-white text-xs font-bold whitespace-nowrap transition"
-                >
-                  بطاقات سؤال وجواب
-                </button>
-                <button
-                  onClick={() => runSummarize('mindmap')}
-                  disabled={loading}
-                  className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081428] hover:border-[#2563EB] text-[#0B1F3A] dark:text-white text-xs font-bold whitespace-nowrap transition"
-                >
-                  خريطة ذهنية
-                </button>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  onClick={() => speakText(toolText)}
-                  disabled={loading}
-                  className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081428] hover:border-[#2563EB] text-[#0B1F3A] dark:text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition"
-                >
-                  <Volume2 className="w-3.5 h-3.5 text-[#2563EB] dark:text-sky-400" />
-                  نطق صوتي
-                </button>
-                <button
-                  onClick={toggleStt}
-                  className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition ${
-                    recording
-                      ? 'bg-rose-600 text-white'
-                      : 'border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081428] hover:border-[#2563EB] text-[#0B1F3A] dark:text-white'
-                  }`}
-                >
-                  <Mic className="w-3.5 h-3.5" />
-                  {recording ? 'إيقاف وتفريغ' : 'إملاء صوتي'}
-                </button>
-                <div className="flex items-center gap-1.5">
-                  <select
-                    value={targetLang}
-                    onChange={(e) => setTargetLang(e.target.value)}
-                    className="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold bg-slate-50 dark:bg-[#081428]"
-                  >
-                    <option value="الإنجليزية">الإنجليزية</option>
-                    <option value="الفرنسية">الفرنسية</option>
-                    <option value="التركية">التركية</option>
-                    <option value="العربية">العربية</option>
-                  </select>
+          {/* Compact Explanation Depth & Subject Bar */}
+          {mode !== 'tools' && (
+            <div className="px-4 sm:px-6 py-2.5 bg-white/80 dark:bg-[#081326] border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5 text-[11px]">
+              <div className="flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-[#0D1E3A] p-1 overflow-x-auto">
+                {DEPTH_OPTIONS.map((opt) => (
                   <button
-                    onClick={runTranslate}
-                    disabled={loading}
-                    className="px-3.5 py-2 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 dark:text-slate-950 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition"
-                  >
-                    <Languages className="w-3.5 h-3.5" />
-                    ترجمة
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {loading && (
-              <div className="flex items-center gap-2 text-xs font-bold text-[#2563EB] dark:text-sky-400">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span>جاري معالجة الطلب والملفات بالذكاء الاصطناعي...</span>
-              </div>
-            )}
-
-            {ttsAudioSrc && (
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1E3A] p-3">
-                <audio controls autoPlay src={ttsAudioSrc} className="w-full" />
-              </div>
-            )}
-
-            {toolOutput && (
-              <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1E3A] shadow-xs">
-                <FormattedAiText text={toolOutput} />
-              </div>
-            )}
-          </div>
-        ) : (
-          <>
-            <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
-              {initialContext && (
-                <div className="p-3.5 rounded-2xl bg-blue-50/80 dark:bg-[#0D2142] border border-blue-200/80 dark:border-sky-500/30 text-xs leading-relaxed">
-                  <span className="font-extrabold text-[#2563EB] dark:text-sky-300">السياق النشط: </span>
-                  <span dir="auto" className="bidi-safe text-[#0B1F3A] dark:text-slate-200">
-                    {initialContext.slice(0, 260)}{initialContext.length > 260 ? '...' : ''}
-                  </span>
-                </div>
-              )}
-
-              {messages.length === 0 && (
-                <div className="py-6 sm:py-8 space-y-6">
-                  <div className="flex flex-col items-center text-center space-y-3">
-                    <img
-                      src={aiStudyCompanionImg}
-                      alt="رفيق الدراسة الذكي"
-                      className="h-20 w-20 rounded-2xl object-cover border border-blue-200 dark:border-slate-700 shadow-md"
-                    />
-                    <div className="space-y-1">
-                      <h3 className="font-extrabold text-base sm:text-lg text-[#0B1F3A] dark:text-white">
-                        كيف يمكنني مساعدتك في دراستك الآن؟
-                      </h3>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto leading-relaxed">
-                        اسأل أي سؤال، ألصق صورة تمرين، أو أرفق ملف PDF للحصول على شرح منظم وإجابات فورية.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    {MODE_PROMPTS[activeModeForPrompts].map((q) => (
-                      <button
-                        key={q}
-                        onClick={() => submitQuestion(q)}
-                        className="group text-right p-4 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0D1E3A] hover:border-[#2563EB] dark:hover:border-sky-400 shadow-xs text-xs font-semibold leading-relaxed transition flex flex-col justify-between gap-2.5"
-                      >
-                        <span className="text-[#0B1F3A] dark:text-slate-100">{q}</span>
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#2563EB] dark:text-sky-400">
-                          <span>ابدأ بهذا السؤال</span>
-                          <ArrowLeft className="h-3 w-3 transition-transform group-hover:-translate-x-0.5" />
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {messages.map((m, i) => (
-                <div
-                  key={i}
-                  className={`flex flex-col gap-1.5 max-w-[90%] ${
-                    m.role === 'user' ? 'mr-auto items-end' : 'ml-auto items-start'
-                  }`}
-                >
-                  <div
-                    className={`p-4 rounded-2xl text-sm leading-relaxed space-y-2.5 shadow-xs ${
-                      m.role === 'user'
-                        ? 'bg-gradient-to-l from-[#1D4ED8] to-[#2563EB] text-white rounded-tl-sm whitespace-pre-wrap'
-                        : 'bg-white dark:bg-[#0D1E3A] text-[#0B1F3A] dark:text-slate-100 border border-slate-200/90 dark:border-slate-800 rounded-tr-sm'
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setDepth(opt.id)}
+                    className={`rounded-lg px-2.5 py-1 font-bold whitespace-nowrap shrink-0 transition ${
+                      depth === opt.id
+                        ? 'bg-white text-[#2563EB] shadow-xs dark:bg-[#1A355E] dark:text-sky-300'
+                        : 'text-slate-600 hover:text-[#0B1F3A] dark:text-slate-400 dark:hover:text-white'
                     }`}
                   >
-                    {m.attachments && m.attachments.length > 0 && (
-                      <div className="flex flex-wrap gap-2">
-                        {m.attachments.map((att) =>
-                          att.mimeType.startsWith('image/') ? (
-                            <img
-                              key={att.id}
-                              src={att.dataUrl}
-                              alt={att.name}
-                              className="max-h-40 rounded-xl border border-white/20 object-contain"
-                            />
-                          ) : (
-                            <div
-                              key={att.id}
-                              className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-2.5 py-1.5 text-xs"
-                            >
-                              <FileText className="w-3.5 h-3.5 text-sky-200" />
-                              <span dir="auto" className="max-w-[180px] truncate bidi-safe">{att.name}</span>
-                            </div>
-                          )
-                        )}
-                      </div>
-                    )}
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
 
-                    {m.role === 'ai' ? (
-                      <FormattedAiText text={m.text} streaming={m.streaming} />
-                    ) : (
-                      <div dir="auto" className="bidi-safe">{m.text}</div>
-                    )}
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="font-bold text-slate-500 dark:text-slate-400">المادة:</span>
+                <select
+                  value={subjectHint}
+                  onChange={(e) => setSubjectHint(e.target.value)}
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-[#0B1F3A] focus:border-[#2563EB] focus:outline-none dark:border-slate-700 dark:bg-[#0D1E3A] dark:text-slate-100"
+                >
+                  {SUBJECT_FOCUS_OPTIONS.map((sub) => (
+                    <option key={sub} value={sub}>
+                      {sub}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
+
+          {statusBanner && (
+            <div className="px-5 py-2 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-800 text-xs font-semibold text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
+              <span>{statusBanner}</span>
+              <button onClick={() => setStatusBanner('')} className="underline shrink-0">إغلاق</button>
+            </div>
+          )}
+
+          {/* TOOLS TAB: Clean 2-Column Split on Desktop */}
+          {mode === 'tools' ? (
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                {/* Input Pane */}
+                <div className="lg:col-span-6 space-y-4 bg-white dark:bg-[#0D1E3A] border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 shadow-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-extrabold">المحتوى المصدر</h3>
+                    <label className="cursor-pointer px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081326] hover:border-manara-accent text-xs font-bold flex items-center gap-1.5 transition">
+                      <Paperclip className="w-3.5 h-3.5 text-manara-accent" />
+                      إرفاق ملف / صورة
+                      <input
+                        type="file"
+                        multiple
+                        accept="image/*,.pdf,.txt,.md,.csv,.json"
+                        className="hidden"
+                        onChange={(e) => {
+                          addFilesToTarget(e.target.files, 'tools');
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
                   </div>
 
-                  {m.role === 'ai' && !m.streaming && m.text && (
-                    <div className="flex items-center gap-3.5 px-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                      <button
-                        onClick={() => copyMessage(m.text, i)}
-                        className="flex items-center gap-1 hover:text-[#2563EB] dark:hover:text-sky-400 transition"
-                      >
-                        {copiedIdx === i ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-                        <span>{copiedIdx === i ? 'تم النسخ' : 'نسخ'}</span>
-                      </button>
-                      <button
-                        onClick={() => speakText(m.text)}
-                        className="flex items-center gap-1 hover:text-[#2563EB] dark:hover:text-sky-400 transition"
-                      >
-                        <Volume2 className="w-3.5 h-3.5" />
-                        <span>استماع</span>
-                      </button>
-                      {i === messages.length - 1 && (
-                        <button
-                          onClick={regenerateLast}
-                          className="flex items-center gap-1 hover:text-[#2563EB] dark:hover:text-sky-400 transition"
-                        >
-                          <RotateCcw className="w-3.5 h-3.5" />
-                          <span>إعادة الصياغة</span>
-                        </button>
-                      )}
+                  {toolAttachments.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {toolAttachments.map((att) => (
+                        <div key={att.id} className="flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081326] px-2.5 py-1.5 text-xs">
+                          {att.mimeType.startsWith('image/') && (
+                            <img src={att.dataUrl} alt={att.name} className="h-7 w-7 rounded object-cover" />
+                          )}
+                          <span dir="auto" className="max-w-[140px] truncate font-medium bidi-safe">{att.name}</span>
+                          <button
+                            type="button"
+                            onClick={() => setToolAttachments((prev) => prev.filter((x) => x.id !== att.id))}
+                            className="text-rose-500"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
                     </div>
                   )}
-                </div>
-              ))}
 
-              {ttsAudioSrc && (
-                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1E3A] p-3">
-                  <audio controls autoPlay src={ttsAudioSrc} className="w-full" />
-                </div>
-              )}
+                  <textarea
+                    rows={7}
+                    dir="auto"
+                    value={toolText}
+                    onChange={(e) => setToolText(e.target.value)}
+                    placeholder="ألصق نص الدرس أو الفقرة أو الآية أو اكتب ملاحظتك مع الملف المرفق..."
+                    className="w-full p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081326] text-sm focus:border-manara-accent focus:outline-none bidi-safe"
+                  />
 
-              <div ref={chatEndRef} />
-            </div>
-
-            {/* Composer with Pending Attachment Previews */}
-            <form
-              onSubmit={sendChat}
-              className="p-3.5 sm:px-5 border-t border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0B1A34] space-y-2.5"
-            >
-              {attachments.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  {attachments.map((att) => (
-                    <div
-                      key={att.id}
-                      className="flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081428] px-2.5 py-1.5 text-xs"
-                    >
-                      {att.mimeType.startsWith('image/') ? (
-                        <img src={att.dataUrl} alt={att.name} className="h-8 w-8 rounded-lg object-cover" />
-                      ) : (
-                        <FileText className="w-4 h-4 text-[#2563EB] dark:text-sky-400 shrink-0" />
-                      )}
-                      <span dir="auto" className="max-w-[140px] truncate font-medium bidi-safe">{att.name}</span>
+                  <div className="space-y-2.5">
+                    <div className="grid grid-cols-3 gap-2">
                       <button
                         type="button"
-                        onClick={() => setAttachments((prev) => prev.filter((x) => x.id !== att.id))}
-                        className="text-rose-500 hover:text-rose-400"
-                        aria-label="حذف المرفق"
+                        onClick={() => runSummarize('summary')}
+                        disabled={loading}
+                        className="py-2.5 px-2 rounded-xl bg-manara-accent hover:opacity-95 text-white text-xs font-extrabold transition disabled:opacity-50"
                       >
-                        <X className="w-3.5 h-3.5" />
+                        تلخيص ذكي
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => runSummarize('flashcards')}
+                        disabled={loading}
+                        className="py-2.5 px-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081326] hover:border-manara-accent text-xs font-bold transition disabled:opacity-50"
+                      >
+                        بطاقات مراجعة
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => runSummarize('mindmap')}
+                        disabled={loading}
+                        className="py-2.5 px-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081326] hover:border-manara-accent text-xs font-bold transition disabled:opacity-50"
+                      >
+                        خريطة ذهنية
                       </button>
                     </div>
-                  ))}
-                </div>
-              )}
 
-              <div className="flex items-center gap-2">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  multiple
-                  accept="image/*,.pdf,.txt,.md,.csv,.json"
-                  className="hidden"
-                  onChange={(e) => {
-                    addFilesToTarget(e.target.files, 'chat');
-                    e.target.value = '';
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  title="إرفاق ملف أو لقطة شاشة (صور، PDF، نصوص)"
-                  className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081428] text-slate-700 dark:text-slate-200 hover:border-[#2563EB] transition shrink-0 flex items-center gap-1"
-                >
-                  <Paperclip className="w-4 h-4 text-[#2563EB] dark:text-sky-400" />
-                  <ImageIcon className="w-4 h-4 hidden sm:block text-slate-400" />
-                </button>
-                <input
-                  type="text"
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  onPaste={handlePasteInComposer}
-                  placeholder="اكتب سؤالك أو تابع الشرح أو أرفق صورة/ملفاً..."
-                  className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081428] text-sm focus:border-[#2563EB] focus:bg-white focus:outline-none dark:focus:bg-[#081428] dark:focus:border-sky-400"
-                />
-                {loading ? (
+                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                      <button
+                        type="button"
+                        onClick={() => speakText(toolText)}
+                        disabled={loading}
+                        className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081326] hover:border-manara-accent text-xs font-bold flex items-center gap-1.5 transition"
+                      >
+                        <Volume2 className="w-3.5 h-3.5 text-manara-accent" />
+                        نطق صوتي
+                      </button>
+                      <button
+                        type="button"
+                        onClick={toggleStt}
+                        className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${
+                          recording
+                            ? 'bg-rose-600 text-white'
+                            : 'border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081326] hover:border-manara-accent'
+                        }`}
+                      >
+                        <Mic className="w-3.5 h-3.5" />
+                        {recording ? 'إيقاف وتفريغ' : 'إملاء صوتي'}
+                      </button>
+                      <div className="flex items-center gap-1.5 mr-auto">
+                        <select
+                          value={targetLang}
+                          onChange={(e) => setTargetLang(e.target.value)}
+                          className="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold bg-slate-50 dark:bg-[#081326]"
+                        >
+                          <option value="الإنجليزية">الإنجليزية</option>
+                          <option value="الفرنسية">الفرنسية</option>
+                          <option value="التركية">التركية</option>
+                          <option value="العربية">العربية</option>
+                        </select>
+                        <button
+                          type="button"
+                          onClick={runTranslate}
+                          disabled={loading}
+                          className="px-3.5 py-2 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 dark:text-slate-950 text-white text-xs font-bold flex items-center gap-1.5 transition"
+                        >
+                          <Languages className="w-3.5 h-3.5" />
+                          ترجمة
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Output Pane */}
+                <div className="lg:col-span-6 space-y-4">
+                  {ttsAudioSrc && (
+                    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1E3A] p-3">
+                      <audio controls autoPlay src={ttsAudioSrc} className="w-full" />
+                    </div>
+                  )}
+
+                  <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 min-h-[280px] flex flex-col shadow-xs">
+                    <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-100 dark:border-slate-800">
+                      <h3 className="text-sm font-extrabold">النتيجة المنظمة</h3>
+                      {toolOutput && (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(toolOutput).catch(() => {});
+                              setCopiedTool(true);
+                              window.setTimeout(() => setCopiedTool(false), 1500);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-bold hover:border-manara-accent"
+                          >
+                            {copiedTool ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                            {copiedTool ? 'تم النسخ' : 'نسخ'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => exportConversation('ملخص-المنارة-الذكي', toolOutput)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-bold hover:border-manara-accent"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            حفظ
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {loading ? (
+                      <div className="flex-1 flex flex-col items-center justify-center gap-2 text-xs font-bold text-manara-accent">
+                        <Loader2 className="h-6 w-6 animate-spin" />
+                        <span>جاري معالجة الطلب والملفات...</span>
+                      </div>
+                    ) : toolOutput ? (
+                      <div className="flex-1 overflow-y-auto">
+                        <FormattedAiText text={toolOutput} />
+                      </div>
+                    ) : (
+                      <div className="flex-1 flex flex-col items-center justify-center text-center gap-2 text-xs text-slate-400 py-8">
+                        <Layers className="h-8 w-8 opacity-40" />
+                        <span>اختر إحدى الأدوات الجانبية لعرض الملخص أو البطاقات أو الخريطة الذهنية هنا.</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* Chat Thread */}
+              <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
+                {initialContext && (
+                  <div className="p-3.5 rounded-2xl bg-blue-50/80 dark:bg-[#0D2142] border border-blue-200/80 dark:border-sky-500/30 text-xs leading-relaxed">
+                    <span className="font-extrabold text-[#2563EB] dark:text-sky-300">السياق النشط: </span>
+                    <span dir="auto" className="bidi-safe text-[#0B1F3A] dark:text-slate-200">
+                      {initialContext.slice(0, 260)}{initialContext.length > 260 ? '...' : ''}
+                    </span>
+                  </div>
+                )}
+
+                {messages.length === 0 && (
+                  <div className="max-w-3xl mx-auto py-4 sm:py-8 space-y-6">
+                    <div className="flex flex-col items-center text-center space-y-3">
+                      <img
+                        src={aiStudyCompanionImg}
+                        alt="رفيق الدراسة الذكي"
+                        className="h-16 w-16 rounded-2xl object-cover border border-slate-200 dark:border-slate-700 shadow-sm"
+                      />
+                      <div className="space-y-1">
+                        <h3 className="font-extrabold text-lg sm:text-xl text-[#0B1F3A] dark:text-white">
+                          {user ? `مرحباً ${user.displayName.split(' ')[0]}، بمَ أساعدك اليوم؟` : 'كيف يمكنني مساعدتك في دراستك الآن؟'}
+                        </h3>
+                        <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-lg mx-auto leading-relaxed">
+                          اكتب سؤالك، الصق صورة تمرين، أو أرفق ملف PDF للحصول على شرح منظم. تُحفظ محادثاتك تلقائياً في القائمة الجانبية.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                      {MODE_PROMPTS[activeModeForPrompts].map((item) => (
+                        <button
+                          key={item.title}
+                          type="button"
+                          onClick={() => submitQuestion(item.prompt)}
+                          className="group text-right p-4 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0D1E3A] hover:border-manara-accent shadow-xs transition flex flex-col justify-between gap-3"
+                        >
+                          <div className="space-y-1">
+                            <div className="text-xs font-extrabold text-[#0B1F3A] dark:text-white">{item.title}</div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed line-clamp-2">
+                              {item.prompt}
+                            </div>
+                          </div>
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-manara-accent">
+                            <span>ابدأ الآن</span>
+                            <ArrowLeft className="h-3 w-3 transition-transform group-hover:-translate-x-0.5" />
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {messages.map((m, i) => {
+                  const isLastAi = m.role === 'ai' && !m.streaming && i === messages.length - 1;
+                  return (
+                    <div
+                      key={i}
+                      className={`max-w-4xl mx-auto flex flex-col gap-1.5 ${
+                        m.role === 'user' ? 'items-start' : 'items-end'
+                      }`}
+                    >
+                      <div className="text-[11px] font-bold text-slate-400 px-1">
+                        {m.role === 'user' ? 'أنت' : 'المساعد الذكي'}
+                      </div>
+                      <div
+                        className={`max-w-[92%] sm:max-w-[85%] p-4 rounded-2xl text-sm leading-relaxed space-y-2.5 shadow-xs ${
+                          m.role === 'user'
+                            ? 'bg-manara-accent text-white rounded-tr-sm whitespace-pre-wrap'
+                            : 'bg-white dark:bg-[#0D1E3A] text-[#0B1F3A] dark:text-slate-100 border border-slate-200/90 dark:border-slate-800 rounded-tl-sm'
+                        }`}
+                      >
+                        {m.attachments && m.attachments.length > 0 && (
+                          <div className="flex flex-wrap gap-2">
+                            {m.attachments.map((att) =>
+                              att.mimeType.startsWith('image/') ? (
+                                <img
+                                  key={att.id}
+                                  src={att.dataUrl}
+                                  alt={att.name}
+                                  className="max-h-44 rounded-xl border border-white/20 object-contain"
+                                />
+                              ) : (
+                                <div
+                                  key={att.id}
+                                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-2.5 py-1.5 text-xs"
+                                >
+                                  <FileText className="w-3.5 h-3.5 text-sky-200" />
+                                  <span dir="auto" className="max-w-[180px] truncate bidi-safe">{att.name}</span>
+                                </div>
+                              )
+                            )}
+                          </div>
+                        )}
+
+                        {m.role === 'ai' ? (
+                          <FormattedAiText text={m.text} streaming={m.streaming} />
+                        ) : (
+                          <div dir="auto" className="bidi-safe">{m.text}</div>
+                        )}
+                      </div>
+
+                      {m.role === 'ai' && !m.streaming && m.text && (
+                        <div className="space-y-2 max-w-[92%] sm:max-w-[85%] w-full flex flex-col items-end">
+                          <div className="flex items-center gap-3.5 px-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                            <button
+                              type="button"
+                              onClick={() => copyMessage(m.text, i)}
+                              className="flex items-center gap-1 hover:text-manara-accent transition"
+                            >
+                              {copiedIdx === i ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                              <span>{copiedIdx === i ? 'تم النسخ' : 'نسخ'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => speakText(m.text)}
+                              className="flex items-center gap-1 hover:text-manara-accent transition"
+                            >
+                              <Volume2 className="w-3.5 h-3.5" />
+                              <span>استماع</span>
+                            </button>
+                            {isLastAi && (
+                              <button
+                                type="button"
+                                onClick={regenerateLast}
+                                className="flex items-center gap-1 hover:text-manara-accent transition"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                                <span>إعادة الصياغة</span>
+                              </button>
+                            )}
+                          </div>
+
+                          {isLastAi && !loading && (
+                            <div className="flex flex-wrap justify-end gap-1.5 pt-0.5">
+                              {QUICK_FOLLOW_UPS.map((fu) => (
+                                <button
+                                  key={fu}
+                                  type="button"
+                                  onClick={() => submitQuestion(fu)}
+                                  className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1E3A] hover:border-manara-accent px-2.5 py-1 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:text-manara-accent transition"
+                                >
+                                  {fu}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+
+                {ttsAudioSrc && (
+                  <div className="max-w-4xl mx-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1E3A] p-3">
+                    <audio controls autoPlay src={ttsAudioSrc} className="w-full" />
+                  </div>
+                )}
+
+                <div ref={chatEndRef} />
+              </div>
+
+              {/* Auto-growing Composer */}
+              <form
+                onSubmit={sendChat}
+                className="p-3.5 sm:px-6 border-t border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0A172D] space-y-2.5"
+              >
+                {attachments.length > 0 && (
+                  <div className="max-w-4xl mx-auto flex flex-wrap gap-2">
+                    {attachments.map((att) => (
+                      <div
+                        key={att.id}
+                        className="flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081326] px-2.5 py-1.5 text-xs"
+                      >
+                        {att.mimeType.startsWith('image/') ? (
+                          <img src={att.dataUrl} alt={att.name} className="h-8 w-8 rounded-lg object-cover" />
+                        ) : (
+                          <FileText className="w-4 h-4 text-manara-accent shrink-0" />
+                        )}
+                        <span dir="auto" className="max-w-[140px] truncate font-medium bidi-safe">{att.name}</span>
+                        <button
+                          type="button"
+                          onClick={() => setAttachments((prev) => prev.filter((x) => x.id !== att.id))}
+                          className="text-rose-500 hover:text-rose-400"
+                          aria-label="حذف المرفق"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="max-w-4xl mx-auto flex items-end gap-2">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    multiple
+                    accept="image/*,.pdf,.txt,.md,.csv,.json"
+                    className="hidden"
+                    onChange={(e) => {
+                      addFilesToTarget(e.target.files, 'chat');
+                      e.target.value = '';
+                    }}
+                  />
                   <button
                     type="button"
-                    onClick={stopStreaming}
-                    className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    onClick={() => fileInputRef.current?.click()}
+                    title="إرفاق ملف أو لقطة شاشة (صور، PDF، نصوص)"
+                    className="h-11 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081326] text-slate-700 dark:text-slate-200 hover:border-manara-accent transition shrink-0 flex items-center gap-1"
                   >
-                    <Square className="w-3.5 h-3.5 fill-current" />
-                    <span>إيقاف</span>
+                    <Paperclip className="w-4 h-4 text-manara-accent" />
+                    <ImageIcon className="w-4 h-4 hidden sm:block text-slate-400" />
                   </button>
-                ) : (
-                  <button
-                    type="submit"
-                    disabled={!input.trim() && attachments.length === 0}
-                    className="px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white font-extrabold text-xs flex items-center gap-1.5 disabled:opacity-50 whitespace-nowrap shrink-0 transition"
-                  >
-                    <Send className="w-4 h-4" />
-                    <span>إرسال</span>
-                  </button>
-                )}
-              </div>
-            </form>
-          </>
-        )}
+                  <textarea
+                    ref={textareaRef}
+                    rows={1}
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    onPaste={handlePasteInComposer}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        sendChat();
+                      }
+                    }}
+                    placeholder="اكتب سؤالك هنا... (Enter للإرسال، Shift+Enter لسطر جديد)"
+                    className="flex-1 min-w-0 min-h-[44px] max-h-[140px] resize-none px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081326] text-sm leading-relaxed focus:border-manara-accent focus:bg-white dark:focus:bg-[#081326] focus:outline-none"
+                  />
+                  {loading ? (
+                    <button
+                      type="button"
+                      onClick={stopStreaming}
+                      className="h-11 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    >
+                      <Square className="w-3.5 h-3.5 fill-current" />
+                      <span>إيقاف</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="submit"
+                      disabled={!input.trim() && attachments.length === 0}
+                      className="h-11 px-5 rounded-xl bg-manara-accent hover:opacity-95 text-white font-extrabold text-xs flex items-center gap-1.5 disabled:opacity-50 whitespace-nowrap shrink-0 transition"
+                    >
+                      <Send className="w-4 h-4" />
+                      <span>إرسال</span>
+                    </button>
+                  )}
+                </div>
+              </form>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

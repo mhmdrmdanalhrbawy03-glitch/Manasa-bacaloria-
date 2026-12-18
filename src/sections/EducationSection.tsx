@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Award,
   BarChart3,
+  Bookmark,
   BookMarked,
   BookOpen,
   Calculator,
@@ -21,6 +22,8 @@ import {
   Image as ImageIcon,
   Layers,
   LayoutDashboard,
+  LayoutGrid,
+  List,
   ListChecks,
   MessageSquare,
   Play,
@@ -182,6 +185,29 @@ export default function EducationSection({
   const [bacTrackFilter, setBacTrackFilter] = useState('الكل');
   const [levelFilter, setLevelFilter] = useState('الكل');
   const [onlyMyCourses, setOnlyMyCourses] = useState(false);
+  const [onlySavedCourses, setOnlySavedCourses] = useState(false);
+  const [courseSort, setCourseSort] = useState<'newest' | 'popular' | 'rating' | 'progress' | 'name'>('newest');
+  const [courseListLayout, setCourseListLayout] = useState<'grid' | 'list'>('grid');
+  const [savedCourseIds, setSavedCourseIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('manara_saved_courses_v1');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+  const toggleSaveCourse = (courseId: string) => {
+    setSavedCourseIds((prev) => {
+      const next = prev.includes(courseId) ? prev.filter((id) => id !== courseId) : [courseId, ...prev];
+      try {
+        localStorage.setItem('manara_saved_courses_v1', JSON.stringify(next));
+      } catch {
+        // ignore quota errors
+      }
+      return next;
+    });
+  };
   const [selectedCourseId, setSelectedCourseId] = useState<string>('');
   const [selectedLesson, setSelectedLesson] = useState<any>(null);
   const [resolvedLessonVideoSrc, setResolvedLessonVideoSrc] = useState<string>('');
@@ -887,13 +913,14 @@ export default function EducationSection({
 
   const visibleCourses = useMemo(() => {
     const q = courseSearch.trim().toLowerCase();
-    return courses.filter((c) => {
+    const filtered = courses.filter((c) => {
       const courseSub = String(c.subject || '').trim();
       if (selectedSubjectsFilter.length > 0 && !selectedSubjectsFilter.includes(courseSub)) return false;
       if (subjectFilter !== 'الكل' && courseSub !== subjectFilter) return false;
       if (stageFilter !== 'الكل' && c.stage !== stageFilter) return false;
       if (bacTrackFilter !== 'الكل' && (c.bacTrack || 'جميع المسالك') !== bacTrackFilter) return false;
       if (levelFilter !== 'الكل' && (c.level || 'متوسط') !== levelFilter) return false;
+      if (onlySavedCourses && !savedCourseIds.includes(c.id)) return false;
       if (onlyMyCourses && user) {
         const isEnrolled = Array.isArray(c.enrolledUids) && c.enrolledUids.includes(user.uid);
         const isAuthor = c.authorUid === user.uid;
@@ -904,7 +931,28 @@ export default function EducationSection({
         .toLowerCase()
         .includes(q);
     });
-  }, [courses, courseSearch, subjectFilter, selectedSubjectsFilter, stageFilter, bacTrackFilter, levelFilter, onlyMyCourses, user]);
+
+    const getPct = (course: any) => {
+      const lessons = (Array.isArray(course?.units) ? course.units : []).flatMap((u: any) => u.lessons || []);
+      if (lessons.length === 0) return 0;
+      const done = lessons.filter((l: any) => completedLessons.includes(l.id)).length;
+      return Math.round((done / lessons.length) * 100);
+    };
+
+    const sorted = [...filtered];
+    if (courseSort === 'popular') {
+      sorted.sort((a, b) => (Array.isArray(b.enrolledUids) ? b.enrolledUids.length : 0) - (Array.isArray(a.enrolledUids) ? a.enrolledUids.length : 0));
+    } else if (courseSort === 'rating') {
+      sorted.sort((a, b) => (Number(b.ratingAvg) || 5) - (Number(a.ratingAvg) || 5));
+    } else if (courseSort === 'progress') {
+      sorted.sort((a, b) => getPct(b) - getPct(a));
+    } else if (courseSort === 'name') {
+      sorted.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'ar'));
+    } else {
+      sorted.sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+    }
+    return sorted;
+  }, [courses, courseSearch, subjectFilter, selectedSubjectsFilter, stageFilter, bacTrackFilter, levelFilter, onlyMyCourses, onlySavedCourses, savedCourseIds, courseSort, completedLessons, user]);
 
   const getCourseStats = (course: any) => {
     const units = Array.isArray(course?.units) ? course.units : [];
@@ -2651,7 +2699,72 @@ export default function EducationSection({
         {activeTab === 'courses' && (
           <div className="space-y-6">
             {courseViewMode === 'catalog' || !selectedCourse ? (
-              <div className="space-y-6">
+              <div className="space-y-5">
+                {/* Courses KPI Summary Strip */}
+                {courses.length > 0 && (() => {
+                  const totalLessonsAll = courses.reduce((sum, c) => sum + getCourseStats(c).lessonsCount, 0);
+                  const totalMinutesAll = courses.reduce((sum, c) => sum + getCourseStats(c).totalMinutes, 0);
+                  const totalHoursLabel = totalMinutesAll >= 60 ? `${(totalMinutesAll / 60).toFixed(1)} س` : `${totalMinutesAll} د`;
+                  const completedAll = courses.reduce((sum, c) => sum + getCourseStats(c).doneCount, 0);
+                  const resumeCourse = courses.find((c) => {
+                    const st = getCourseStats(c);
+                    return st.lessonsCount > 0 && st.progressPct > 0 && st.progressPct < 100;
+                  });
+
+                  return (
+                    <div className="space-y-4">
+                      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                        {[
+                          { label: 'إجمالي الكورسات', value: String(courses.length), icon: BookOpen, tone: 'text-blue-600 dark:text-sky-400 bg-blue-50 dark:bg-sky-500/10' },
+                          { label: 'إجمالي الدروس', value: String(totalLessonsAll), icon: Film, tone: 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/10' },
+                          { label: 'المحتوى التعليمي', value: totalHoursLabel, icon: Clock, tone: 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-500/10' },
+                          { label: 'دروس أنجزتها', value: `${completedAll}`, icon: CheckCircle2, tone: 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/10' },
+                        ].map((k) => {
+                          const KIcon = k.icon;
+                          return (
+                            <div key={k.label} className="rounded-2xl bg-white dark:bg-[#0D1E3A] border border-slate-200/80 dark:border-slate-800 p-4 flex items-center gap-3 shadow-xs">
+                              <div className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 ${k.tone}`}>
+                                <KIcon className="w-5 h-5" />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="text-xl font-extrabold tabular-nums text-[#0B1F3A] dark:text-white leading-tight">{k.value}</div>
+                                <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate mt-0.5">{k.label}</div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {resumeCourse && (() => {
+                        const rStats = getCourseStats(resumeCourse);
+                        return (
+                          <div className="rounded-2xl bg-gradient-to-l from-[#0B2D6B] via-[#13469E] to-[#1D4ED8] text-white p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 shadow-md">
+                            <div className="min-w-0 space-y-1.5 flex-1">
+                              <div className="text-[11px] font-bold text-sky-200">أكمل من حيث توقفت · {resumeCourse.subject || resumeCourse.stage}</div>
+                              <h3 dir="auto" className="text-base sm:text-lg font-extrabold truncate bidi-safe">{resumeCourse.title}</h3>
+                              <div className="flex items-center gap-3 text-xs text-blue-100 tabular-nums">
+                                <span>{rStats.doneCount} من {rStats.lessonsCount} درس مكتمل</span>
+                                <div className="w-32 h-1.5 rounded-full bg-white/25 overflow-hidden">
+                                  <div className="h-full bg-white rounded-full" style={{ width: `${rStats.progressPct}%` }} />
+                                </div>
+                                <span className="font-extrabold">{rStats.progressPct}%</span>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenCourse(resumeCourse)}
+                              className="px-5 py-2.5 rounded-xl bg-white hover:bg-blue-50 text-[#0B1F3A] text-xs font-extrabold flex items-center gap-2 whitespace-nowrap shadow-sm transition shrink-0"
+                            >
+                              <Play className="w-4 h-4 fill-current" />
+                              متابعة التعلم الآن
+                            </button>
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  );
+                })()}
+
                 {/* Single Clean Catalog Header & Unified Filter Bar (Zero Duplicate Controls) */}
                 <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
@@ -2659,8 +2772,8 @@ export default function EducationSection({
                       <h2 className="font-extrabold text-base sm:text-lg text-[#0B1F3A] dark:text-white">
                         دليل الكورسات والمناهج الدراسية
                       </h2>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                        {visibleCourses.length} كورس متاح · {allSubjectNames.length} مادة دراسية
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                        {visibleCourses.length} كورس معروض · {allSubjectNames.length} مادة دراسية{savedCourseIds.length > 0 ? ` · ${savedCourseIds.length} محفوظ` : ''}
                       </p>
                     </div>
 
@@ -2876,6 +2989,32 @@ export default function EducationSection({
                       ))}
                     </select>
 
+                    <select
+                      value={courseSort}
+                      onChange={(e) => setCourseSort(e.target.value as any)}
+                      aria-label="ترتيب الكورسات"
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#081428] border border-slate-200 dark:border-slate-700 text-xs font-bold text-[#0B1F3A] dark:text-slate-100"
+                    >
+                      <option value="newest">الترتيب: الأحدث</option>
+                      <option value="popular">الأكثر متابعة</option>
+                      <option value="rating">الأعلى تقييماً</option>
+                      <option value="progress">الأعلى إنجازاً</option>
+                      <option value="name">أبجدياً</option>
+                    </select>
+
+                    <button
+                      type="button"
+                      onClick={() => setOnlySavedCourses((v) => !v)}
+                      className={`px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 border inline-flex items-center gap-1.5 transition ${
+                        onlySavedCourses
+                          ? 'bg-amber-500 text-slate-950 border-amber-500'
+                          : 'bg-slate-50 dark:bg-[#081428] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-amber-400'
+                      }`}
+                    >
+                      <Bookmark className="w-3.5 h-3.5" fill={onlySavedCourses ? 'currentColor' : 'none'} />
+                      المحفوظة{savedCourseIds.length > 0 ? ` (${savedCourseIds.length})` : ''}
+                    </button>
+
                     {user && (
                       <button
                         type="button"
@@ -2890,11 +3029,31 @@ export default function EducationSection({
                       </button>
                     )}
 
+                    <div className="flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081428] p-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setCourseListLayout('grid')}
+                        className={`p-1.5 rounded-lg transition ${courseListLayout === 'grid' ? 'bg-blue-600 text-white' : 'text-slate-500 dark:text-slate-400'}`}
+                        title="عرض شبكي"
+                      >
+                        <LayoutGrid className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCourseListLayout('list')}
+                        className={`p-1.5 rounded-lg transition ${courseListLayout === 'list' ? 'bg-blue-600 text-white' : 'text-slate-500 dark:text-slate-400'}`}
+                        title="عرض قائمة"
+                      >
+                        <List className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
                     {(subjectFilter !== 'الكل' ||
                       bacTrackFilter !== 'الكل' ||
                       stageFilter !== 'الكل' ||
                       levelFilter !== 'الكل' ||
                       onlyMyCourses ||
+                      onlySavedCourses ||
                       courseSearch.trim().length > 0) && (
                       <button
                         type="button"
@@ -2905,6 +3064,7 @@ export default function EducationSection({
                           setStageFilter('الكل');
                           setLevelFilter('الكل');
                           setOnlyMyCourses(false);
+                          setOnlySavedCourses(false);
                           setCourseSearch('');
                         }}
                         className="px-3 py-2 rounded-xl text-xs font-bold text-blue-700 dark:text-sky-400 hover:underline flex items-center gap-1 whitespace-nowrap"
@@ -2940,21 +3100,26 @@ export default function EducationSection({
                     )}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                  <div className={courseListLayout === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6' : 'space-y-4'}>
                     {visibleCourses.map((c) => {
                       const stats = getCourseStats(c);
                       const isEnrolled = Boolean(user && ((c.enrolledUids || []).includes(user.uid) || c.authorUid === user.uid));
+                      const isSaved = savedCourseIds.includes(c.id);
                       const fallbackCover = pickCourseFallbackCover(c);
                       const cardCover = resolveMediaUrl(c.thumbnailUrl) || fallbackCover;
                       return (
                         <article
                           key={c.id}
-                          className="group bg-white dark:bg-[#0D1E3A] border border-slate-200/90 dark:border-slate-800 hover:border-[#2563EB] dark:hover:border-sky-400 rounded-2xl overflow-hidden flex flex-col justify-between shadow-xs hover:shadow-xl transition-all"
+                          className={`group bg-white dark:bg-[#0D1E3A] border border-slate-200/90 dark:border-slate-800 hover:border-[#2563EB] dark:hover:border-sky-400 rounded-2xl overflow-hidden shadow-xs hover:shadow-xl transition-all ${
+                            courseListLayout === 'list' ? 'flex flex-col sm:flex-row items-stretch' : 'flex flex-col justify-between'
+                          }`}
                         >
                           <button
                             type="button"
                             onClick={() => handleOpenCourse(c)}
-                            className="relative aspect-video w-full overflow-hidden bg-slate-900 text-right block focus:outline-none"
+                            className={`relative overflow-hidden bg-slate-900 text-right block focus:outline-none shrink-0 ${
+                              courseListLayout === 'list' ? 'aspect-video sm:w-64 sm:aspect-auto' : 'aspect-video w-full'
+                            }`}
                           >
                             <img
                               key={cardCover}
@@ -3048,6 +3213,19 @@ export default function EducationSection({
                                 </button>
                                 <button
                                   type="button"
+                                  onClick={() => toggleSaveCourse(c.id)}
+                                  title={isSaved ? 'إزالة من المحفوظة' : 'حفظ الكورس للمراجعة لاحقاً'}
+                                  aria-label={isSaved ? 'إزالة من المحفوظة' : 'حفظ الكورس'}
+                                  className={`p-2.5 rounded-xl border shrink-0 transition ${
+                                    isSaved
+                                      ? 'border-amber-400 bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                                      : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-300'
+                                  }`}
+                                >
+                                  <Bookmark className="w-4 h-4" fill={isSaved ? 'currentColor' : 'none'} />
+                                </button>
+                                <button
+                                  type="button"
                                   onClick={() => setShareCourseTarget(c)}
                                   title="مشاركة الكورس"
                                   aria-label="مشاركة الكورس"
@@ -3121,6 +3299,19 @@ export default function EducationSection({
                         {activeCourseStats.progressPct}%
                       </span>
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={() => toggleSaveCourse(selectedCourse.id)}
+                      className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition ${
+                        savedCourseIds.includes(selectedCourse.id)
+                          ? 'border-amber-400 bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1E3A] hover:border-amber-400 text-slate-700 dark:text-slate-200'
+                      }`}
+                    >
+                      <Bookmark className="w-3.5 h-3.5" fill={savedCourseIds.includes(selectedCourse.id) ? 'currentColor' : 'none'} />
+                      {savedCourseIds.includes(selectedCourse.id) ? 'محفوظ' : 'حفظ الكورس'}
+                    </button>
 
                     <button
                       type="button"
