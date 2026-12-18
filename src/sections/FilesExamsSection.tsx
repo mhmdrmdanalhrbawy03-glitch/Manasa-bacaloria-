@@ -255,6 +255,8 @@ export default function FilesExamsSection({
   const [questionBank, setQuestionBank] = useState<any[]>([]);
   const [attempts, setAttempts] = useState<any[]>(() => initialExamsSnapshot.attempts || []);
   const [appeals, setAppeals] = useState<any[]>([]);
+  const [examSearchQuery, setExamSearchQuery] = useState('');
+  const [examSubjectFilter, setExamSubjectFilter] = useState('الكل');
 
   // Active Exam Runner
   const [runningExam, setRunningExam] = useState<any>(null);
@@ -2125,140 +2127,250 @@ export default function FilesExamsSection({
         )}
 
         {/* TAB 2: EXAMS LIBRARY & VARIANTS */}
-        {activeTab === 'exams_list' && (
-          exams.length === 0 ? (
-            <div className="bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 rounded-2xl p-12 text-center space-y-3 shadow-sm">
-              <BookOpenCheck className="w-10 h-10 mx-auto text-[#9A7409] dark:text-[#D4AF37]/75" />
-              <div className="font-bold text-slate-900 dark:text-white text-base">لا توجد امتحانات منشورة حالياً</div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-                يمكن للمالك والمشرفين إنشاء امتحانات ذكية تدعم الصور في الأسئلة والاختيارات والمقالي مع تصحيح يدوي للمدرس.
-              </p>
-              {canManageExamsOrAppeals && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingExamId(null);
-                    setActiveTab('exam_builder');
-                  }}
-                  className="px-4 py-2.5 rounded-xl bg-[#D4AF37] text-[#0F1115] text-xs font-extrabold inline-flex items-center gap-1.5"
-                >
-                  <Plus className="w-4 h-4" />
-                  إنشاء أول امتحان الآن
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="grid md:grid-cols-2 gap-5">
-              {exams.map((ex) => {
-                const allQs = (ex.sections || []).flatMap((s: any) => s.questions || []);
-                const totalPts = allQs.reduce((sum: number, q: any) => sum + (Number(q.points) || 2), 0);
-                const hasEssayQ = allQs.some((q: any) => q.type === 'essay');
-                const hasImages = allQs.some(
-                  (q: any) =>
-                    Boolean(q.questionImageUrl) ||
-                    Boolean(q.modelAnswerImageUrl) ||
-                    (q.choiceImages && Object.keys(q.choiceImages).length > 0)
-                );
+        {activeTab === 'exams_list' && (() => {
+          const subjects = ['الكل', ...Array.from(new Set(exams.map((e) => String(e.subject || '').trim()).filter(Boolean)))];
+          const myAttempts = user ? attempts.filter((a) => !a.studentUid || a.studentUid === user.uid) : attempts;
+          const pctScores = myAttempts
+            .map((a) => {
+              const t = Number(a.totalPoints || a.maxScore || 0);
+              const s = Number(a.score ?? a.totalScore ?? 0);
+              return t > 0 ? Math.round((s / t) * 100) : null;
+            })
+            .filter((n): n is number => n !== null);
+          const avgPct = pctScores.length ? Math.round(pctScores.reduce((x, y) => x + y, 0) / pctScores.length) : 0;
+          const bestPct = pctScores.length ? Math.max(...pctScores) : 0;
 
-                return (
-                  <div
-                    key={ex.id}
-                    className="bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-800 hover:border-amber-500/60 transition-colors rounded-2xl p-5 space-y-4 shadow-sm"
+          const q = examSearchQuery.trim().toLowerCase();
+          const filteredExams = exams.filter((ex) => {
+            if (examSubjectFilter !== 'الكل' && ex.subject !== examSubjectFilter) return false;
+            if (!q) return true;
+            return (
+              String(ex.title || '').toLowerCase().includes(q) ||
+              String(ex.subject || '').toLowerCase().includes(q) ||
+              String(ex.category || '').toLowerCase().includes(q)
+            );
+          });
+
+          if (exams.length === 0) {
+            return (
+              <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-800 rounded-3xl p-12 text-center space-y-3 shadow-sm">
+                <BookOpenCheck className="w-10 h-10 mx-auto text-[#9A7409] dark:text-[#D4AF37]/75" />
+                <div className="font-bold text-slate-900 dark:text-white text-base">لا توجد امتحانات منشورة حالياً</div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                  يمكن للمالك والمشرفين إنشاء امتحانات ذكية تدعم الصور في الأسئلة والاختيارات والمقالي مع تصحيح يدوي للمدرس.
+                </p>
+                {canManageExamsOrAppeals && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingExamId(null);
+                      setActiveTab('exam_builder');
+                    }}
+                    className="px-4 py-2.5 rounded-xl bg-[#D4AF37] text-[#0F1115] text-xs font-extrabold inline-flex items-center gap-1.5"
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <div className="text-xs text-[#9A7409] dark:text-[#D4AF37] font-bold flex flex-wrap items-center gap-1.5">
-                          <span>{ex.subject}</span>
-                          <span>·</span>
-                          <span>{ex.category || 'امتحان تدريبي'}</span>
-                          <span>·</span>
-                          <span className="font-mono-num">{ex.durationMinutes} دقيقة</span>
+                    <Plus className="w-4 h-4" />
+                    إنشاء أول امتحان الآن
+                  </button>
+                )}
+              </div>
+            );
+          }
+
+          return (
+            <div className="space-y-5">
+              {/* 4-KPI Summary Strip */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                {[
+                  { label: 'إجمالي الامتحانات', value: String(exams.length), icon: BookOpenCheck, tone: 'text-blue-600 dark:text-sky-400 bg-blue-50 dark:bg-sky-500/10' },
+                  { label: 'المحاولات المكتملة', value: String(myAttempts.length), icon: ClipboardCheck, tone: 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/10' },
+                  { label: 'متوسط النتيجة', value: `${avgPct}%`, icon: Award, tone: 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-500/10' },
+                  { label: 'أعلى نتيجة', value: `${bestPct}%`, icon: Sparkles, tone: 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/10' },
+                ].map((k) => {
+                  const KIcon = k.icon;
+                  return (
+                    <div
+                      key={k.label}
+                      className="rounded-2xl bg-white dark:bg-[#0D1E3A] border border-slate-200/80 dark:border-slate-800 p-4 flex items-center gap-3 shadow-sm"
+                    >
+                      <div className={`h-11 w-11 rounded-2xl flex items-center justify-center shrink-0 ${k.tone}`}>
+                        <KIcon className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xl font-extrabold tabular-nums text-slate-900 dark:text-white leading-tight">{k.value}</div>
+                        <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate mt-0.5">{k.label}</div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Search & Subject Filters */}
+              <div className="rounded-2xl bg-white dark:bg-[#0D1E3A] border border-slate-200/80 dark:border-slate-800 p-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div className="relative flex-1 min-w-[220px]">
+                  <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={examSearchQuery}
+                    onChange={(e) => setExamSearchQuery(e.target.value)}
+                    placeholder="ابحث عن امتحان أو مادة..."
+                    className="w-full rounded-xl bg-slate-50 dark:bg-[#081326] border border-slate-200 dark:border-slate-700 pr-9 pl-3 py-2 text-xs outline-none focus:border-blue-500"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {subjects.map((sub) => (
+                    <button
+                      key={sub}
+                      type="button"
+                      onClick={() => setExamSubjectFilter(sub)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                        examSubjectFilter === sub
+                          ? 'bg-manara-accent text-white shadow-sm'
+                          : 'bg-slate-100 dark:bg-[#081326] text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {sub}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {filteredExams.length === 0 ? (
+                <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-800 rounded-2xl p-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                  لا توجد امتحانات مطابقة للبحث الحالي.
+                </div>
+              ) : (
+                <div className="grid md:grid-cols-2 gap-5">
+                  {filteredExams.map((ex) => {
+                    const allQs = (ex.sections || []).flatMap((s: any) => s.questions || []);
+                    const totalPts = allQs.reduce((sum: number, q: any) => sum + (Number(q.points) || 2), 0);
+                    const hasEssayQ = allQs.some((q: any) => q.type === 'essay');
+                    const hasImages = allQs.some(
+                      (q: any) =>
+                        Boolean(q.questionImageUrl) ||
+                        Boolean(q.modelAnswerImageUrl) ||
+                        (q.choiceImages && Object.keys(q.choiceImages).length > 0)
+                    );
+                    const exAttempts = myAttempts.filter((a) => a.examId === ex.id);
+                    const bestExPct = exAttempts.reduce((max, a) => {
+                      const t = Number(a.totalPoints || a.maxScore || totalPts || 0);
+                      const s = Number(a.score ?? a.totalScore ?? 0);
+                      return t > 0 ? Math.max(max, Math.round((s / t) * 100)) : max;
+                    }, 0);
+
+                    return (
+                      <div
+                        key={ex.id}
+                        className="group bg-white dark:bg-[#0D1E3A] border border-slate-200/80 dark:border-slate-800 hover:border-blue-500/60 dark:hover:border-sky-400/50 transition-all rounded-3xl p-5 space-y-4 shadow-sm flex flex-col justify-between"
+                      >
+                        <div className="space-y-2.5">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs text-[#9A7409] dark:text-[#D4AF37] font-bold flex flex-wrap items-center gap-1.5">
+                                <span>{ex.subject}</span>
+                                <span>·</span>
+                                <span>{ex.category || 'امتحان تدريبي'}</span>
+                                <span>·</span>
+                                <span className="tabular-nums inline-flex items-center gap-1">
+                                  <Clock className="w-3 h-3" />
+                                  {ex.durationMinutes} دقيقة
+                                </span>
+                              </div>
+                              <h3 dir="auto" className="text-lg font-extrabold text-slate-900 dark:text-white mt-1 bidi-safe">
+                                {ex.title}
+                              </h3>
+                            </div>
+
+                            {canManageExamsOrAppeals && (
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => handleEditExamInBuilder(ex)}
+                                  className="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-[#081326] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-[#D4AF37] text-xs font-bold flex items-center gap-1 whitespace-nowrap"
+                                >
+                                  <Pencil className="w-3.5 h-3.5 text-[#9A7409] dark:text-[#D4AF37]" />
+                                  تعديل
+                                </button>
+                                {confirmDeleteExamId === ex.id ? (
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteExam(ex.id)}
+                                      className="px-2.5 py-1.5 rounded-lg bg-rose-600 text-white text-[11px] font-bold"
+                                    >
+                                      تأكيد الحذف
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteExamId(null)}
+                                      className="px-2 py-1.5 rounded-lg bg-slate-200 dark:bg-white/10 text-xs"
+                                    >
+                                      إلغاء
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteExamId(ex.id)}
+                                    className="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-500/30 text-rose-600 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/60"
+                                    title="حذف الامتحان"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
+                            <span>{allQs.length} سؤال</span>
+                            <span>·</span>
+                            <span>{totalPts} درجة</span>
+                            {hasEssayQ && (
+                              <>
+                                <span>·</span>
+                                <span className="font-sans font-bold text-amber-700 dark:text-amber-300">
+                                  يتضمن مقالي
+                                </span>
+                              </>
+                            )}
+                            {hasImages && (
+                              <>
+                                <span>·</span>
+                                <span className="font-sans font-bold text-sky-700 dark:text-sky-300">
+                                  أسئلة بالصور
+                                </span>
+                              </>
+                            )}
+                          </div>
+
+                          {exAttempts.length > 0 && (
+                            <div className="inline-flex items-center gap-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 px-3 py-1.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
+                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                              <span>{exAttempts.length} محاولة · أفضل درجة {bestExPct}%</span>
+                            </div>
+                          )}
                         </div>
-                        <h3 dir="auto" className="text-lg font-extrabold text-slate-900 dark:text-white mt-1 bidi-safe">
-                          {ex.title}
-                        </h3>
-                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono-num">
-                          <span>{allQs.length} سؤال</span>
-                          <span>·</span>
-                          <span>{totalPts} درجة</span>
-                          {hasEssayQ && (
-                            <>
-                              <span>·</span>
-                              <span className="font-sans font-bold text-amber-700 dark:text-amber-300">
-                                يتضمن مقالي (تصحيح يدوي)
-                              </span>
-                            </>
-                          )}
-                          {hasImages && (
-                            <>
-                              <span>·</span>
-                              <span className="font-sans font-bold text-sky-700 dark:text-sky-300">
-                                أسئلة بالصور
-                              </span>
-                            </>
-                          )}
+
+                        <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                          {(['نموذج أ', 'نموذج ب', 'نموذج ج'] as const).map((mdl) => (
+                            <button
+                              key={mdl}
+                              type="button"
+                              onClick={() => startExam(ex, mdl)}
+                              className="px-3.5 py-2 rounded-xl bg-[#D4AF37] hover:bg-[#e5c14f] text-[#0F1115] text-xs font-extrabold whitespace-nowrap transition active:scale-[0.98]"
+                            >
+                              بدء ({mdl})
+                            </button>
+                          ))}
                         </div>
                       </div>
-
-                      {canManageExamsOrAppeals && (
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => handleEditExamInBuilder(ex)}
-                            className="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:border-[#D4AF37] text-xs font-bold flex items-center gap-1 whitespace-nowrap"
-                          >
-                            <Pencil className="w-3.5 h-3.5 text-[#9A7409] dark:text-[#D4AF37]" />
-                            تعديل
-                          </button>
-                          {confirmDeleteExamId === ex.id ? (
-                            <div className="flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteExam(ex.id)}
-                                className="px-2.5 py-1.5 rounded-lg bg-rose-600 text-white text-[11px] font-bold"
-                              >
-                                تأكيد الحذف
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteExamId(null)}
-                                className="px-2 py-1.5 rounded-lg bg-slate-200 dark:bg-white/10 text-xs"
-                              >
-                                إلغاء
-                              </button>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteExamId(ex.id)}
-                              className="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-500/30 text-rose-600 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/60"
-                              title="حذف الامتحان"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100 dark:border-white/10">
-                      {(['نموذج أ', 'نموذج ب', 'نموذج ج'] as const).map((mdl) => (
-                        <button
-                          key={mdl}
-                          type="button"
-                          onClick={() => startExam(ex, mdl)}
-                          className="px-3.5 py-2 rounded-xl bg-[#D4AF37] hover:bg-[#e5c14f] text-[#0F1115] text-xs font-extrabold whitespace-nowrap"
-                        >
-                          بدء ({mdl})
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                );
-              })}
+                    );
+                  })}
+                </div>
+              )}
             </div>
-          )
-        )}
+          );
+        })()}
 
         {/* TAB 3: EXAM RUNNER (IMAGES, TIMER, AUTO-SAVE, QUESTION MAP, REVIEW FLAG, ESSAY IMAGE UPLOAD) */}
         {activeTab === 'exam_runner' && runningExam && (

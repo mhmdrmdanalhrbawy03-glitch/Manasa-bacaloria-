@@ -36,6 +36,17 @@ import {
   syncTournamentToFirestore,
 } from '../lib/firestoreSync';
 import type { UserProfile } from '../types';
+import {
+  CAMPAIGN_STAGES,
+  MAZE_LEVELS,
+  MEMORY_LEVELS,
+  NUMBER_PUZZLES,
+  QUIZ_BANK,
+  WORD_PUZZLES,
+  generateMathProblemForLevel,
+  type CampaignStage,
+  type QuizQuestion,
+} from '../data/gamesLevels';
 
 interface GamesSectionProps {
   user: UserProfile | null;
@@ -54,6 +65,11 @@ interface LocalGameProgress {
   bestStreak: number;
   stageStars: Record<number, number>;
   mathBest: number;
+  mathBestByLevel: Record<number, number>;
+  memorySolved: number[];
+  mazeSolved: number[];
+  wordSolved: number[];
+  numSolved: number[];
   mazeUnlocked: number;
   soundEnabled: boolean;
 }
@@ -65,6 +81,11 @@ const DEFAULT_PROGRESS: LocalGameProgress = {
   bestStreak: 0,
   stageStars: {},
   mathBest: 0,
+  mathBestByLevel: {},
+  memorySolved: [],
+  mazeSolved: [],
+  wordSolved: [],
+  numSolved: [],
   mazeUnlocked: 1,
   soundEnabled: true,
 };
@@ -78,6 +99,11 @@ function loadLocalProgress(): LocalGameProgress {
       ...DEFAULT_PROGRESS,
       ...parsed,
       stageStars: parsed?.stageStars && typeof parsed.stageStars === 'object' ? parsed.stageStars : {},
+      mathBestByLevel: parsed?.mathBestByLevel && typeof parsed.mathBestByLevel === 'object' ? parsed.mathBestByLevel : {},
+      memorySolved: Array.isArray(parsed?.memorySolved) ? parsed.memorySolved : [],
+      mazeSolved: Array.isArray(parsed?.mazeSolved) ? parsed.mazeSolved : [],
+      wordSolved: Array.isArray(parsed?.wordSolved) ? parsed.wordSolved : [],
+      numSolved: Array.isArray(parsed?.numSolved) ? parsed.numSolved : [],
     };
   } catch {
     return DEFAULT_PROGRESS;
@@ -123,158 +149,88 @@ function playTone(freq: number, durationMs = 140, enabled = true, type: Oscillat
   }
 }
 
-interface QuizQuestion {
-  id: string;
-  category: string;
-  difficulty: 1 | 2 | 3;
-  mode: 'mcq' | 'tf' | 'owner' | 'ayah' | 'image' | 'sound' | 'spot_error';
-  prompt: string;
-  visualHint?: 'hexagon' | 'triangle' | 'circle';
-  choices: string[];
-  answer: string;
+interface LevelNavigatorProps {
+  total: number;
+  current: number; // 1-indexed
+  completed: number[];
+  onSelect: (level: number) => void;
+  accent?: 'blue' | 'emerald';
 }
 
-const QUIZ_BANK: QuizQuestion[] = [
-  // Level 1 — Easy Foundations
-  { id: 'q1', category: 'القرآن الكريم', difficulty: 1, mode: 'ayah', prompt: 'أكمل الآية: ﴿وَقُل رَّبِّ زِدْنِي ______﴾', choices: ['عِلْمًا', 'رِزْقًا', 'هُدًى', 'صَبْرًا'], answer: 'عِلْمًا' },
-  { id: 'q2', category: 'الرياضيات', difficulty: 1, mode: 'mcq', prompt: 'ما ناتج: 12 × 15 + 20 = ؟', choices: ['200', '180', '220', '160'], answer: '200' },
-  { id: 'q3', category: 'العلوم', difficulty: 1, mode: 'tf', prompt: 'صح أم خطأ: سرعة الصوت في الهواء أكبر من سرعة الضوء.', choices: ['خطأ', 'صح'], answer: 'خطأ' },
-  { id: 'q4', category: 'الجغرافيا', difficulty: 1, mode: 'mcq', prompt: 'ما أطول نهر في العالم؟', choices: ['نهر النيل', 'نهر الأمازون', 'نهر الفرات', 'نهر الدانوب'], answer: 'نهر النيل' },
-  { id: 'q5', category: 'اللغة الإنجليزية', difficulty: 1, mode: 'mcq', prompt: 'ما معنى كلمة "Resilience" بالعربية؟', choices: ['المرونة والقدرة على الصمود', 'التسرع', 'الجمود', 'الغموض'], answer: 'المرونة والقدرة على الصمود' },
-  { id: 'q6', category: 'التاريخ', difficulty: 1, mode: 'mcq', prompt: 'في أي عام هجري فُتحت مكة المكرمة؟', choices: ['8 هـ', '6 هـ', '10 هـ', '5 هـ'], answer: '8 هـ' },
-  { id: 'q7', category: 'القرآن الكريم', difficulty: 1, mode: 'mcq', prompt: 'كم عدد سور القرآن الكريم؟', choices: ['114 سورة', '110 سورة', '120 سورة', '112 سورة'], answer: '114 سورة' },
-  { id: 'q8', category: 'العلوم', difficulty: 1, mode: 'mcq', prompt: 'ما الرمز الكيميائي لعنصر الذهب؟', choices: ['Au', 'Ag', 'Fe', 'Cu'], answer: 'Au' },
-  { id: 'q9', category: 'اللغة العربية', difficulty: 1, mode: 'spot_error', prompt: 'اكتشف الكلمة الخاطئة إملائياً: «قرأ الطالبُ الدرسَ باجتهاداً كبيرٍ»', choices: ['باجتهاداً', 'قرأ', 'الطالبُ', 'كبيرٍ'], answer: 'باجتهاداً' },
-  { id: 'q10', category: 'تحدي الصوت', difficulty: 1, mode: 'sound', prompt: 'استمع للنغمتين وحدد أيهما أعلى تردداً (الثانية 660Hz مقابل الأولى 330Hz):', choices: ['النغمة الثانية أعلى', 'النغمة الأولى أعلى', 'متساويتان', 'لا فرق'], answer: 'النغمة الثانية أعلى' },
+function LevelNavigator({ total, current, completed, onSelect, accent = 'blue' }: LevelNavigatorProps) {
+  const [expanded, setExpanded] = useState(false);
+  const activeBg = accent === 'emerald' ? 'bg-emerald-600 text-white' : 'bg-manara-accent text-white';
+  const doneBg =
+    accent === 'emerald'
+      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35'
+      : 'bg-sky-500/15 text-blue-700 dark:text-sky-300 border-sky-500/35';
 
-  // Level 2 — Intermediate Challenge
-  { id: 'q11', category: 'من صاحب المعلومة؟', difficulty: 2, mode: 'owner', prompt: 'من العالم المسلم مؤسس علم الجبر ومؤلف كتاب «الجبر والمقابلة»؟', choices: ['الخوارزمي', 'ابن الهيثم', 'ابن سينا', 'البيروني'], answer: 'الخوارزمي' },
-  { id: 'q12', category: 'الذكاء', difficulty: 2, mode: 'mcq', prompt: 'إذا كان 3 عمال يبنون جداراً في 6 ساعات، فكم ساعة يحتاج 6 عمال؟', choices: ['3 ساعات', '12 ساعة', '6 ساعات', '4 ساعات'], answer: '3 ساعات' },
-  { id: 'q13', category: 'تحدي الصورة', difficulty: 2, mode: 'image', prompt: 'مضلع منتظم له 6 أضلاع متساوية، ما مجموع زواياه الداخلية؟', visualHint: 'hexagon', choices: ['720 درجة', '540 درجة', '360 درجة', '900 درجة'], answer: '720 درجة' },
-  { id: 'q14', category: 'الرياضيات', difficulty: 2, mode: 'mcq', prompt: 'ما قيمة مشتقة الدالة f(x) = 3x² + 5x عند x = 2؟', choices: ['17', '12', '22', '15'], answer: '17' },
-  { id: 'q15', category: 'العلوم', difficulty: 2, mode: 'mcq', prompt: 'ما الوحدة الدولية لقياس شدة التيار الكهربائي؟', choices: ['الأمبير (A)', 'الفولت (V)', 'الأوم (Ω)', 'الواط (W)'], answer: 'الأمبير (A)' },
-  { id: 'q16', category: 'القرآن الكريم', difficulty: 2, mode: 'ayah', prompt: 'أكمل الآية: ﴿إِنَّ مَعَ الْعُسْرِ ______﴾', choices: ['يُسْرًا', 'فَرَجًا', 'صَبْرًا', 'نَصْرًا'], answer: 'يُسْرًا' },
-  { id: 'q17', category: 'اللغة العربية', difficulty: 2, mode: 'mcq', prompt: 'ما جمع كلمة «عالم»؟', choices: ['علماء', 'علوم', 'معالم', 'أعلام'], answer: 'علماء' },
-  { id: 'q18', category: 'اللغة الإنجليزية', difficulty: 2, mode: 'mcq', prompt: 'Choose the correct synonym of "Persevere":', choices: ['Persist', 'Quit', 'Delay', 'Ignore'], answer: 'Persist' },
-  { id: 'q19', category: 'من صاحب المعلومة؟', difficulty: 2, mode: 'owner', prompt: 'من العالم المسلم الذي وضع أسس علم البصريات ومؤلف كتاب «المناظر»؟', choices: ['ابن الهيثم', 'الرازي', 'جابر بن حيان', 'الإدريسي'], answer: 'ابن الهيثم' },
-  { id: 'q20', category: 'تحدي الصورة', difficulty: 2, mode: 'image', prompt: 'مثلث متساوي الأضلاع، ما قياس كل زاوية داخلية فيه؟', visualHint: 'triangle', choices: ['60 درجة', '45 درجة', '90 درجة', '120 درجة'], answer: '60 درجة' },
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={current <= 1}
+            onClick={() => onSelect(Math.max(1, current - 1))}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081326] disabled:opacity-40 hover:border-blue-500"
+            aria-label="المرحلة السابقة"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+          <span className="text-xs font-extrabold tabular-nums px-2">
+            مرحلة {current} / {total}
+          </span>
+          <button
+            type="button"
+            disabled={current >= total}
+            onClick={() => onSelect(Math.min(total, current + 1))}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081326] disabled:opacity-40 hover:border-blue-500"
+            aria-label="المرحلة التالية"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+        </div>
 
-  // Level 3 — Advanced Baccalaureate Masters
-  { id: 'q21', category: 'الرياضيات', difficulty: 3, mode: 'mcq', prompt: 'ما قيمة النهاية lim(x→0) [sin(x) / x] ؟', choices: ['1', '0', '∞', 'غير معرفة'], answer: '1' },
-  { id: 'q22', category: 'العلوم', difficulty: 3, mode: 'mcq', prompt: 'ما قانون أوم الذي يربط بين التوتر (U) والمقاومة (R) والتيار (I)؟', choices: ['U = R × I', 'U = R / I', 'I = U × R', 'R = U × I'], answer: 'U = R × I' },
-  { id: 'q23', category: 'الرياضيات', difficulty: 3, mode: 'mcq', prompt: 'ما قيمة ln(e³) ؟', choices: ['3', 'e', '1', '0'], answer: '3' },
-  { id: 'q24', category: 'الذكاء', difficulty: 3, mode: 'mcq', prompt: 'متتالية: 1، 1، 2، 3، 5، 8، 13، ما الرقم التالي؟', choices: ['21', '19', '20', '24'], answer: '21' },
-  { id: 'q25', category: 'العلوم', difficulty: 3, mode: 'mcq', prompt: 'في التفاعل الكيميائي الطارد للحرارة، إشارة ΔH تكون:', choices: ['سالبة (-)', 'موجبة (+)', 'صفراً دائماً', 'متغيرة'], answer: 'سالبة (-)' },
-  { id: 'q26', category: 'التاريخ', difficulty: 3, mode: 'mcq', prompt: 'أي معركة تُعد نقطة التحول الأولى في تاريخ صدر الإسلام عام 2 هـ؟', choices: ['غزوة بدر الكبرى', 'غزوة أحد', 'فتح مكة', 'غزوة الخندق'], answer: 'غزوة بدر الكبرى' },
-  { id: 'q27', category: 'اللغة الإنجليزية', difficulty: 3, mode: 'mcq', prompt: 'If she ______ harder, she would pass the national exam.', choices: ['studied', 'studies', 'will study', 'studying'], answer: 'studied' },
-  { id: 'q28', category: 'الذكاء', difficulty: 3, mode: 'mcq', prompt: 'كم عدد المربعات في شبكة 2×2 (باحتساب المربع الكبير)؟', choices: ['5 مربعات', '4 مربعات', '6 مربعات', '3 مربعات'], answer: '5 مربعات' },
-  { id: 'q29', category: 'القرآن الكريم', difficulty: 3, mode: 'mcq', prompt: 'ما السورة التي تسمى «عروس القرآن»؟', choices: ['سورة الرحمن', 'سورة يس', 'سورة الملك', 'سورة الكهف'], answer: 'سورة الرحمن' },
-  { id: 'q30', category: 'العلوم', difficulty: 3, mode: 'tf', prompt: 'صح أم خطأ: تزداد سرعة التفاعل الكيميائي عادةً بزيادة درجة الحرارة.', choices: ['صح', 'خطأ'], answer: 'صح' },
-];
+        <button
+          type="button"
+          onClick={() => setExpanded((e) => !e)}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081326] px-2.5 py-1.5 text-[11px] font-bold hover:border-blue-500"
+        >
+          <span className="tabular-nums">مكتمل {completed.length}/{total}</span>
+          {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+        </button>
+      </div>
 
-interface CampaignStage {
-  id: number;
-  title: string;
-  subtitle: string;
-  difficulty: 1 | 2 | 3;
-  questionCount: number;
-  timePerQuestion: number;
-  xpReward: number;
-  accent: string;
-}
-
-const CAMPAIGN_STAGES: CampaignStage[] = [
-  { id: 1, title: 'المستوى 1 · بداية الرحلة', subtitle: 'أساسيات معرفية سريعة ومتنوعة', difficulty: 1, questionCount: 5, timePerQuestion: 20, xpReward: 80, accent: 'from-emerald-500 to-teal-600' },
-  { id: 2, title: 'المستوى 2 · بوابة العلوم', subtitle: 'تحديات الرياضيات والعلوم واللغة', difficulty: 1, questionCount: 6, timePerQuestion: 18, xpReward: 110, accent: 'from-sky-500 to-blue-600' },
-  { id: 3, title: 'المستوى 3 · ساحة الذكاء', subtitle: 'ألغاز منطقية وتحدي الصورة والصوت', difficulty: 2, questionCount: 6, timePerQuestion: 15, xpReward: 140, accent: 'from-blue-600 to-indigo-600' },
-  { id: 4, title: 'المستوى 4 · اختبار التركيز', subtitle: 'أسئلة متوسطة بإيقاع أسرع', difficulty: 2, questionCount: 7, timePerQuestion: 13, xpReward: 180, accent: 'from-indigo-500 to-violet-600' },
-  { id: 5, title: 'المستوى 5 · تحدي الباكالوريا', subtitle: 'مسائل متقدمة في الفيزياء والرياضيات', difficulty: 3, questionCount: 7, timePerQuestion: 12, xpReward: 220, accent: 'from-amber-500 to-orange-600' },
-  { id: 6, title: 'المستوى 6 · قمة الأبطال', subtitle: 'الاختبار الأسطوري الشامل للنخبة', difficulty: 3, questionCount: 8, timePerQuestion: 10, xpReward: 300, accent: 'from-rose-500 to-amber-500' },
-];
-
-const MEMORY_DECKS = [
-  { level: 1, label: 'سهل (4×2)', pairs: 4, symbols: ['أ', 'ب', 'ت', 'ج'], xp: 35 },
-  { level: 2, label: 'متوسط (4×3)', pairs: 6, symbols: ['أ', 'ب', 'ت', 'ج', 'ح', 'د'], xp: 55 },
-  { level: 3, label: 'متقدم (4×4)', pairs: 8, symbols: ['أ', 'ب', 'ت', 'ج', 'ح', 'د', 'ر', 'س'], xp: 85 },
-];
-
-// 0=path, 1=wall, 2=goal, 3=bonus star
-const MAZE_LEVELS: Array<{ level: number; name: string; grid: number[][]; xp: number }> = [
-  {
-    level: 1,
-    name: 'متاهة البداية (5×5)',
-    xp: 35,
-    grid: [
-      [0, 0, 1, 0, 3],
-      [1, 0, 1, 0, 1],
-      [0, 0, 0, 0, 0],
-      [0, 1, 1, 1, 0],
-      [0, 3, 0, 1, 2],
-    ],
-  },
-  {
-    level: 2,
-    name: 'ممر المعرفة (6×6)',
-    xp: 55,
-    grid: [
-      [0, 0, 0, 1, 0, 3],
-      [1, 1, 0, 1, 0, 1],
-      [3, 0, 0, 0, 0, 0],
-      [0, 1, 1, 1, 1, 0],
-      [0, 0, 3, 0, 1, 0],
-      [1, 1, 0, 0, 0, 2],
-    ],
-  },
-  {
-    level: 3,
-    name: 'برج الذكاء (7×7)',
-    xp: 85,
-    grid: [
-      [0, 0, 1, 0, 0, 0, 3],
-      [1, 0, 1, 0, 1, 1, 0],
-      [0, 0, 0, 0, 3, 0, 0],
-      [0, 1, 1, 1, 1, 0, 1],
-      [0, 3, 0, 0, 0, 0, 0],
-      [1, 1, 0, 1, 1, 1, 0],
-      [0, 0, 0, 3, 0, 0, 2],
-    ],
-  },
-];
-
-const WORD_PUZZLES = [
-  { scrambled: 'م - ل - ع - ال', answers: ['العلم', 'المعلم'], hint: 'أساس تقدم الأمم، يبدأ بـ «ال»' },
-  { scrambled: 'ة - ر - ا - ن - م - ال', answers: ['المنارة'], hint: 'اسم منصتنا التعليمية' },
-  { scrambled: 'ح - ا - ج - ن - ال', answers: ['النجاح'], hint: 'ثمرة الاجتهاد والمثابرة' },
-  { scrambled: 'ي - ر - ا - ك - ب - ال - و - ا - ا', answers: ['الباكالوريا'], hint: 'الشهادة التي نستعد لها' },
-];
-
-const NUMBER_PUZZLES = [
-  { seq: '2، 6، 12، 20، 30، ______', answer: 42, hint: 'الفارق يزيد بمقدار 2 كل مرة (+4، +6، +8، +10، +12)' },
-  { seq: '3، 6، 12، 24، 48، ______', answer: 96, hint: 'كل رقم ضعف الرقم السابق' },
-  { seq: '1، 4، 9، 16، 25، ______', answer: 36, hint: 'مربعات الأعداد الصحيحة المتتالية' },
-  { seq: '1، 1، 2، 3، 5، 8، ______', answer: 13, hint: 'متتالية فيبوناتشي (مجموع آخر رقمين)' },
-];
-
-function generateMathProblem(level: number) {
-  const max = level === 1 ? 12 : level === 2 ? 25 : 40;
-  const a = 2 + Math.floor(Math.random() * max);
-  const b = 2 + Math.floor(Math.random() * Math.min(max, 15));
-  const ops = level === 1 ? ['+', '-'] : level === 2 ? ['+', '-', '×'] : ['×', '+', '-'];
-  const op = ops[Math.floor(Math.random() * ops.length)];
-  const answer = op === '+' ? a + b : op === '-' ? Math.max(a, b) - Math.min(a, b) : a * b;
-  const text =
-    op === '-' ? `${Math.max(a, b)} − ${Math.min(a, b)} = ؟` : `${a} ${op} ${b} = ؟`;
-  const choices = new Set<number>([answer]);
-  while (choices.size < 4) {
-    const offset = (Math.floor(Math.random() * 11) - 5) * (op === '×' ? 2 : 1);
-    const candidate = answer + (offset === 0 ? 3 : offset);
-    if (candidate >= 0) choices.add(candidate);
-  }
-  return {
-    text,
-    answer,
-    choices: Array.from(choices).sort(() => Math.random() - 0.5),
-  };
+      {expanded && (
+        <div className="grid grid-cols-8 gap-1.5 rounded-2xl bg-[#F4F7FB] dark:bg-[#081326] border border-slate-200/70 dark:border-slate-800 p-2.5 max-h-44 overflow-y-auto">
+          {Array.from({ length: total }, (_, i) => i + 1).map((lv) => {
+            const isActive = lv === current;
+            const isDone = completed.includes(lv);
+            return (
+              <button
+                key={lv}
+                type="button"
+                onClick={() => {
+                  onSelect(lv);
+                  setExpanded(false);
+                }}
+                className={`h-8 rounded-lg border text-[11px] font-extrabold tabular-nums transition ${
+                  isActive
+                    ? `${activeBg} border-transparent shadow-sm`
+                    : isDone
+                      ? doneBg
+                      : 'bg-white dark:bg-[#0D1B34] border-slate-200/80 dark:border-slate-700/70 text-slate-600 dark:text-slate-300 hover:border-blue-500'
+                }`}
+              >
+                {lv}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }: GamesSectionProps) {
@@ -317,15 +273,18 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
   const [mazeSteps, setMazeSteps] = useState(0);
   const [mazeCleared, setMazeCleared] = useState(false);
 
-  // Speed Math Sprint Game
-  const [mathLevel, setMathLevel] = useState<1 | 2 | 3>(1);
+  // Campaign World Filter
+  const [selectedWorld, setSelectedWorld] = useState('الكل');
+
+  // Speed Math Sprint Game (32 Levels)
+  const [mathLevel, setMathLevel] = useState<number>(1);
   const [mathActive, setMathActive] = useState(false);
   const [mathTime, setMathTime] = useState(30);
   const [mathScore, setMathScore] = useState(0);
   const [mathCombo, setMathCombo] = useState(0);
-  const [mathProblem, setMathProblem] = useState(() => generateMathProblem(1));
+  const [mathProblem, setMathProblem] = useState(() => generateMathProblemForLevel(1));
 
-  // Word & Number multi-round puzzles
+  // Word & Number multi-round puzzles (32 each)
   const [wordIdx, setWordIdx] = useState(0);
   const [wordGuess, setWordGuess] = useState('');
   const [wordFeedback, setWordFeedback] = useState('');
@@ -377,7 +336,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
   };
 
   const initMemoryGame = (levelIndex = memLevelIdx) => {
-    const cfg = MEMORY_DECKS[levelIndex] || MEMORY_DECKS[0];
+    const cfg = MEMORY_LEVELS[levelIndex] || MEMORY_LEVELS[0];
     const deck = [...cfg.symbols, ...cfg.symbols]
       .sort(() => Math.random() - 0.5)
       .map((sym, idx) => ({ id: idx, sym, flipped: false, matched: false }));
@@ -554,17 +513,24 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
       setMathTime((t) => {
         if (t <= 1) {
           setMathActive(false);
-          if (mathScore > progress.mathBest) {
-            updateProgress((p) => ({ ...p, mathBest: mathScore }));
+          if (mathScore > 0) {
+            updateProgress((p) => ({
+              ...p,
+              mathBest: Math.max(p.mathBest, mathScore),
+              mathBestByLevel: {
+                ...p.mathBestByLevel,
+                [mathLevel]: Math.max(p.mathBestByLevel[mathLevel] || 0, mathScore),
+              },
+            }));
+            recordScoreToServer(`سباق الحساب (م${mathLevel})`, mathScore, mathScore >= 20);
           }
-          if (mathScore > 0) recordScoreToServer('سباق الحساب السريع', mathScore, mathScore >= 30);
           return 0;
         }
         return t - 1;
       });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [mathActive, mathScore]);
+  }, [mathActive, mathScore, mathLevel]);
 
   // Maze keyboard arrow support
   useEffect(() => {
@@ -604,7 +570,13 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
             const updated = prev.map((c, i) => (i === a || i === b ? { ...c, matched: true } : c));
             if (updated.every((c) => c.matched)) {
               setMemoryWon(true);
-              const cfg = MEMORY_DECKS[memLevelIdx] || MEMORY_DECKS[0];
+              const cfg = MEMORY_LEVELS[memLevelIdx] || MEMORY_LEVELS[0];
+              updateProgress((p) => ({
+                ...p,
+                memorySolved: p.memorySolved.includes(cfg.level)
+                  ? p.memorySolved
+                  : [...p.memorySolved, cfg.level],
+              }));
               recordScoreToServer(`لعبة الذاكرة (${cfg.label})`, cfg.xp, true);
             }
             return updated;
@@ -646,7 +618,13 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
       setMazeCleared(true);
       playTone(940, 260, progress.soundEnabled, 'triangle');
       const bonus = nextStars.length * 10;
-      updateProgress((p) => ({ ...p, mazeUnlocked: Math.max(p.mazeUnlocked, Math.min(MAZE_LEVELS.length, currentMaze.level + 1)) }));
+      updateProgress((p) => ({
+        ...p,
+        mazeUnlocked: Math.max(p.mazeUnlocked, Math.min(MAZE_LEVELS.length, currentMaze.level + 1)),
+        mazeSolved: p.mazeSolved.includes(currentMaze.level)
+          ? p.mazeSolved
+          : [...p.mazeSolved, currentMaze.level],
+      }));
       recordScoreToServer(currentMaze.name, currentMaze.xp + bonus, true);
     }
   };
@@ -695,7 +673,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                 نافس، ارتقِ بمستواك، واجمع النجوم
               </h1>
               <p className="text-xs sm:text-sm text-sky-100/85 leading-relaxed">
-                6 مستويات تصاعدية، سباق الحساب السريع، متاهات متعددة المراحل، وتحديات الذاكرة والمنطق مع حفظ تقدمك تلقائياً.
+                أكثر من 32 مرحلة متدرجة في كل لعبة: مسار التحديات، سباق الحساب، الذاكرة، المتاهات، وألغاز الكلمات والأرقام مع حفظ تلقائي.
               </p>
 
               {/* Level XP Progress Bar */}
@@ -714,8 +692,8 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
             </div>
 
             <div className="flex flex-wrap items-center gap-3 shrink-0">
-              <div className="rounded-2xl bg-white/10 border border-white/15 px-4 py-3 text-center min-w-[92px]">
-                <div className="text-xl font-extrabold tabular-nums text-amber-300">{totalStarsEarned}/18</div>
+              <div className="rounded-2xl bg-white/10 border border-white/15 px-4 py-3 text-center min-w-[100px]">
+                <div className="text-xl font-extrabold tabular-nums text-amber-300">{totalStarsEarned}/{CAMPAIGN_STAGES.length * 3}</div>
                 <div className="text-[11px] text-sky-100/85 flex items-center justify-center gap-1 mt-0.5">
                   <Star className="h-3 w-3 fill-amber-300 text-amber-300" />
                   النجوم
@@ -802,91 +780,120 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
           </div>
         )}
 
-        {/* TAB 1: PROGRESSIVE CAMPAIGN LEVELS */}
-        {activeTab === 'campaign' && (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
-            {CAMPAIGN_STAGES.map((stage) => {
-              const stars = progress.stageStars[stage.id] || 0;
-              const prevCleared = stage.id === 1 || (progress.stageStars[stage.id - 1] || 0) >= 1;
-              const unlocked = prevCleared;
-              return (
-                <div
-                  key={stage.id}
-                  className={`group rounded-3xl border overflow-hidden flex flex-col justify-between transition-all ${
-                    unlocked
-                      ? 'bg-white dark:bg-[#0D1B34] border-slate-200/80 dark:border-slate-800 card-interactive shadow-sm'
-                      : 'bg-slate-100/80 dark:bg-[#091224] border-slate-200/60 dark:border-slate-800/60 opacity-80'
-                  }`}
-                >
-                  <div>
-                    <div className={`h-24 bg-gradient-to-l ${stage.accent} p-5 flex items-center justify-between text-white`}>
-                      <div>
-                        <div className="text-[11px] font-semibold opacity-90">
-                          {stage.difficulty === 1 ? 'مبتدئ' : stage.difficulty === 2 ? 'متوسط' : 'متقدم'}
-                          <span aria-hidden="true"> · </span>
-                          {stage.questionCount} أسئلة
-                        </div>
-                        <h3 className="text-base font-extrabold mt-0.5">{stage.title}</h3>
-                      </div>
-                      <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/20 shrink-0">
-                        {unlocked ? <Crown className="h-5 w-5" /> : <Lock className="h-5 w-5" />}
-                      </div>
-                    </div>
-
-                    <div className="p-5 space-y-4">
-                      <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                        {stage.subtitle}
-                      </p>
-
-                      <div className="flex items-center justify-between text-xs">
-                        <div className="flex items-center gap-1" aria-label={`${stars} من 3 نجوم`}>
-                          {[1, 2, 3].map((n) => (
-                            <Star
-                              key={n}
-                              className={`h-4 w-4 ${
-                                n <= stars
-                                  ? 'text-amber-400 fill-amber-400'
-                                  : 'text-slate-300 dark:text-slate-600'
-                              }`}
-                            />
-                          ))}
-                        </div>
-                        <span className="tabular-nums font-bold text-manara-accent dark:text-sky-400">
-                          +{stage.xpReward} XP · {stage.timePerQuestion}ث/سؤال
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="px-5 pb-5">
+        {/* TAB 1: PROGRESSIVE CAMPAIGN LEVELS (32 STAGES ACROSS 5 WORLDS) */}
+        {activeTab === 'campaign' && (() => {
+          const worlds = ['الكل', ...Array.from(new Set(CAMPAIGN_STAGES.map((s) => s.world)))];
+          const clearedCount = Object.values(progress.stageStars).filter((st) => st >= 1).length;
+          const visibleStages =
+            selectedWorld === 'الكل'
+              ? CAMPAIGN_STAGES
+              : CAMPAIGN_STAGES.filter((s) => s.world === selectedWorld);
+          return (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white dark:bg-[#0D1B34] border border-slate-200/80 dark:border-slate-800 p-3">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {worlds.map((w) => (
                     <button
+                      key={w}
                       type="button"
-                      disabled={!unlocked}
-                      onClick={() => startStageRun(stage)}
-                      className={`w-full inline-flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-extrabold transition ${
-                        unlocked
-                          ? 'bg-manara-accent text-white'
-                          : 'bg-slate-200 dark:bg-slate-800 text-slate-500 cursor-not-allowed'
+                      onClick={() => setSelectedWorld(w)}
+                      className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                        selectedWorld === w
+                          ? 'bg-manara-accent text-white shadow-sm'
+                          : 'bg-slate-100 dark:bg-[#081326] text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
                       }`}
                     >
-                      {unlocked ? (
-                        <>
-                          <Play className="h-3.5 w-3.5 fill-current" />
-                          <span>{stars > 0 ? 'إعادة المستوى لتحسين النجوم' : 'ابدأ المستوى'}</span>
-                        </>
-                      ) : (
-                        <>
-                          <Lock className="h-3.5 w-3.5" />
-                          <span>أكمل المستوى {stage.id - 1} للفتح</span>
-                        </>
-                      )}
+                      {w}
                     </button>
-                  </div>
+                  ))}
                 </div>
-              );
-            })}
-          </div>
-        )}
+                <div className="text-xs font-extrabold tabular-nums text-slate-600 dark:text-slate-300 px-2">
+                  تقدمك: {clearedCount} / {CAMPAIGN_STAGES.length} مرحلة
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {visibleStages.map((stage) => {
+                  const stars = progress.stageStars[stage.id] || 0;
+                  const unlocked = stage.id === 1 || (progress.stageStars[stage.id - 1] || 0) >= 1;
+                  return (
+                    <div
+                      key={stage.id}
+                      className={`group rounded-3xl border overflow-hidden flex flex-col justify-between transition-all ${
+                        unlocked
+                          ? 'bg-white dark:bg-[#0D1B34] border-slate-200/80 dark:border-slate-800 card-interactive shadow-sm'
+                          : 'bg-slate-100/80 dark:bg-[#091224] border-slate-200/60 dark:border-slate-800/60 opacity-85'
+                      }`}
+                    >
+                      <div>
+                        <div className={`h-20 bg-gradient-to-l ${stage.accent} p-4 flex items-center justify-between text-white`}>
+                          <div className="min-w-0">
+                            <div className="text-[11px] font-semibold opacity-90">
+                              {stage.difficulty === 1 ? 'مبتدئ' : stage.difficulty === 2 ? 'متوسط' : 'متقدم'} · {stage.questionCount} أسئلة
+                            </div>
+                            <h3 className="text-sm font-extrabold mt-0.5 truncate">{stage.title}</h3>
+                          </div>
+                          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/20 shrink-0 font-extrabold text-xs tabular-nums">
+                            {unlocked ? (stars > 0 ? <Crown className="h-4 w-4" /> : stage.id) : <Lock className="h-4 w-4" />}
+                          </div>
+                        </div>
+
+                        <div className="p-4 space-y-3">
+                          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2">
+                            {stage.subtitle}
+                          </p>
+
+                          <div className="flex items-center justify-between text-[11px]">
+                            <div className="flex items-center gap-0.5" aria-label={`${stars} من 3 نجوم`}>
+                              {[1, 2, 3].map((n) => (
+                                <Star
+                                  key={n}
+                                  className={`h-3.5 w-3.5 ${
+                                    n <= stars
+                                      ? 'text-amber-400 fill-amber-400'
+                                      : 'text-slate-300 dark:text-slate-600'
+                                  }`}
+                                />
+                              ))}
+                            </div>
+                            <span className="tabular-nums font-bold text-manara-accent dark:text-sky-400">
+                              +{stage.xpReward} XP · {stage.timePerQuestion}ث
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="px-4 pb-4">
+                        <button
+                          type="button"
+                          disabled={!unlocked}
+                          onClick={() => startStageRun(stage)}
+                          className={`w-full inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-extrabold transition ${
+                            unlocked
+                              ? 'bg-manara-accent text-white'
+                              : 'bg-slate-200 dark:bg-slate-800 text-slate-500 cursor-not-allowed'
+                          }`}
+                        >
+                          {unlocked ? (
+                            <>
+                              <Play className="h-3 w-3 fill-current" />
+                              <span>{stars > 0 ? 'إعادة المرحلة' : 'ابدأ الآن'}</span>
+                            </>
+                          ) : (
+                            <>
+                              <Lock className="h-3 w-3" />
+                              <span>أكمل {stage.id - 1}</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
 
         {/* TAB 2: ACTIVE QUIZ / FREE ARENA */}
         {activeTab === 'arena' && (
@@ -984,6 +991,10 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                       {runQuestions[quizIndex].visualHint === 'triangle' ? (
                         <svg width="110" height="96" viewBox="0 0 100 90" className="text-[#2563EB] dark:text-sky-400">
                           <polygon points="50,8 92,82 8,82" fill="none" stroke="currentColor" strokeWidth="3.5" />
+                        </svg>
+                      ) : runQuestions[quizIndex].visualHint === 'square' ? (
+                        <svg width="104" height="96" viewBox="0 0 100 96" className="text-[#2563EB] dark:text-sky-400">
+                          <rect x="18" y="16" width="64" height="64" fill="none" stroke="currentColor" strokeWidth="3.5" />
                         </svg>
                       ) : (
                         <svg width="110" height="96" viewBox="0 0 100 90" className="text-[#2563EB] dark:text-sky-400">
@@ -1125,43 +1136,36 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
         {/* TAB 3: MULTI-LEVEL PUZZLES, MATH SPRINT & MAZE */}
         {activeTab === 'puzzles' && (
           <div className="grid md:grid-cols-2 gap-6">
-            {/* SPEED MATH SPRINT */}
+            {/* SPEED MATH SPRINT (32 LEVELS) */}
             <div className="rounded-3xl bg-white dark:bg-[#0D1B34] border border-slate-200/80 dark:border-slate-800 p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Calculator className="h-5 w-5 text-[#2563EB] dark:text-sky-400" />
-                  <h3 className="text-base font-extrabold">سباق الحساب السريع (30ث)</h3>
+                  <h3 className="text-base font-extrabold">سباق الحساب السريع (32 مرحلة)</h3>
                 </div>
                 <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums font-bold">
-                  أفضل نتيجة: {progress.mathBest}
+                  الأفضل: {progress.mathBestByLevel[mathLevel] || 0} (عام: {progress.mathBest})
                 </span>
               </div>
 
-              <div className="flex items-center gap-1.5">
-                {([1, 2, 3] as const).map((lv) => (
-                  <button
-                    key={lv}
-                    type="button"
-                    onClick={() => {
-                      setMathLevel(lv);
-                      setMathActive(false);
-                      setMathProblem(generateMathProblem(lv));
-                    }}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                      mathLevel === lv
-                        ? 'bg-manara-accent text-white'
-                        : 'bg-slate-100 dark:bg-[#081326] text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    مستوى {lv}
-                  </button>
-                ))}
-              </div>
+              <LevelNavigator
+                total={32}
+                current={mathLevel}
+                completed={Object.keys(progress.mathBestByLevel).map(Number).filter((k) => (progress.mathBestByLevel[k] || 0) >= 15)}
+                onSelect={(lv) => {
+                  setMathLevel(lv);
+                  setMathActive(false);
+                  setMathProblem(generateMathProblemForLevel(lv));
+                }}
+              />
 
               {!mathActive ? (
                 <div className="rounded-2xl bg-[#F4F7FB] dark:bg-[#081326] p-6 text-center space-y-3">
                   <div className="text-sm font-bold">
-                    {mathScore > 0 ? `أحسنت! نتيجتك الأخيرة: ${mathScore} نقطة` : 'أجب عن أكبر عدد من العمليات قبل انتهاء الوقت'}
+                    {mathScore > 0 ? `أحسنت! نتيجتك الأخيرة: ${mathScore} نقطة` : `المرحلة ${mathLevel}: أجب عن أكبر عدد من العمليات خلال 30 ثانية`}
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {mathLevel <= 8 ? 'العمليات: جمع وطرح' : mathLevel <= 20 ? 'العمليات: جمع وطرح وضرب' : 'العمليات: جمع وطرح وضرب وقسمة'}
                   </div>
                   <button
                     type="button"
@@ -1169,12 +1173,12 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                       setMathScore(0);
                       setMathCombo(0);
                       setMathTime(30);
-                      setMathProblem(generateMathProblem(mathLevel));
+                      setMathProblem(generateMathProblemForLevel(mathLevel));
                       setMathActive(true);
                     }}
                     className="rounded-xl bg-manara-accent px-6 py-2.5 text-xs font-extrabold text-white"
                   >
-                    بدء السباق الآن
+                    بدء المرحلة {mathLevel}
                   </button>
                 </div>
               ) : (
@@ -1198,7 +1202,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                         onClick={() => {
                           if (val === mathProblem.answer) {
                             const nextCombo = mathCombo + 1;
-                            const pts = 5 * mathLevel * (nextCombo >= 3 ? 2 : 1);
+                            const pts = (5 + Math.floor(mathLevel / 2)) * (nextCombo >= 3 ? 2 : 1);
                             playTone(700 + Math.min(200, nextCombo * 25), 90, progress.soundEnabled);
                             setMathScore((s) => s + pts);
                             setMathCombo(nextCombo);
@@ -1206,7 +1210,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                             playTone(190, 120, progress.soundEnabled);
                             setMathCombo(0);
                           }
-                          setMathProblem(generateMathProblem(mathLevel));
+                          setMathProblem(generateMathProblemForLevel(mathLevel));
                         }}
                         className="rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#081326] hover:border-[#2563EB] py-3 text-base font-extrabold tabular-nums transition active:scale-95"
                       >
@@ -1218,12 +1222,12 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
               )}
             </div>
 
-            {/* MULTI-LEVEL MEMORY MATCH */}
+            {/* MULTI-LEVEL MEMORY MATCH (32 LEVELS) */}
             <div className="rounded-3xl bg-white dark:bg-[#0D1B34] border border-slate-200/80 dark:border-slate-800 p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Brain className="h-5 w-5 text-emerald-500" />
-                  <h3 className="text-base font-extrabold">لعبة الذاكرة العربية</h3>
+                  <h3 className="text-base font-extrabold">لعبة الذاكرة (32 مرحلة)</h3>
                 </div>
                 <div className="flex items-center gap-2 text-xs tabular-nums">
                   <span>الحركات: {memoryMoves}</span>
@@ -1238,33 +1242,25 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5">
-                {MEMORY_DECKS.map((d, i) => (
-                  <button
-                    key={d.level}
-                    type="button"
-                    onClick={() => {
-                      setMemLevelIdx(i);
-                      initMemoryGame(i);
-                    }}
-                    className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
-                      memLevelIdx === i
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-slate-100 dark:bg-[#081326] text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    {d.label}
-                  </button>
-                ))}
-              </div>
+              <LevelNavigator
+                total={MEMORY_LEVELS.length}
+                current={memLevelIdx + 1}
+                completed={progress.memorySolved}
+                accent="emerald"
+                onSelect={(lv) => {
+                  const idx = lv - 1;
+                  setMemLevelIdx(idx);
+                  initMemoryGame(idx);
+                }}
+              />
 
-              <div className="grid grid-cols-4 gap-2">
+              <div className={`grid gap-2 ${MEMORY_LEVELS[memLevelIdx]?.cols === 5 ? 'grid-cols-5' : 'grid-cols-4'}`}>
                 {memoryCards.map((c, idx) => (
                   <button
                     key={c.id}
                     type="button"
                     onClick={() => flipMemoryCard(idx)}
-                    className={`h-14 rounded-xl text-xl font-extrabold transition-all active:scale-95 ${
+                    className={`h-12 sm:h-14 rounded-xl text-lg sm:text-xl font-extrabold transition-all active:scale-95 ${
                       c.matched
                         ? 'bg-emerald-500 text-white'
                         : c.flipped
@@ -1278,13 +1274,25 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
               </div>
 
               {memoryWon && (
-                <div className="text-center text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
-                  رائع! أكملت المستوى في {memoryMoves} حركة وحصلت على +{MEMORY_DECKS[memLevelIdx].xp} XP
+                <div className="flex flex-wrap items-center justify-center gap-3 text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
+                  <span>رائع! أكملت المرحلة في {memoryMoves} حركة (+{MEMORY_LEVELS[memLevelIdx].xp} XP)</span>
+                  {memLevelIdx + 1 < MEMORY_LEVELS.length && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMemLevelIdx(memLevelIdx + 1);
+                        initMemoryGame(memLevelIdx + 1);
+                      }}
+                      className="underline"
+                    >
+                      المرحلة التالية
+                    </button>
+                  )}
                 </div>
               )}
             </div>
 
-            {/* MULTI-LEVEL INTERACTIVE MAZE */}
+            {/* MULTI-LEVEL INTERACTIVE MAZE (32 GUARANTEED-SOLVABLE MAZES) */}
             <div className="rounded-3xl bg-white dark:bg-[#0D1B34] border border-slate-200/80 dark:border-slate-800 p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-base font-extrabold">{currentMaze.name}</h3>
@@ -1301,22 +1309,12 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5">
-                {MAZE_LEVELS.map((mz, idx) => (
-                  <button
-                    key={mz.level}
-                    type="button"
-                    onClick={() => resetMaze(idx)}
-                    className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
-                      mazeIdx === idx
-                        ? 'bg-manara-accent text-white'
-                        : 'bg-slate-100 dark:bg-[#081326] text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    متاهة {mz.level}
-                  </button>
-                ))}
-              </div>
+              <LevelNavigator
+                total={MAZE_LEVELS.length}
+                current={mazeIdx + 1}
+                completed={progress.mazeSolved}
+                onSelect={(lv) => resetMaze(lv - 1)}
+              />
 
               <div
                 className="grid gap-1 mx-auto w-fit"
@@ -1326,10 +1324,16 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                   row.map((cell, c) => {
                     const isPlayer = mazePlayer.r === r && mazePlayer.c === c;
                     const starPicked = collectedStars.includes(`${r}-${c}`);
+                    const cellSize =
+                      currentMaze.size >= 9
+                        ? 'h-7 w-7 sm:h-8 sm:w-8 text-xs'
+                        : currentMaze.size >= 7
+                          ? 'h-8 w-8 sm:h-9 sm:w-9 text-sm'
+                          : 'h-9 w-9 sm:h-10 sm:w-10 text-sm';
                     return (
                       <div
                         key={`${r}-${c}`}
-                        className={`h-9 w-9 sm:h-10 sm:w-10 rounded-lg flex items-center justify-center text-sm font-bold transition-colors ${
+                        className={`${cellSize} rounded-lg flex items-center justify-center font-bold transition-colors ${
                           isPlayer
                             ? 'bg-[#2563EB] text-white shadow-sm'
                             : cell === 1
@@ -1346,7 +1350,6 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                 )}
               </div>
 
-              {/* Clean Directional Pad + Arrow Keys Hint */}
               <div className="flex flex-col items-center gap-1.5 pt-1">
                 <button
                   type="button"
@@ -1397,17 +1400,22 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
               )}
             </div>
 
-            {/* WORD & NUMBER MULTI-LEVEL PUZZLES + TIMELINE & MATCHING */}
+            {/* WORD & NUMBER MULTI-LEVEL PUZZLES (32 EACH) + TIMELINE & MATCHING */}
             <div className="space-y-5">
               <div className="rounded-3xl bg-white dark:bg-[#0D1B34] border border-slate-200/80 dark:border-slate-800 p-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-base font-extrabold">ألغاز الكلمات والأرقام</h3>
-                  <span className="text-xs text-slate-500 tabular-nums">
-                    كلمة {wordIdx + 1}/{WORD_PUZZLES.length} · رقم {numIdx + 1}/{NUMBER_PUZZLES.length}
-                  </span>
-                </div>
+                <h3 className="text-base font-extrabold">ألغاز الكلمات والأرقام (32 مرحلة لكل لعبة)</h3>
 
-                <div className="rounded-2xl bg-[#F4F7FB] dark:bg-[#081326] p-3.5 space-y-2">
+                <div className="rounded-2xl bg-[#F4F7FB] dark:bg-[#081326] p-3.5 space-y-2.5">
+                  <LevelNavigator
+                    total={WORD_PUZZLES.length}
+                    current={wordIdx + 1}
+                    completed={progress.wordSolved}
+                    onSelect={(lv) => {
+                      setWordIdx(lv - 1);
+                      setWordGuess('');
+                      setWordFeedback('');
+                    }}
+                  />
                   <div className="text-xs font-bold">رتّب الحروف: ({WORD_PUZZLES[wordIdx].scrambled})</div>
                   <div className="flex gap-2">
                     <input
@@ -1422,8 +1430,14 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                       onClick={() => {
                         const pz = WORD_PUZZLES[wordIdx];
                         if (pz.answers.includes(wordGuess.trim())) {
-                          setWordFeedback('إجابة صحيحة! +15 XP');
-                          recordScoreToServer('لغز الكلمات', 15, true);
+                          setWordFeedback(`إجابة صحيحة! +${pz.xp} XP`);
+                          updateProgress((p) => ({
+                            ...p,
+                            wordSolved: p.wordSolved.includes(pz.level)
+                              ? p.wordSolved
+                              : [...p.wordSolved, pz.level],
+                          }));
+                          recordScoreToServer('لغز الكلمات', pz.xp, true);
                           setWordGuess('');
                           setWordIdx((i) => (i + 1) % WORD_PUZZLES.length);
                         } else {
@@ -1438,7 +1452,18 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                   {wordFeedback && <div className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">{wordFeedback}</div>}
                 </div>
 
-                <div className="rounded-2xl bg-[#F4F7FB] dark:bg-[#081326] p-3.5 space-y-2">
+                <div className="rounded-2xl bg-[#F4F7FB] dark:bg-[#081326] p-3.5 space-y-2.5">
+                  <LevelNavigator
+                    total={NUMBER_PUZZLES.length}
+                    current={numIdx + 1}
+                    completed={progress.numSolved}
+                    accent="emerald"
+                    onSelect={(lv) => {
+                      setNumIdx(lv - 1);
+                      setNumGuess('');
+                      setNumFeedback('');
+                    }}
+                  />
                   <div className="text-xs font-bold tabular-nums">لغز الأرقام: {NUMBER_PUZZLES[numIdx].seq}</div>
                   <div className="flex gap-2">
                     <input
@@ -1453,8 +1478,14 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                       onClick={() => {
                         const pz = NUMBER_PUZZLES[numIdx];
                         if (Number(numGuess) === pz.answer) {
-                          setNumFeedback(`ممتاز! (${pz.answer}) +20 XP`);
-                          recordScoreToServer('لغز الأرقام', 20, true);
+                          setNumFeedback(`ممتاز! (${pz.answer}) +${pz.xp} XP`);
+                          updateProgress((p) => ({
+                            ...p,
+                            numSolved: p.numSolved.includes(pz.level)
+                              ? p.numSolved
+                              : [...p.numSolved, pz.level],
+                          }));
+                          recordScoreToServer('لغز الأرقام', pz.xp, true);
                           setNumGuess('');
                           setNumIdx((i) => (i + 1) % NUMBER_PUZZLES.length);
                         } else {

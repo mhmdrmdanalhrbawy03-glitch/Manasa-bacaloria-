@@ -2,17 +2,20 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   BookOpen,
   Bookmark,
+  Calendar,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
   Download,
   Heart,
+  History,
   ListMusic,
   Mic,
   Pause,
   Play,
   Repeat,
+  ScrollText,
   Search,
   Share2,
   SkipBack,
@@ -27,6 +30,7 @@ import {
   syncQuranProgressToFirestore,
 } from '../lib/firestoreSync';
 import { AnimatedProgressRing } from '../components/DynamicBackdrop';
+import IslamicCompanionSuite, { type IslamicSuiteTab } from '../components/IslamicCompanionSuite';
 import type { UserProfile } from '../types';
 
 const JUZ_START_MAP: Array<{ juz: number; surah: number; ayah: number; name: string }> = [
@@ -69,7 +73,7 @@ interface QuranSectionProps {
   onOpenAiWithContext: (mode: 'quran', contextText: string) => void;
 }
 
-type QuranTab = 'mushaf' | 'reciters' | 'tafsir' | 'sciences' | 'hifz';
+type QuranTab = 'mushaf' | 'reciters' | 'tafsir' | 'sciences' | 'hifz' | 'calendar' | 'adhkar' | 'hadith' | 'seerah';
 
 export default function QuranSection({
   user,
@@ -592,6 +596,10 @@ export default function QuranSection({
             { id: 'tafsir', label: 'التفاسير والإعراب والأسباب', icon: Search },
             { id: 'sciences', label: 'التدبر والموضوعي والوقف', icon: Bookmark },
             { id: 'hifz', label: 'خطة الحفظ والورد والاختبار', icon: CheckCircle2 },
+            { id: 'calendar', label: 'التقويم الهجري والمناسبات', icon: Calendar },
+            { id: 'adhkar', label: 'الأدعية والأذكار والمسبحة', icon: Heart },
+            { id: 'hadith', label: 'الأحاديث النبوية', icon: ScrollText },
+            { id: 'seerah', label: 'السيرة النبوية', icon: History },
           ].map((t) => {
             const Icon = t.icon;
             const active = activeTab === t.id;
@@ -1548,6 +1556,10 @@ export default function QuranSection({
               )}
             </div>
           </div>
+        )}
+
+        {(activeTab === 'calendar' || activeTab === 'adhkar' || activeTab === 'hadith' || activeTab === 'seerah') && (
+          <IslamicCompanionSuite mode={activeTab as IslamicSuiteTab} />
         )}
       </div>
     </div>
