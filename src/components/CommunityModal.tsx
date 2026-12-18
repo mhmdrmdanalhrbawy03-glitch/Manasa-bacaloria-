@@ -3,18 +3,13 @@ import {
   Bell,
   Calendar,
   Headphones,
-  Heart,
-  Image as ImageIcon,
   MessageSquare,
-  Pin,
   RefreshCw,
   ShieldBan,
-  Trash2,
   UserCheck,
   UserPlus,
   Users,
   X,
-  ZoomIn,
 } from 'lucide-react';
 import { apiFetch, getSessionToken, isStaticHostMode, translateNetworkError } from '../lib/api';
 import {
@@ -38,6 +33,7 @@ import {
 import { prepareCoverImageDataUrl } from '../lib/mediaStorage';
 import { sanitizeMediaSrc } from '../lib/urlSafety';
 import type { UserProfile } from '../types';
+import CommunityPostsFeed from './CommunityPostsFeed';
 import StudyChatRoom, { type ChatReplyRef } from './StudyChatRoom';
 
 export type CommunityTab = 'posts' | 'chats' | 'friends' | 'calendar' | 'help';
@@ -52,8 +48,6 @@ interface Props {
   initialTab?: CommunityTab;
   initialRoomId?: string;
 }
-
-const POST_CATEGORIES = ['الكل', 'نقاش عام', 'استفسار درس', 'ملخصات وفوائد', 'إعلانات الإدارة'] as const;
 
 export default function CommunityModal({
   open,
@@ -92,8 +86,7 @@ export default function CommunityModal({
   const selectedRoomIdRef = useRef(selectedRoomId);
   selectedRoomIdRef.current = selectedRoomId;
 
-  // Posts compose & filtering
-  const [postFilterCategory, setPostFilterCategory] = useState<string>('الكل');
+  // Posts compose
   const [postCategory, setPostCategory] = useState<string>('نقاش عام');
   const [postText, setPostText] = useState('');
   const [postImageUrl, setPostImageUrl] = useState('');
@@ -902,10 +895,6 @@ export default function CommunityModal({
     }
   };
 
-  const filteredPosts = posts.filter((p) =>
-    postFilterCategory === 'الكل' ? true : (p.category || 'نقاش عام') === postFilterCategory
-  );
-
   const currentMessages = roomMessages[selectedRoomId] || [];
   const typingUsers = Object.values(typingUsersMap);
 
@@ -1014,276 +1003,49 @@ export default function CommunityModal({
         )}
 
         {/* Body */}
-        <div className={tab === 'chats' ? 'flex-1 overflow-hidden p-0' : 'flex-1 overflow-y-auto p-5'}>
+        <div
+          className={
+            tab === 'chats'
+              ? 'flex-1 overflow-hidden p-0'
+              : tab === 'posts'
+                ? 'flex-1 overflow-y-auto p-0 bg-[#F4F7FB] dark:bg-[#070E1C]'
+                : 'flex-1 overflow-y-auto p-5'
+          }
+        >
           {loading && tab !== 'chats' && (
             <div className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">
               جاري تحميل ساحة المجتمع...
             </div>
           )}
 
-          {/* TAB 1: COMMUNITY POSTS FEED */}
+          {/* TAB 1: REDESIGNED COMMUNITY POSTS FEED */}
           {tab === 'posts' && (
-            <div className="mx-auto max-w-3xl space-y-6">
-              {/* Interactive Category Filter Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-900">
-                  {POST_CATEGORIES.map((cat) => (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => setPostFilterCategory(cat)}
-                      className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                        postFilterCategory === cat
-                          ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-amber-300'
-                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-                      }`}
-                    >
-                      {cat}
-                    </button>
-                  ))}
-                </div>
-                <div className="text-xs text-slate-500 dark:text-slate-400 font-mono-num">
-                  {filteredPosts.length} مشاركة
-                </div>
-              </div>
-
-              {/* Clean Single-Elevation Composer */}
-              <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3 dark:border-slate-800 dark:bg-slate-900/60">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                    نشر مشاركة أو استفسار علمي
-                  </span>
-                  <select
-                    value={postCategory}
-                    onChange={(e) => setPostCategory(e.target.value)}
-                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold dark:border-slate-700 dark:bg-slate-950"
-                  >
-                    <option value="نقاش عام">نقاش عام</option>
-                    <option value="استفسار درس">استفسار درس</option>
-                    <option value="ملخصات وفوائد">ملخصات وفوائد</option>
-                    {isStaff && <option value="إعلانات الإدارة">إعلانات الإدارة</option>}
-                  </select>
-                </div>
-
-                <textarea
-                  dir="auto"
-                  value={postText}
-                  onChange={(e) => setPostText(e.target.value)}
-                  rows={3}
-                  placeholder="شارك تلخيص درس، مسألة تحتاج حلاً، أو فائدة لزملائك في الباكالوريا..."
-                  className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm leading-relaxed focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 bidi-safe"
-                />
-
-                {postImageUrl && (
-                  <div className="relative inline-block overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700">
-                    <img
-                      src={postImageUrl}
-                      alt="معاينة صورة المنشور"
-                      className="max-h-48 w-auto object-cover"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setPostImageUrl('')}
-                      className="absolute top-2 left-2 rounded-lg bg-black/70 p-1 text-white hover:bg-black"
-                      aria-label="إزالة الصورة"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-                )}
-
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:border-emerald-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200">
-                    <ImageIcon className="h-4 w-4 text-emerald-600" />
-                    <span>{uploadingPostImg ? 'جاري التجهيز...' : 'إرفاق صورة'}</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        handlePickPostImage(e.target.files?.[0]);
-                        e.target.value = '';
-                      }}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    onClick={publishPost}
-                    disabled={publishingPost}
-                    className="rounded-xl bg-emerald-700 px-5 py-2 text-xs font-extrabold text-white hover:bg-emerald-600 disabled:opacity-50"
-                  >
-                    {publishingPost ? 'جاري النشر...' : 'نشر في المجتمع'}
-                  </button>
-                </div>
-              </div>
-
-              {/* Posts Feed */}
-              {filteredPosts.length === 0 ? (
-                <div className="rounded-2xl border border-slate-200 bg-slate-50/50 py-12 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-400">
-                  لا توجد منشورات في هذا التصنيف بعد. كن أول من يشارك!
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {filteredPosts.map((post) => {
-                    const liked = Boolean(user && post.likes?.includes(user.uid));
-                    const canDelete = Boolean(user && (post.authorUid === user.uid || isStaff));
-                    const safePostImage = sanitizeMediaSrc(post.imageUrl);
-                    const isStaffPost = Boolean(post.authorTier >= 1 && post.authorTier <= 10);
-                    return (
-                      <article
-                        key={post.id}
-                        className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3.5 dark:border-slate-800 dark:bg-[#0E1626]"
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <button
-                              type="button"
-                              onClick={() => onOpenDigitalCity(post.authorAiId || post.authorUid)}
-                              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-sm font-extrabold text-slate-800 hover:ring-2 hover:ring-emerald-600 dark:bg-slate-800 dark:text-amber-300"
-                            >
-                              {Array.from(String(post.authorName || 'م'))[0] || 'م'}
-                            </button>
-                            <div className="min-w-0">
-                              <button
-                                type="button"
-                                onClick={() => onOpenDigitalCity(post.authorAiId || post.authorUid)}
-                                className="flex flex-wrap items-center gap-2 text-right hover:underline"
-                              >
-                                <span dir="auto" className="text-sm font-extrabold bidi-safe">
-                                  {post.authorName}
-                                </span>
-                                {isStaffPost && (
-                                  <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400">
-                                    · {post.authorRoleName || 'الإدارة'}
-                                  </span>
-                                )}
-                              </button>
-                              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-                                <span className="font-code-ltr">{post.authorAiId}</span>
-                                <span aria-hidden="true">·</span>
-                                <span>{post.category || 'نقاش عام'}</span>
-                                <span aria-hidden="true">·</span>
-                                <span>{new Date(post.createdAt).toLocaleDateString('ar-EG')}</span>
-                                {post.isPinned && (
-                                  <>
-                                    <span aria-hidden="true">·</span>
-                                    <span className="inline-flex items-center gap-1 font-bold text-amber-600 dark:text-amber-400">
-                                      <Pin className="h-3 w-3" />
-                                      مثبّت
-                                    </span>
-                                  </>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            {isStaff && (
-                              <button
-                                type="button"
-                                onClick={() => togglePinPost(post.id)}
-                                title={post.isPinned ? 'إلغاء التثبيت' : 'تثبيت المنشور'}
-                                className={`rounded-lg border p-1.5 transition ${
-                                  post.isPinned
-                                    ? 'border-amber-500/50 bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300'
-                                    : 'border-slate-200 text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800'
-                                }`}
-                              >
-                                <Pin className="h-3.5 w-3.5" />
-                              </button>
-                            )}
-                            {canDelete && (
-                              <button
-                                type="button"
-                                onClick={() => deletePost(post.id)}
-                                title="حذف المنشور"
-                                className="rounded-lg border border-slate-200 p-1.5 text-rose-600 hover:bg-rose-50 dark:border-slate-700 dark:text-rose-400 dark:hover:bg-rose-950/40"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => toggleLike(post.id)}
-                              className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
-                                liked
-                                  ? 'border-rose-500/60 bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300'
-                                  : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'
-                              }`}
-                            >
-                              <Heart className="h-3.5 w-3.5" />
-                              <span className="font-mono-num">{post.likes?.length || 0}</span>
-                            </button>
-                          </div>
-                        </div>
-
-                        <p dir="auto" className="whitespace-pre-wrap text-sm leading-relaxed text-slate-800 dark:text-slate-200 bidi-safe">
-                          {post.content}
-                        </p>
-
-                        {safePostImage && (
-                          <button
-                            type="button"
-                            onClick={() => setLightboxImg(safePostImage)}
-                            className="group relative block max-w-full overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800"
-                          >
-                            <img
-                              src={safePostImage}
-                              alt="صورة مرفقة بالمنشور"
-                              referrerPolicy="no-referrer"
-                              className="max-h-80 w-auto object-contain bg-slate-100 dark:bg-slate-950"
-                            />
-                            <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-lg bg-black/70 px-2 py-1 text-[11px] font-bold text-white opacity-0 transition group-hover:opacity-100">
-                              <ZoomIn className="h-3.5 w-3.5" />
-                              تكبير
-                            </span>
-                          </button>
-                        )}
-
-                        {/* Comments */}
-                        <div className="space-y-2.5 border-t border-slate-100 pt-3.5 dark:border-slate-800">
-                          {(post.comments || []).map((c: any) => (
-                            <div
-                              key={c.id}
-                              className="rounded-xl bg-slate-50 px-3.5 py-2 text-xs leading-relaxed dark:bg-slate-900/80"
-                            >
-                              <span dir="auto" className="font-bold text-slate-900 dark:text-white bidi-safe">
-                                {c.authorName}:{' '}
-                              </span>
-                              <span dir="auto" className="text-slate-700 dark:text-slate-300 bidi-safe">
-                                {c.text}
-                              </span>
-                            </div>
-                          ))}
-                          <div className="flex gap-2">
-                            <input
-                              dir="auto"
-                              value={commentMap[post.id] || ''}
-                              onChange={(e) => setCommentMap((prev) => ({ ...prev, [post.id]: e.target.value }))}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                  e.preventDefault();
-                                  addComment(post.id);
-                                }
-                              }}
-                              placeholder="أضف تعليقاً أو إجابة..."
-                              className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 bidi-safe"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => addComment(post.id)}
-                              className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 dark:bg-emerald-700 dark:hover:bg-emerald-600"
-                            >
-                              تعليق
-                            </button>
-                          </div>
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+            <CommunityPostsFeed
+              user={user}
+              isStaff={isStaff}
+              posts={posts}
+              postText={postText}
+              onPostTextChange={setPostText}
+              postCategory={postCategory}
+              onPostCategoryChange={setPostCategory}
+              postImageUrl={postImageUrl}
+              onClearPostImage={() => setPostImageUrl('')}
+              uploadingPostImg={uploadingPostImg}
+              publishingPost={publishingPost}
+              onPickPostImage={handlePickPostImage}
+              onPublishPost={publishPost}
+              onToggleLike={toggleLike}
+              onTogglePin={togglePinPost}
+              onDeletePost={deletePost}
+              commentMap={commentMap}
+              onCommentInputChange={(postId, value) =>
+                setCommentMap((prev) => ({ ...prev, [postId]: value }))
+              }
+              onAddComment={addComment}
+              onOpenDigitalCity={onOpenDigitalCity}
+              onOpenLightbox={(url) => setLightboxImg(url)}
+              onRequireAuth={onRequireAuth}
+            />
           )}
 
           {/* TAB 2: REBUILT REALTIME STUDY CHAT ROOM */}
