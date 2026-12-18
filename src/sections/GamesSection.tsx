@@ -18,8 +18,12 @@ import {
   Zap,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
-import { resolveAssetUrl } from '../lib/assets';
-import { AnimatedProgressRing, DynamicBackdrop } from '../components/DynamicBackdrop';
+import {
+  fetchTournamentsFromFirestore,
+  hasVerifiedFirebaseAuth,
+  syncTournamentToFirestore,
+} from '../lib/firestoreSync';
+import { AnimatedProgressRing } from '../components/DynamicBackdrop';
 import type { UserProfile } from '../types';
 
 interface GamesSectionProps {
@@ -126,10 +130,17 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
   const [statusMsg, setStatusMsg] = useState('');
 
   const loadGamesData = () => {
-    apiFetch('/api/platform/games/overview')
-      .then((res) => {
+    Promise.all([
+      apiFetch('/api/platform/games/overview').catch(() => ({})),
+      hasVerifiedFirebaseAuth() ? fetchTournamentsFromFirestore().catch(() => []) : Promise.resolve([]),
+    ])
+      .then(([res, fsTournaments]: any) => {
         setLeaderboard(res.leaderboard || []);
-        setTournaments(res.tournaments || []);
+        const map = new Map<string, any>();
+        for (const t of [...(res.tournaments || []), ...(fsTournaments || [])]) {
+          if (t?.id) map.set(t.id, t);
+        }
+        setTournaments(Array.from(map.values()));
         setMatches(res.matches || []);
         setRewardShop(res.rewardShop || []);
       })
@@ -276,52 +287,36 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
   ];
 
   return (
-    <div className="min-h-screen bg-[#F3F4FE] dark:bg-[#1E1B4B] text-[#1E1B4B] dark:text-white pb-12 transition-colors duration-300">
-      {/* Vibrant Harmonious Hero Banner */}
-      <div className="relative overflow-hidden border-b border-amber-400/25 bg-[#151238] text-white">
-        <img
-          src={resolveAssetUrl('/src/assets/images/games_section_banner_1797110255759.jpg')}
-          alt="الألعاب والمسابقات"
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          className="w-full h-44 sm:h-56 object-cover opacity-45"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#1E1B4B] via-[#1E1B4B]/65 to-[#1E1B4B]/20" />
-        <DynamicBackdrop variant="games" />
-        <div className="absolute inset-0 max-w-7xl mx-auto px-4 sm:px-6 flex flex-col justify-end pb-6">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 rounded-lg border border-amber-400/35 bg-[#1E1B4B]/80 px-2.5 py-1 text-[11px] font-bold text-amber-300 backdrop-blur-sm">
-                <span>القسم الثالث</span>
-                <span>·</span>
-                <span>تحديات المعرفة، البطولات، والمتجر التنافسي</span>
-              </div>
-              <h1 className="text-2xl sm:text-4xl font-extrabold text-white">
-                ساحة الألعاب التعليمية والبطولات
-              </h1>
+    <div className="min-h-screen bg-[#F3F4FE] dark:bg-[#131130] text-[#1E1B4B] dark:text-white pb-12 transition-colors duration-300">
+      {/* Compact Workspace Header & Sub-navigation */}
+      <div className="bg-white/95 dark:bg-[#17153B]/95 backdrop-blur-xl border-b border-indigo-200 dark:border-white/10">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-3 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-lg sm:text-xl font-extrabold text-[#1E1B4B] dark:text-white">
+              ساحة الألعاب التعليمية والبطولات
+            </h1>
+            <p className="text-xs text-slate-500 dark:text-indigo-200/75">
+              تحديات المعرفة السريعة، الألغاز الذهنية، ولوحة المتصدرين
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5 text-xs">
+            <div className="font-extrabold font-mono-num text-[#1E1B4B] dark:text-amber-300">
+              نقاطك: {user?.points || 0} · المرحلة {stageLevel}
             </div>
-            <div className="flex flex-wrap items-center gap-2.5 text-xs">
-              <div className="px-4 py-2.5 rounded-xl bg-amber-400 text-slate-950 font-extrabold font-mono-num shadow-lg">
-                نقاطك: {user?.points || 0} · المرحلة {stageLevel}
-              </div>
-              <button
-                onClick={() => {
-                  const code = `CHL-${Math.floor(1000 + Math.random() * 9000)}`;
-                  setFriendChallengeCode(code);
-                  navigator.clipboard?.writeText(`انضم لتحدي المنارة برمز: ${code}`);
-                }}
-                className="px-4 py-2.5 rounded-xl bg-teal-400 hover:bg-teal-300 text-slate-950 font-extrabold whitespace-nowrap shadow-lg"
-              >
-                تحدي صديق الآن
-              </button>
-            </div>
+            <button
+              onClick={() => {
+                const code = `CHL-${Math.floor(1000 + Math.random() * 9000)}`;
+                setFriendChallengeCode(code);
+                navigator.clipboard?.writeText(`انضم لتحدي المنارة برمز: ${code}`);
+              }}
+              className="px-3.5 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-extrabold whitespace-nowrap shrink-0 transition"
+            >
+              تحدي صديق
+            </button>
           </div>
         </div>
-      </div>
 
-      {/* Sub-navigation */}
-      <div className="sticky top-14 z-20 bg-white/95 dark:bg-[#211E58]/95 backdrop-blur-xl border-b border-indigo-200 dark:border-white/10 shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-2 overflow-x-auto py-2.5">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center gap-1 overflow-x-auto">
           {[
             { id: 'arena', label: 'المسابقات وتحدي الـ10 ثوانٍ', icon: Zap },
             { id: 'puzzles', label: 'الذاكرة والألغاز والمتاهة', icon: Puzzle },
@@ -329,23 +324,27 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
             { id: 'shop_board', label: 'متجر المكافآت ولوحة المتصدرين', icon: Gift },
           ].map((t) => {
             const Icon = t.icon;
+            const active = activeTab === t.id;
             return (
               <button
                 key={t.id}
+                type="button"
                 onClick={() => setActiveTab(t.id as GamesTab)}
-                className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 whitespace-nowrap shrink-0 transition-all ${
-                  activeTab === t.id ? 'bg-amber-400 text-slate-950 shadow-sm' : 'text-indigo-900 dark:text-indigo-100 hover:bg-indigo-100/70 dark:hover:bg-white/10'
+                className={`px-3.5 py-3 border-b-2 text-xs sm:text-sm font-bold flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors ${
+                  active
+                    ? 'border-amber-500 text-indigo-950 dark:text-amber-300'
+                    : 'border-transparent text-indigo-900/75 dark:text-indigo-200 hover:text-indigo-950 dark:hover:text-white'
                 }`}
               >
-                <Icon className="w-4 h-4" />
-                {t.label}
+                <Icon className="w-4 h-4 shrink-0" />
+                <span>{t.label}</span>
               </button>
             );
           })}
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
         {(statusMsg || friendChallengeCode) && (
           <div className="bg-teal-50 dark:bg-teal-900/60 border border-teal-400/50 text-teal-950 dark:text-white rounded-xl px-4 py-2.5 text-sm flex items-center justify-between">
             <span>
@@ -737,7 +736,10 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                         <button
                           onClick={async () => {
                             if (!user) return onRequireAuth();
-                            await apiFetch(`/api/platform/games/tournaments/${t.id}/join`, { method: 'POST' });
+                            const res: any = await apiFetch(`/api/platform/games/tournaments/${t.id}/join`, { method: 'POST' });
+                            if (res?.tournament && hasVerifiedFirebaseAuth()) {
+                              syncTournamentToFirestore(res.tournament).catch(() => {});
+                            }
                             setStatusMsg(`تم تسجيلك وتوزيعك تلقائياً في بطولة: ${t.title}`);
                             loadGamesData();
                           }}
@@ -781,10 +783,13 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                     onClick={async () => {
                       if (!user) return onRequireAuth();
                       if (!newTournTitle.trim()) return;
-                      await apiFetch('/api/platform/games/tournaments', {
+                      const res: any = await apiFetch('/api/platform/games/tournaments', {
                         method: 'POST',
                         body: JSON.stringify({ title: newTournTitle, mode: newTournMode }),
                       });
+                      if (res?.tournament && hasVerifiedFirebaseAuth()) {
+                        syncTournamentToFirestore(res.tournament).catch(() => {});
+                      }
                       setNewTournTitle('');
                       loadGamesData();
                     }}

@@ -14,6 +14,7 @@
         "coverUrl": { "type": "string", "maxLength": 1000 },
         "bio": { "type": "string", "maxLength": 500 },
         "tier": { "type": "integer" },
+        "isTeacher": { "type": "boolean" },
         "roleName": { "type": "string", "maxLength": 80 },
         "customRoleId": { "type": "string", "maxLength": 128 },
         "isVerified": { "type": "boolean" },
@@ -22,6 +23,8 @@
         "level": { "type": "integer" },
         "studyMinutes": { "type": "integer" },
         "quranHifzCount": { "type": "integer" },
+        "ownedRewards": { "type": "array" },
+        "badges": { "type": "array" },
         "privacyLevel": { "type": "string", "enum": ["public", "friends", "private"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -43,6 +46,22 @@
       },
       "required": ["uid", "email", "storageUsedBytes", "storageQuotaBytes", "updatedAt"]
     },
+    "UserStudyState": {
+      "title": "UserStudyState",
+      "description": "Cross-device study progress, completed lessons, bookmarks, custom library entries, and timestamped notes.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "completedLessons": { "type": "array" },
+        "bookmarkedCourses": { "type": "array" },
+        "lessonNotes": { "type": "object" },
+        "customLibrary": { "type": "object" },
+        "dailyStreak": { "type": "integer" },
+        "lastLessonTitle": { "type": "string", "maxLength": 180 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "completedLessons", "bookmarkedCourses", "updatedAt"]
+    },
     "ModeratorRole": {
       "title": "ModeratorRole",
       "description": "Hierarchical or custom moderator role managed by OWNER.",
@@ -50,20 +69,46 @@
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 300 },
         "tier": { "type": "integer" },
         "isCustom": { "type": "boolean" },
+        "permissions": { "type": "object" },
         "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["id", "name", "tier", "isCustom", "createdBy", "createdAt", "updatedAt"]
+      "required": ["id", "name", "tier", "isCustom", "permissions", "createdBy", "createdAt", "updatedAt"]
+    },
+    "RoleGrant": {
+      "title": "RoleGrant",
+      "description": "Pre-provisioned or active moderator role grant keyed by email or AI ID.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "aiId": { "type": "string", "maxLength": 32 },
+        "tier": { "type": "integer" },
+        "roleName": { "type": "string", "maxLength": 80 },
+        "customRoleId": { "type": "string", "maxLength": 128 },
+        "isTeacher": { "type": "boolean" },
+        "isVerified": { "type": "boolean" },
+        "assignedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "tier", "roleName", "assignedBy", "createdAt", "updatedAt"]
     },
     "PlatformConfig": {
       "title": "PlatformConfig",
-      "description": "Global sections, UI theme, AI limits, and announcements managed by OWNER.",
+      "description": "Global sections, UI theme, AI limits, subjects, and announcements managed by OWNER.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subjects": { "type": "array" },
+        "events": { "type": "array" },
+        "maintenanceMode": { "type": "boolean" },
+        "registrationOpen": { "type": "boolean" },
         "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -106,11 +151,17 @@
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "title": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "subject": { "type": "string", "maxLength": 80 },
         "stage": { "type": "string", "minLength": 1, "maxLength": 80 },
         "grade": { "type": "string", "minLength": 1, "maxLength": 80 },
         "bacTrack": { "type": "string", "maxLength": 80 },
-        "thumbnailUrl": { "type": "string", "maxLength": 1000 },
+        "level": { "type": "string", "maxLength": 32 },
+        "thumbnailUrl": { "type": "string", "maxLength": 250000 },
         "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 80 },
+        "enrolledUids": { "type": "array" },
+        "ratingAvg": { "type": "number" },
+        "ratingCount": { "type": "integer" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -126,7 +177,8 @@
         "title": { "type": "string", "minLength": 1, "maxLength": 150 },
         "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
         "dueAt": { "type": "string", "maxLength": 64 },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "courseId", "title", "authorUid", "dueAt", "createdAt"]
     },
@@ -138,6 +190,8 @@
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "assignmentId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "studentUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 80 },
+        "studentAiId": { "type": "string", "maxLength": 32 },
         "answerText": { "type": "string", "maxLength": 5000 },
         "status": { "type": "string", "enum": ["submitted", "graded"] },
         "score": { "type": "integer" },
@@ -157,22 +211,29 @@
         "subject": { "type": "string", "minLength": 1, "maxLength": 80 },
         "durationMinutes": { "type": "integer" },
         "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 80 },
+        "category": { "type": "string", "maxLength": 64 },
         "showCorrectAnswers": { "type": "boolean" },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "title", "subject", "durationMinutes", "authorUid", "showCorrectAnswers", "createdAt"]
     },
     "ExamAttempt": {
       "title": "ExamAttempt",
-      "description": "Student exam attempt, auto-saved answers, and score.",
+      "description": "Student exam attempt, auto-saved answers, essay images, manual grading, and score.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "examId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "status": { "type": "string", "enum": ["in_progress", "submitted", "graded", "appealed"] },
+        "examTitle": { "type": "string", "maxLength": 180 },
+        "subject": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["in_progress", "submitted", "pending_grading", "graded", "appealed"] },
         "score": { "type": "integer" },
         "maxScore": { "type": "integer" },
+        "gradedBy": { "type": "string", "maxLength": 80 },
+        "generalNote": { "type": "string", "maxLength": 1000 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -185,16 +246,23 @@
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "fileName": { "type": "string", "maxLength": 200 },
         "category": { "type": "string", "maxLength": 64 },
         "stage": { "type": "string", "maxLength": 64 },
         "bacTrack": { "type": "string", "maxLength": 64 },
         "sourceType": { "type": "string", "enum": ["upload", "url"] },
-        "thumbnailUrl": { "type": "string", "maxLength": 1000 },
+        "thumbnailUrl": { "type": "string", "maxLength": 250000 },
+        "inlineDataUrl": { "type": "string", "maxLength": 700000 },
         "mimeType": { "type": "string", "maxLength": 120 },
         "sizeBytes": { "type": "integer" },
         "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerName": { "type": "string", "maxLength": 80 },
+        "ownerAiId": { "type": "string", "maxLength": 32 },
+        "authorName": { "type": "string", "maxLength": 80 },
+        "favoritedBy": { "type": "array" },
         "visibility": { "type": "string", "enum": ["public", "private"] },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "title", "mimeType", "sizeBytes", "ownerUid", "visibility", "createdAt"]
     },
@@ -220,12 +288,14 @@
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
         "category": { "type": "string", "maxLength": 64 },
-        "imageUrl": { "type": "string", "maxLength": 1500 },
+        "imageUrl": { "type": "string", "maxLength": 250000 },
         "isPinned": { "type": "boolean" },
         "content": { "type": "string", "minLength": 1, "maxLength": 2000 },
         "visibility": { "type": "string", "enum": ["public", "friends"] },
+        "likes": { "type": "array" },
         "likesCount": { "type": "integer" },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "authorUid", "content", "visibility", "likesCount", "createdAt"]
     },
@@ -242,19 +312,100 @@
       },
       "required": ["id", "postId", "authorUid", "content", "createdAt"]
     },
+    "ConversationRoom": {
+      "title": "ConversationRoom",
+      "description": "Real-time group study chat room or official platform channel.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "type": { "type": "string", "enum": ["public", "group", "channel"] },
+        "subject": { "type": "string", "maxLength": 80 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "isLocked": { "type": "boolean" },
+        "lastMessageText": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "type", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ConversationMessage": {
+      "title": "ConversationMessage",
+      "description": "Message inside a study chat room or channel.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 80 },
+        "senderAiId": { "type": "string", "maxLength": 32 },
+        "senderTier": { "type": "integer" },
+        "text": { "type": "string", "maxLength": 2000 },
+        "imageUrl": { "type": "string", "maxLength": 250000 },
+        "attachmentFileId": { "type": "string", "maxLength": 128 },
+        "attachmentTitle": { "type": "string", "maxLength": 180 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "roomId", "senderUid", "createdAt"]
+    },
+    "CalendarEventItem": {
+      "title": "CalendarEventItem",
+      "description": "Shared or personal academic calendar schedule entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "date": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "category": { "type": "string", "maxLength": 64 },
+        "creatorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "date", "creatorUid", "visibility", "createdAt"]
+    },
     "UserNotification": {
       "title": "UserNotification",
-      "description": "Notification item for a specific user.",
+      "description": "Notification item for a specific user with optional deep link and priority.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128 },
         "title": { "type": "string", "minLength": 1, "maxLength": 160 },
-        "body": { "type": "string", "maxLength": 500 },
+        "body": { "type": "string", "maxLength": 600 },
+        "category": { "type": "string", "maxLength": 40 },
+        "priority": { "type": "string", "enum": ["normal", "important", "urgent"] },
+        "linkSection": { "type": "string", "enum": ["all", "quran", "education", "games", "files", "support", "community"] },
+        "linkTargetId": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 80 },
         "isRead": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "recipientUid", "title", "isRead", "createdAt"]
+    },
+    "PlatformBanner": {
+      "title": "PlatformBanner",
+      "description": "Interactive announcement and alert banner targeted by section and audience.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "variant": { "type": "string", "enum": ["info", "success", "warning", "urgent"] },
+        "targetSection": { "type": "string", "enum": ["all", "quran", "education", "games", "files"] },
+        "audience": { "type": "string", "enum": ["all", "students", "teachers", "moderators"] },
+        "ctaLabel": { "type": "string", "maxLength": 60 },
+        "ctaUrl": { "type": "string", "maxLength": 500 },
+        "linkSection": { "type": "string", "enum": ["", "quran", "education", "games", "files", "support", "community"] },
+        "isPinned": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "dismissible": { "type": "boolean" },
+        "expiresAt": { "type": "string", "maxLength": 64 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "body", "variant", "targetSection", "audience", "isActive", "dismissible", "authorUid", "createdAt", "updatedAt"]
     },
     "ContentReport": {
       "title": "ContentReport",
@@ -278,8 +429,11 @@
         "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "userName": { "type": "string", "minLength": 1, "maxLength": 80 },
         "userAiId": { "type": "string", "maxLength": 32 },
+        "bacTrack": { "type": "string", "maxLength": 80 },
         "topic": { "type": "string", "maxLength": 120 },
         "status": { "type": "string", "enum": ["open", "resolved"] },
+        "unreadForStaff": { "type": "integer" },
+        "unreadForUser": { "type": "integer" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -292,8 +446,12 @@
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "senderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 80 },
+        "senderAiId": { "type": "string", "maxLength": 32 },
+        "senderTier": { "type": "integer" },
         "isStaffReply": { "type": "boolean" },
         "text": { "type": "string", "minLength": 1, "maxLength": 3000 },
+        "attachments": { "type": "array" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "senderUid", "isStaffReply", "text", "createdAt"]
@@ -308,13 +466,21 @@
       "schema": { "$ref": "#/entities/UserPrivateInfo" },
       "description": "Private PII and user settings isolated per user."
     },
+    "/users/{userId}/study_state/{stateId}": {
+      "schema": { "$ref": "#/entities/UserStudyState" },
+      "description": "Cross-device lesson progress, bookmarks, custom library entries, and timestamped notes."
+    },
     "/roles/{roleId}": {
       "schema": { "$ref": "#/entities/ModeratorRole" },
       "description": "10-tier hierarchy and custom moderator roles."
     },
+    "/role_grants/{grantId}": {
+      "schema": { "$ref": "#/entities/RoleGrant" },
+      "description": "Moderator and teacher role grants keyed by identifier."
+    },
     "/platform_config/{configId}": {
       "schema": { "$ref": "#/entities/PlatformConfig" },
-      "description": "Platform UI, sections, theme, AI limits, and dynamic pages."
+      "description": "Platform UI, sections, subjects, theme, AI limits, and dynamic pages."
     },
     "/audit_logs/{logId}": {
       "schema": { "$ref": "#/entities/AuditLog" },
@@ -360,9 +526,25 @@
       "schema": { "$ref": "#/entities/PostComment" },
       "description": "Comments on community posts."
     },
+    "/conversations/{roomId}": {
+      "schema": { "$ref": "#/entities/ConversationRoom" },
+      "description": "Student group chat rooms and official channels."
+    },
+    "/conversations/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ConversationMessage" },
+      "description": "Messages inside student group study rooms."
+    },
+    "/calendar_events/{eventId}": {
+      "schema": { "$ref": "#/entities/CalendarEventItem" },
+      "description": "Academic calendar events and deadlines."
+    },
     "/notifications/{notifId}": {
       "schema": { "$ref": "#/entities/UserNotification" },
       "description": "User notifications."
+    },
+    "/banners/{bannerId}": {
+      "schema": { "$ref": "#/entities/PlatformBanner" },
+      "description": "Interactive platform-wide and section-targeted banners."
     },
     "/reports/{reportId}": {
       "schema": { "$ref": "#/entities/ContentReport" },

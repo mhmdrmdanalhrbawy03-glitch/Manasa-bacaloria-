@@ -1,7 +1,8 @@
-// Persistent session token (synced with HttpOnly cookie + localStorage) + request cache & deduplication
+// Persistent session token (synced with HttpOnly cookie + localStorage) + resilient fetch with retries & Arabic error normalization
 import { handleStaticFallback } from './staticAdapter';
 
 const SESSION_STORAGE_KEY = 'manara_session_token_v1';
+const COMMUNITY_SNAPSHOT_KEY = 'manara_community_overview_snapshot_v1';
 
 let sessionTokenInMemory = '';
 try {
@@ -72,6 +73,71 @@ export function clearClientCache(prefix?: string) {
   }
 }
 
+export function translateNetworkError(err: unknown): string {
+  const raw = String((err as any)?.message || err || '').trim();
+  const lower = raw.toLowerCase();
+  if (
+    !raw ||
+    lower.includes('failed to fetch') ||
+    lower.includes('load failed') ||
+    lower.includes('networkerror') ||
+    lower.includes('network request failed') ||
+    lower.includes('fetch') && lower.includes('network')
+  ) {
+    return 'تعذر الاتصال بخادم المنصة حالياً. يرجى التحقق من اتصال الإنترنت والمحاولة مرة أخرى.';
+  }
+  if (lower.includes('aborted') || lower.includes('timeout') || lower.includes('timed out')) {
+    return 'استغرق الاتصال بالخادم وقتاً أطول من المعتاد. يرجى المحاولة مرة أخرى.';
+  }
+  return raw;
+}
+
+function isRetryableNetworkError(err: unknown): boolean {
+  if (!err) return false;
+  const name = String((err as any)?.name || '');
+  const msg = String((err as any)?.message || '').toLowerCase();
+  return (
+    name === 'TypeError' ||
+    name === 'AbortError' ||
+    msg.includes('failed to fetch') ||
+    msg.includes('load failed') ||
+    msg.includes('networkerror') ||
+    msg.includes('network request failed') ||
+    msg.includes('aborted')
+  );
+}
+
+function delayMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchWithTimeout(
+  fullUrl: string,
+  init: RequestInit,
+  timeoutMs = 25000
+): Promise<Response> {
+  const controller = new AbortController();
+  const externalSignal = init.signal;
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort();
+    else externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(fullUrl, {
+      ...init,
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
+  }
+}
+
 export async function apiFetch<T = any>(
   url: string,
   options: RequestInit & { cacheTtlMs?: number; dedupeKey?: string } = {}
@@ -118,11 +184,47 @@ export async function apiFetch<T = any>(
       headers['Authorization'] = `Bearer ${sessionTokenInMemory}`;
     }
 
-    const resp = await fetch(fullUrl, {
-      credentials: 'include',
-      ...fetchOpts,
-      headers,
-    });
+    const retryDelays = [0, 250, 650];
+    let resp: Response | null = null;
+    let lastNetworkErr: unknown = null;
+
+    for (let attempt = 0; attempt < retryDelays.length; attempt++) {
+      if (retryDelays[attempt] > 0) {
+        await delayMs(retryDelays[attempt]);
+      }
+      try {
+        resp = await fetchWithTimeout(fullUrl, {
+          credentials: 'include',
+          ...fetchOpts,
+          headers,
+        });
+        if ((resp.status === 502 || resp.status === 503 || resp.status === 504) && attempt < retryDelays.length - 1) {
+          continue;
+        }
+        lastNetworkErr = null;
+        break;
+      } catch (err) {
+        lastNetworkErr = err;
+        if (fetchOpts.signal?.aborted || !isRetryableNetworkError(err) || attempt === retryDelays.length - 1) {
+          break;
+        }
+      }
+    }
+
+    if (!resp) {
+      if (method === 'GET' && url === '/api/platform/community/overview') {
+        try {
+          const snap = sessionStorage.getItem(COMMUNITY_SNAPSHOT_KEY);
+          if (snap) {
+            return JSON.parse(snap) as T;
+          }
+        } catch {
+          // ignore snapshot parse error
+        }
+      }
+      throw new Error(translateNetworkError(lastNetworkErr));
+    }
+
     const contentType = resp.headers.get('content-type') || '';
     const text = await resp.text();
 
@@ -142,7 +244,18 @@ export async function apiFetch<T = any>(
     }
 
     if (!resp.ok) {
+      if (resp.status === 413) {
+        throw new Error('حجم الصورة أو الملف المرفق كبير جداً، يرجى تقليل حجمه أو استخدام رابط مباشر.');
+      }
       throw new Error(json.error || `تعذر إتمام الطلب (${resp.status})`);
+    }
+
+    if (method === 'GET' && url === '/api/platform/community/overview') {
+      try {
+        sessionStorage.setItem(COMMUNITY_SNAPSHOT_KEY, JSON.stringify(json));
+      } catch {
+        // ignore quota errors
+      }
     }
 
     if (method === 'GET' && cacheTtlMs > 0) {

@@ -16,21 +16,36 @@ import { isLikelyMojibake, repairArabicMojibake } from './textSanitize.ts';
 
 const OWNER_EMAIL = 'alherbawy550@gmail.com';
 function getSessionSecret(): string {
-  return process.env.SESSION_SECRET || getOrCreateSessionSecret();
+  if (process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim().length >= 16) {
+    return process.env.SESSION_SECRET.trim();
+  }
+  if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    const envSeed = process.env.MANARA_AI_API_KEY || process.env.GEMINI_API_KEY;
+    if (envSeed && envSeed.trim()) {
+      return crypto.createHmac('sha256', envSeed.trim()).update('manara-serverless-session-key-v1').digest('hex');
+    }
+  }
+  return getOrCreateSessionSecret();
 }
 
 let firebaseApiKey = '';
 let firebaseOAuthClientId = '';
+let firebaseProjectId = '';
+let firestoreDatabaseId = '(default)';
 try {
   const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
   if (fs.existsSync(cfgPath)) {
     const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
     firebaseApiKey = cfg.apiKey || '';
     firebaseOAuthClientId = cfg.oAuthClientId || '';
+    firebaseProjectId = cfg.projectId || '';
+    firestoreDatabaseId = cfg.firestoreDatabaseId || '(default)';
   }
 } catch {
   firebaseApiKey = '';
   firebaseOAuthClientId = '';
+  firebaseProjectId = '';
+  firestoreDatabaseId = '(default)';
 }
 
 const ALLOWED_GOOGLE_CLIENT_IDS = new Set<string>(
@@ -72,6 +87,7 @@ export interface SessionClaims {
   tier?: number;
   isTeacher?: boolean;
   roleName?: string;
+  customRoleId?: string;
   isVerified?: boolean;
 }
 
@@ -89,6 +105,7 @@ export function signSessionToken(subject: string | ServerUser): string {
           tier: subject.tier,
           isTeacher: subject.isTeacher,
           roleName: subject.roleName,
+          customRoleId: subject.customRoleId,
           isVerified: subject.isVerified,
         };
   const payload = Buffer.from(
@@ -119,6 +136,7 @@ export function verifySessionToken(token: string): SessionClaims | null {
       tier: typeof parsed.tier === 'number' ? parsed.tier : undefined,
       isTeacher: typeof parsed.isTeacher === 'boolean' ? parsed.isTeacher : undefined,
       roleName: parsed.roleName ? String(parsed.roleName) : undefined,
+      customRoleId: parsed.customRoleId ? String(parsed.customRoleId) : undefined,
       isVerified: typeof parsed.isVerified === 'boolean' ? parsed.isVerified : undefined,
     };
   } catch {
@@ -286,6 +304,7 @@ export async function verifyFirebaseIdToken(idToken: string): Promise<{
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ idToken }),
+        signal: AbortSignal.timeout(6000),
       }
     );
     if (!resp.ok) return null;
@@ -302,6 +321,146 @@ export async function verifyFirebaseIdToken(idToken: string): Promise<{
   } catch {
     return null;
   }
+}
+
+function parseFsString(v: any): string | undefined {
+  return typeof v?.stringValue === 'string' ? v.stringValue : undefined;
+}
+
+function parseFsInt(v: any): number | undefined {
+  if (typeof v?.integerValue === 'string' || typeof v?.integerValue === 'number') {
+    const n = Number(v.integerValue);
+    return Number.isFinite(n) ? n : undefined;
+  }
+  return undefined;
+}
+
+function parseFsBool(v: any): boolean | undefined {
+  return typeof v?.booleanValue === 'boolean' ? v.booleanValue : undefined;
+}
+
+export async function hydrateUserRoleFromFirestoreRest(
+  idToken: string,
+  user: ServerUser
+): Promise<boolean> {
+  if (!idToken || !firebaseProjectId || idToken.split('.').length !== 3) return false;
+  if (user.tier === 1 || (user.email || '').toLowerCase() === OWNER_EMAIL) return false;
+
+  const base = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(firebaseProjectId)}/databases/${encodeURIComponent(firestoreDatabaseId)}/documents`;
+  const headers = { Authorization: `Bearer ${idToken}` };
+  const db = getDB();
+  let changed = false;
+
+  const applyDocFields = (fields: any) => {
+    if (!fields || typeof fields !== 'object') return;
+    const tier = parseFsInt(fields.tier);
+    const roleName = parseFsString(fields.roleName);
+    const customRoleId = parseFsString(fields.customRoleId);
+    const isTeacher = parseFsBool(fields.isTeacher);
+    const isVerified = parseFsBool(fields.isVerified);
+    const isSuspended = parseFsBool(fields.isSuspended);
+    const aiId = parseFsString(fields.aiId);
+    const bacTrack = parseFsString(fields.bacTrack);
+
+    if (typeof tier === 'number' && tier >= 0 && tier <= 10 && tier !== 1 && user.tier !== tier) {
+      user.tier = tier;
+      changed = true;
+    }
+    if (roleName && user.roleName !== roleName) {
+      user.roleName = roleName;
+      changed = true;
+    }
+    if (customRoleId !== undefined && user.customRoleId !== customRoleId) {
+      user.customRoleId = customRoleId || undefined;
+      changed = true;
+    }
+    if (typeof isTeacher === 'boolean' && user.isTeacher !== isTeacher) {
+      user.isTeacher = isTeacher;
+      changed = true;
+    }
+    if (typeof isVerified === 'boolean' && user.isVerified !== isVerified) {
+      user.isVerified = isVerified;
+      changed = true;
+    }
+    if (typeof isSuspended === 'boolean' && user.isSuspended !== isSuspended) {
+      user.isSuspended = isSuspended;
+      changed = true;
+    }
+    if (aiId && !user.aiId) {
+      user.aiId = aiId;
+      changed = true;
+    }
+    if (bacTrack && !user.bacTrack) {
+      user.bacTrack = bacTrack;
+      changed = true;
+    }
+  };
+
+  try {
+    const cleanEmailGrantId = user.email
+      ? `grant_${user.email.trim().toLowerCase().replace(/[^a-zA-Z0-9_-]/g, '_').replace(/_+/g, '_').replace(/^_+|_+$/g, '')}`
+      : '';
+    const [userResp, grantResp] = await Promise.all([
+      fetch(`${base}/users/${encodeURIComponent(user.uid)}`, {
+        headers,
+        signal: AbortSignal.timeout(2200),
+      }).catch(() => null),
+      cleanEmailGrantId
+        ? fetch(`${base}/role_grants/${encodeURIComponent(cleanEmailGrantId)}`, {
+            headers,
+            signal: AbortSignal.timeout(2200),
+          }).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+
+    if (userResp?.ok) {
+      const json: any = await userResp.json();
+      applyDocFields(json?.fields);
+    }
+    if (grantResp?.ok) {
+      const gJson: any = await grantResp.json();
+      applyDocFields(gJson?.fields);
+    }
+
+    if (user.customRoleId && !db.roles[user.customRoleId]) {
+      const roleResp = await fetch(`${base}/roles/${encodeURIComponent(user.customRoleId)}`, {
+        headers,
+        signal: AbortSignal.timeout(2000),
+      }).catch(() => null);
+      if (roleResp?.ok) {
+        const rJson: any = await roleResp.json();
+        const rf = rJson?.fields;
+        const permFields = rf?.permissions?.mapValue?.fields;
+        if (rf && permFields) {
+          const parsedPerms: RolePermissions = { ...EMPTY_PERMISSIONS };
+          for (const k of Object.keys(EMPTY_PERMISSIONS) as Array<keyof RolePermissions>) {
+            if (typeof permFields[k]?.booleanValue === 'boolean') {
+              parsedPerms[k] = permFields[k].booleanValue;
+            }
+          }
+          db.roles[user.customRoleId] = {
+            id: user.customRoleId,
+            tier: parseFsInt(rf.tier) || user.tier || 5,
+            name: parseFsString(rf.name) || user.roleName || 'مشرف مخصص',
+            description: parseFsString(rf.description) || 'درجة إشراف مخصصة',
+            isCustom: true,
+            permissions: parsedPerms,
+            createdBy: parseFsString(rf.createdBy) || 'OWNER',
+            createdAt: new Date().toISOString(),
+          };
+          changed = true;
+        }
+      }
+    }
+
+    if (changed) {
+      user.updatedAt = new Date().toISOString();
+      saveDB(db);
+    }
+  } catch {
+    // Non-blocking best-effort authoritative cloud lookup
+  }
+  return changed;
 }
 
 export function generateAiId(): string {
@@ -376,6 +535,35 @@ export function generateUniqueUsername(preferredRaw: string, db: ReturnType<type
   return `${base.slice(0, 22)}_${crypto.randomInt(1000, 9999)}`;
 }
 
+export function applyPendingRoleAssignment(user: ServerUser, db = getDB()): boolean {
+  if (!user || user.tier === 1 || (user.email || '').toLowerCase() === OWNER_EMAIL) return false;
+  const map = db.pendingRoleAssignments || {};
+  const emailKey = user.email ? user.email.trim().toLowerCase() : '';
+  const aiKey = user.aiId ? user.aiId.trim().toUpperCase() : '';
+  const pending = (emailKey && map[emailKey]) || (aiKey && map[aiKey]);
+  if (!pending) return false;
+
+  let changed = false;
+  if (pending.tier >= 2 && pending.tier <= 10 && user.tier !== pending.tier) {
+    user.tier = pending.tier;
+    user.roleName = pending.roleName;
+    user.customRoleId = pending.customRoleId;
+    changed = true;
+  }
+  if (typeof pending.isTeacher === 'boolean' && user.isTeacher !== pending.isTeacher) {
+    user.isTeacher = pending.isTeacher;
+    changed = true;
+  }
+  if (typeof pending.isVerified === 'boolean' && user.isVerified !== pending.isVerified) {
+    user.isVerified = pending.isVerified;
+    changed = true;
+  }
+  if (changed) {
+    user.updatedAt = new Date().toISOString();
+  }
+  return changed;
+}
+
 export function ensureFirebaseUserInDB(info: {
   uid: string;
   email: string;
@@ -422,6 +610,9 @@ export function ensureFirebaseUserInDB(info: {
       existing.username = generateUniqueUsername(cleanDisplayName || existing.displayName || emailHandle, db);
       changed = true;
     }
+    if (applyPendingRoleAssignment(existing, db)) {
+      changed = true;
+    }
     if (changed) {
       existing.updatedAt = now;
       saveDB(db);
@@ -461,6 +652,7 @@ export function ensureFirebaseUserInDB(info: {
     updatedAt: now,
   };
 
+  applyPendingRoleAssignment(created, db);
   db.users[info.uid] = created;
   db.aiIdToUid[aiId] = info.uid;
   saveDB(db);
@@ -479,7 +671,19 @@ export async function authenticateRequest(req: AuthenticatedRequest): Promise<Se
   if (session) {
     const db = getDB();
     if (db.users[session.uid]) {
-      return db.users[session.uid];
+      const existing = db.users[session.uid];
+      let dirty = false;
+      if ((existing.email || '').toLowerCase() === OWNER_EMAIL && existing.tier !== 1) {
+        existing.tier = 1;
+        existing.roleName = DEFAULT_ROLES.tier_1_owner.name;
+        existing.isVerified = true;
+        existing.isSuspended = false;
+        dirty = true;
+      }
+      if (applyPendingRoleAssignment(existing, db) || dirty) {
+        saveDB(db);
+      }
+      return existing;
     }
     if (session.displayName || session.email || session.aiId) {
       const email = String(session.email || `${session.uid}@session.almanara.local`);
@@ -499,6 +703,7 @@ export async function authenticateRequest(req: AuthenticatedRequest): Promise<Se
         tier: isOwner ? 1 : (typeof session.tier === 'number' ? session.tier : 0),
         isTeacher: Boolean(session.isTeacher),
         roleName: isOwner ? DEFAULT_ROLES.tier_1_owner.name : (session.roleName || 'طالب / عضو'),
+        customRoleId: session.customRoleId || undefined,
         isVerified: isOwner || Boolean(session.isVerified),
         isSuspended: false,
         points: isOwner ? 1000 : 50,
@@ -514,6 +719,7 @@ export async function authenticateRequest(req: AuthenticatedRequest): Promise<Se
         createdAt: now,
         updatedAt: now,
       };
+      applyPendingRoleAssignment(restored, db);
       db.users[session.uid] = restored;
       db.aiIdToUid[aiId] = session.uid;
       saveDB(db);
@@ -525,7 +731,9 @@ export async function authenticateRequest(req: AuthenticatedRequest): Promise<Se
   // 2. Try Firebase ID token or Google GIS token
   const fbUser = await verifyFirebaseOrGoogleToken(token);
   if (fbUser) {
-    return ensureFirebaseUserInDB(fbUser);
+    const synced = ensureFirebaseUserInDB(fbUser);
+    await hydrateUserRoleFromFirestoreRest(token, synced);
+    return synced;
   }
   return null;
 }

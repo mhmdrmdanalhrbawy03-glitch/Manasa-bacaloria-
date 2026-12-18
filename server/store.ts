@@ -191,12 +191,23 @@ export interface SupportThread {
   messages: SupportMessage[];
 }
 
+export interface PendingRoleAssignment {
+  tier: number;
+  customRoleId?: string;
+  roleName: string;
+  isTeacher?: boolean;
+  isVerified?: boolean;
+  assignedBy: string;
+  updatedAt: string;
+}
+
 export interface ServerDB {
   sessionSecret?: string;
   ownerPinHash?: string;
   ownerPinSalt?: string;
   users: Record<string, ServerUser>;
   aiIdToUid: Record<string, string>;
+  pendingRoleAssignments?: Record<string, PendingRoleAssignment>;
   roles: Record<string, RoleDefinition>;
   platformConfig: PlatformConfigState;
   auditLogs: AuditLogEntry[];
@@ -220,6 +231,7 @@ export interface ServerDB {
   supportThreads: Record<string, SupportThread>;
   friendships: any[];
   notifications: any[];
+  banners: any[];
   reports: any[];
   suggestions: any[];
   calendarEvents: any[];
@@ -428,6 +440,7 @@ function createInitialDB(): ServerDB {
   return {
     users: {},
     aiIdToUid: {},
+    pendingRoleAssignments: {},
     roles: { ...DEFAULT_ROLES },
     platformConfig: {
       sections: [
@@ -515,11 +528,72 @@ function createInitialDB(): ServerDB {
     gameMatches: [],
     rewardShop: [],
     posts: [],
-    conversations: [],
-    messages: {},
+    conversations: [
+      {
+        id: 'conv_public_study',
+        type: 'group',
+        name: 'غرفة المذاكرة العامة — الثانية باكالوريا',
+        subject: 'جميع المسالك',
+        participants: [],
+        createdBy: 'SYSTEM',
+        createdAt: '2026-12-01T00:00:00.000Z',
+      },
+      {
+        id: 'conv_math_physics',
+        type: 'group',
+        name: 'نقاش الرياضيات والفيزياء والكيمياء',
+        subject: 'المسالك العلمية',
+        participants: [],
+        createdBy: 'SYSTEM',
+        createdAt: '2026-12-01T00:00:00.000Z',
+      },
+      {
+        id: 'conv_svt_philo',
+        type: 'group',
+        name: 'علوم الحياة والأرض والفلسفة واللغات',
+        subject: 'SVT والآداب',
+        participants: [],
+        createdBy: 'SYSTEM',
+        createdAt: '2026-12-01T00:00:00.000Z',
+      },
+      {
+        id: 'conv_official_news',
+        type: 'channel',
+        name: 'إعلانات وتوجيهات أكاديمية المنارة',
+        subject: 'الإدارة',
+        participants: [],
+        createdBy: 'SYSTEM',
+        createdAt: '2026-12-01T00:00:00.000Z',
+      },
+    ],
+    messages: {
+      conv_public_study: [
+        {
+          id: 'msg_welcome_public',
+          senderUid: 'SYSTEM',
+          senderName: 'إدارة أكاديمية المنارة',
+          senderAiId: 'MNR-ADMIN',
+          text: 'مرحباً بكم في غرفة المذاكرة الفورية لطلبة الثانية باكالوريا! شاركوا أسئلتكم، ملخصاتكم، وصور التمارين هنا.',
+          createdAt: '2026-12-01T08:00:00.000Z',
+        },
+      ],
+      conv_math_physics: [],
+      conv_svt_philo: [],
+      conv_official_news: [
+        {
+          id: 'msg_welcome_news',
+          senderUid: 'SYSTEM',
+          senderName: 'إدارة أكاديمية المنارة',
+          senderAiId: 'MNR-ADMIN',
+          text: 'قناة الإعلانات الرسمية لمستجدات الدروس، الفروض، والاختبارات التجريبية.',
+          createdAt: '2026-12-01T08:00:00.000Z',
+        },
+      ],
+    },
     supportThreads: {},
     friendships: [],
     notifications: [],
+    banners: [],
     reports: [],
     suggestions: [],
     calendarEvents: [],
@@ -561,6 +635,38 @@ function repairLoadedDbNames(db: ServerDB): boolean {
   return modified;
 }
 
+function ensureDefaultConversations(db: ServerDB): boolean {
+  let modified = false;
+  const seeded = createInitialDB();
+  if (!Array.isArray(db.conversations)) {
+    db.conversations = [];
+    modified = true;
+  }
+  if (!db.messages || typeof db.messages !== 'object') {
+    db.messages = {};
+    modified = true;
+  }
+  if (!db.pendingRoleAssignments || typeof db.pendingRoleAssignments !== 'object') {
+    db.pendingRoleAssignments = {};
+    modified = true;
+  }
+  if (!Array.isArray(db.banners)) {
+    db.banners = [];
+    modified = true;
+  }
+  for (const defConv of seeded.conversations) {
+    if (!db.conversations.some((c) => c && c.id === defConv.id)) {
+      db.conversations.push(defConv);
+      modified = true;
+    }
+    if (!Array.isArray(db.messages[defConv.id])) {
+      db.messages[defConv.id] = seeded.messages[defConv.id] ? [...seeded.messages[defConv.id]] : [];
+      modified = true;
+    }
+  }
+  return modified;
+}
+
 export function getDB(): ServerDB {
   if (cachedDB) return cachedDB;
   if (fs.existsSync(DB_FILE)) {
@@ -570,9 +676,12 @@ export function getDB(): ServerDB {
       cachedDB = {
         ...createInitialDB(),
         ...parsed,
+        pendingRoleAssignments: parsed.pendingRoleAssignments || {},
         roles: { ...DEFAULT_ROLES, ...(parsed.roles || {}) },
       };
-      if (repairLoadedDbNames(cachedDB)) {
+      const repaired = repairLoadedDbNames(cachedDB);
+      const seededRooms = ensureDefaultConversations(cachedDB);
+      if (repaired || seededRooms) {
         saveDB(cachedDB);
       }
       return cachedDB;
@@ -585,11 +694,76 @@ export function getDB(): ServerDB {
   return cachedDB;
 }
 
+let diskWriteInFlight: Promise<void> | null = null;
+let diskWritePending = false;
+let shutdownHooksInstalled = false;
+
+function writeDbSyncSnapshot(db: ServerDB): void {
+  const tmpFile = path.resolve(DATA_DIR, `server-db.${Date.now()}.${Math.random().toString(36).slice(2, 6)}.tmp`);
+  fs.writeFileSync(tmpFile, JSON.stringify(db), 'utf8');
+  fs.renameSync(tmpFile, DB_FILE);
+}
+
+async function flushDbAsync(): Promise<void> {
+  if (!cachedDB) return;
+  const payload = JSON.stringify(cachedDB);
+  const tmpFile = path.resolve(DATA_DIR, `server-db.${Date.now()}.${Math.random().toString(36).slice(2, 6)}.tmp`);
+  await fs.promises.writeFile(tmpFile, payload, 'utf8');
+  await fs.promises.rename(tmpFile, DB_FILE);
+}
+
+function scheduleDiskWrite(): void {
+  if (!shutdownHooksInstalled) {
+    shutdownHooksInstalled = true;
+    const flushNow = () => {
+      try {
+        if (cachedDB && diskWritePending) {
+          writeDbSyncSnapshot(cachedDB);
+          diskWritePending = false;
+        }
+      } catch {
+        // ignore shutdown flush error
+      }
+    };
+    process.once('beforeExit', flushNow);
+    process.once('SIGINT', () => {
+      flushNow();
+      process.exit(0);
+    });
+    process.once('SIGTERM', () => {
+      flushNow();
+      process.exit(0);
+    });
+  }
+
+  diskWritePending = true;
+  if (diskWriteInFlight) return;
+
+  diskWriteInFlight = (async () => {
+    while (diskWritePending) {
+      diskWritePending = false;
+      try {
+        await flushDbAsync();
+      } catch (err) {
+        console.error('Async saveDB flush failed, retrying sync fallback:', err);
+        try {
+          if (cachedDB) writeDbSyncSnapshot(cachedDB);
+        } catch {
+          // ignore
+        }
+      }
+    }
+  })().finally(() => {
+    diskWriteInFlight = null;
+    if (diskWritePending) {
+      scheduleDiskWrite();
+    }
+  });
+}
+
 export function saveDB(db: ServerDB): void {
   cachedDB = db;
-  const tmpFile = path.resolve(DATA_DIR, `server-db.${Date.now()}.tmp`);
-  fs.writeFileSync(tmpFile, JSON.stringify(db, null, 2), 'utf8');
-  fs.renameSync(tmpFile, DB_FILE);
+  scheduleDiskWrite();
 }
 
 export function appendAuditLog(entry: Omit<AuditLogEntry, 'id' | 'createdAt'>): AuditLogEntry {

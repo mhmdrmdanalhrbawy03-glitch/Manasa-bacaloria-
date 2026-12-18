@@ -170,8 +170,72 @@ function createSeededState() {
     gameMatches: [],
     rewardShop: [],
     posts: [],
-    conversations: [],
-    messages: {},
+    conversations: [
+      {
+        id: 'conv_public_study',
+        type: 'group',
+        name: 'الساحة الطلابية للثانية باكالوريا',
+        subject: 'جميع الشعب',
+        participants: [],
+        createdBy: 'SYSTEM',
+        createdAt: '2026-01-01T00:00:00.000Z',
+      },
+      {
+        id: 'conv_math_physics',
+        type: 'group',
+        name: 'غرفة الرياضيات والفيزياء والكيمياء',
+        subject: 'العلوم الرياضية والفيزيائية',
+        participants: [],
+        createdBy: 'SYSTEM',
+        createdAt: '2026-01-01T00:01:00.000Z',
+      },
+      {
+        id: 'conv_svt_philo',
+        type: 'group',
+        name: 'غرفة علوم الحياة والأرض والفلسفة',
+        subject: 'المراجعات والمنهجيات',
+        participants: [],
+        createdBy: 'SYSTEM',
+        createdAt: '2026-01-01T00:02:00.000Z',
+      },
+      {
+        id: 'conv_official_news',
+        type: 'channel',
+        name: 'قناة إعلانات المنارة الرسمية',
+        subject: 'تحديثات وتوجيهات الإدارة',
+        participants: [],
+        createdBy: 'SYSTEM',
+        createdAt: '2026-01-01T00:03:00.000Z',
+      },
+    ],
+    messages: {
+      conv_public_study: [
+        {
+          id: 'msg_welcome_public',
+          senderUid: 'SYSTEM',
+          senderName: 'إدارة أكاديمية المنارة',
+          senderAiId: 'MANARA-TEAM',
+          senderTier: 1,
+          senderRoleName: 'إدارة المنصة',
+          text: 'مرحباً بكم طلاب الثانية باكالوريا في الساحة الطلابية! شاركوا استفساراتكم، التمارين، والملخصات مع زملائكم.',
+          createdAt: '2026-01-01T00:00:00.000Z',
+        },
+      ],
+      conv_math_physics: [],
+      conv_svt_philo: [],
+      conv_official_news: [
+        {
+          id: 'msg_welcome_news',
+          senderUid: 'SYSTEM',
+          senderName: 'إدارة أكاديمية المنارة',
+          senderAiId: 'MANARA-TEAM',
+          senderTier: 1,
+          senderRoleName: 'إدارة المنصة',
+          text: 'هنا تُنشر التنبيهات الرسمية ومواعيد الاختبارات الشاملة والملفات المعتمدة.',
+          createdAt: '2026-01-01T00:03:00.000Z',
+        },
+      ],
+    },
     supportThreads: {},
     friendships: [],
     notifications: [],
@@ -191,8 +255,14 @@ function loadStaticDB(): any {
     localStorage.removeItem(LEGACY_STATIC_DB_KEY);
     const raw = localStorage.getItem(STATIC_DB_KEY);
     if (raw) {
-      const db = { ...createSeededState(), ...JSON.parse(raw) };
+      const seeded = createSeededState();
+      const db = { ...seeded, ...JSON.parse(raw) };
       let repaired = false;
+      if (!Array.isArray(db.conversations) || db.conversations.length === 0) {
+        db.conversations = seeded.conversations;
+        db.messages = { ...seeded.messages, ...(db.messages || {}) };
+        repaired = true;
+      }
       for (const uid of Object.keys(db.users || {})) {
         const u = db.users[uid];
         if (!u) continue;
@@ -622,6 +692,15 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
       subjects: db.subjects || [],
       courses: db.courses,
       assignments: db.assignments,
+      exams: (db.exams || []).map((e: any) => ({
+        id: e.id,
+        title: e.title,
+        subject: e.subject,
+        stage: e.stage,
+        category: e.category,
+        durationMinutes: e.durationMinutes,
+        createdAt: e.createdAt,
+      })),
       submissions: db.submissions,
       dailyChallenges: db.dailyChallenges,
       studySessions: db.studySessions,
@@ -730,6 +809,27 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     saveStaticDB(db);
     return { course };
   }
+  if (path.startsWith('/platform/education/courses/') && path.endsWith('/units/reorder') && method === 'PATCH') {
+    requireStaffStatic();
+    const cid = path.split('/')[4];
+    const course = db.courses.find((c: any) => c.id === cid);
+    if (!course) throw new Error('الكورس غير موجود.');
+    const unitIds: string[] = Array.isArray(body.unitIds) ? body.unitIds.map(String) : [];
+    const byId = new Map((course.units || []).map((u: any) => [u.id, u]));
+    const reordered: any[] = [];
+    for (const uid of unitIds) {
+      const found = byId.get(uid);
+      if (found) {
+        reordered.push(found);
+        byId.delete(uid);
+      }
+    }
+    for (const leftover of byId.values()) reordered.push(leftover);
+    course.units = reordered;
+    course.updatedAt = new Date().toISOString();
+    saveStaticDB(db);
+    return { course };
+  }
   if (path.startsWith('/platform/education/courses/') && path.endsWith('/units') && method === 'POST') {
     requireStaffStatic();
     const cid = path.split('/')[4];
@@ -738,6 +838,7 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     const unit = { id: `unit_${Date.now()}`, title: String(body.title || 'وحدة جديدة').trim(), lessons: [] };
     course.units = course.units || [];
     course.units.push(unit);
+    course.updatedAt = new Date().toISOString();
     saveStaticDB(db);
     return { course, unit };
   }
@@ -812,6 +913,28 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     saveStaticDB(db);
     return { course, lesson };
   }
+  if (path.startsWith('/platform/education/courses/') && path.endsWith('/lessons/reorder') && method === 'PATCH') {
+    requireStaffStatic();
+    const cid = path.split('/')[4];
+    const course = db.courses.find((c: any) => c.id === cid);
+    if (!course) throw new Error('الكورس غير موجود.');
+    const unit = (course.units || []).find((u: any) => u.id === body.unitId);
+    if (!unit) throw new Error('الوحدة غير موجودة.');
+    const byId = new Map((unit.lessons || []).map((l: any) => [l.id, l]));
+    const reordered: any[] = [];
+    for (const lid of Array.isArray(body.lessonIds) ? body.lessonIds.map(String) : []) {
+      const found = byId.get(lid);
+      if (found) {
+        reordered.push(found);
+        byId.delete(lid);
+      }
+    }
+    for (const leftover of byId.values()) reordered.push(leftover);
+    unit.lessons = reordered;
+    course.updatedAt = new Date().toISOString();
+    saveStaticDB(db);
+    return { course, unit };
+  }
   if (path.startsWith('/platform/education/courses/') && path.includes('/lessons/') && method === 'PATCH') {
     requireStaffStatic();
     const parts = path.split('/');
@@ -819,10 +942,12 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     const lid = parts[6];
     const course = db.courses.find((c: any) => c.id === cid);
     let targetLesson: any = null;
+    let currentUnit: any = null;
     for (const u of course?.units || []) {
       const f = (u.lessons || []).find((l: any) => l.id === lid);
       if (f) {
         targetLesson = f;
+        currentUnit = u;
         break;
       }
     }
@@ -830,11 +955,22 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     if (typeof body.title === 'string' && body.title.trim()) targetLesson.title = body.title.trim();
     if (typeof body.summary === 'string') targetLesson.summary = body.summary.trim();
     if (body.durationMin !== undefined) targetLesson.durationMin = Math.max(1, Number(body.durationMin) || 15);
+    if (typeof body.archived === 'boolean') targetLesson.archived = body.archived;
+    if (Array.isArray(body.flashcards)) targetLesson.flashcards = body.flashcards;
     if (body.videoUrl !== undefined) targetLesson.videoUrl = body.videoUrl ? sanitizeHttpUrl(body.videoUrl, true) : '';
     if (body.thumbnailUrl !== undefined) targetLesson.thumbnailUrl = body.thumbnailUrl ? sanitizeMediaSrc(body.thumbnailUrl) : '';
     if (Array.isArray(body.images)) {
       targetLesson.images = body.images.slice(0, 12).map((u: string) => sanitizeMediaSrc(u)).filter(Boolean);
     }
+    if (body.unitId && currentUnit && body.unitId !== currentUnit.id) {
+      const dst = (course?.units || []).find((u: any) => u.id === body.unitId);
+      if (dst) {
+        currentUnit.lessons = (currentUnit.lessons || []).filter((l: any) => l.id !== targetLesson.id);
+        dst.lessons = dst.lessons || [];
+        dst.lessons.push(targetLesson);
+      }
+    }
+    if (course) course.updatedAt = new Date().toISOString();
     saveStaticDB(db);
     return { course, lesson: targetLesson };
   }
@@ -904,28 +1040,125 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
   }
   if (path === '/platform/exams' && method === 'POST') {
     requireStaffStatic();
-    const exam = { id: `exam_${Date.now()}`, ...body };
+    const now = new Date().toISOString();
+    const exam = { id: `exam_${Date.now()}`, ...body, authorUid: currentUid, authorName: currentUser?.displayName || 'الإدارة', createdAt: now, updatedAt: now };
     db.exams.unshift(exam);
     saveStaticDB(db);
     return { exam };
   }
+  if (path.startsWith('/platform/exams/attempts/') && path.endsWith('/grade') && method === 'POST') {
+    requireStaffStatic();
+    const attemptId = path.split('/')[4];
+    const attempt = db.examAttempts.find((a: any) => a.id === attemptId);
+    if (!attempt) throw new Error('محاولة الامتحان غير موجودة.');
+    const questionScores = body.questionScores || {};
+    let total = 0;
+    attempt.breakdown = (attempt.breakdown || []).map((item: any) => {
+      const qEntry = questionScores[item.questionId];
+      if (item.type === 'essay' || item.pendingManual || qEntry) {
+        const maxPts = Math.max(1, Number(item.max) || 1);
+        const earned = Math.min(maxPts, Math.max(0, Number(qEntry?.score ?? item.earned ?? 0) || 0));
+        total += earned;
+        return {
+          ...item,
+          earned,
+          pendingManual: false,
+          teacherFeedback: String(qEntry?.feedback ?? item.teacherFeedback ?? ''),
+          isCorrect: earned >= maxPts * 0.5,
+        };
+      }
+      total += Number(item.earned) || 0;
+      return item;
+    });
+    attempt.score = total;
+    attempt.status = 'graded';
+    attempt.gradedBy = currentUser?.displayName || 'الإدارة';
+    attempt.generalNote = String(body.generalNote || '');
+    attempt.updatedAt = new Date().toISOString();
+    saveStaticDB(db);
+    return { attempt };
+  }
+  if (path.startsWith('/platform/exams/') && path.split('/').length === 4 && method === 'PATCH') {
+    requireStaffStatic();
+    const examId = path.split('/')[3];
+    const exam = db.exams.find((e: any) => e.id === examId);
+    if (!exam) throw new Error('الامتحان غير موجود.');
+    Object.assign(exam, body, { id: exam.id, updatedAt: new Date().toISOString() });
+    saveStaticDB(db);
+    return { exam };
+  }
+  if (path.startsWith('/platform/exams/') && path.split('/').length === 4 && method === 'DELETE') {
+    requireStaffStatic();
+    const examId = path.split('/')[3];
+    db.exams = db.exams.filter((e: any) => e.id !== examId);
+    saveStaticDB(db);
+    return { deleted: true, id: examId };
+  }
   if (path.startsWith('/platform/exams/') && path.endsWith('/submit')) {
     const examId = path.split('/')[3];
     const exam = db.exams.find((e: any) => e.id === examId);
+    const answerImages = body.answerImages || {};
     let score = 0;
     let maxScore = 0;
+    let hasEssay = false;
     const breakdown: any[] = [];
     for (const sec of exam?.sections || []) {
       for (const q of sec.questions || []) {
         const pts = Number(q.points) || 1;
         maxScore += pts;
         const userAns = String(body.answers?.[q.id] || '').trim();
-        const isCorrect = userAns.toLowerCase() === String(q.correctAnswer || '').trim().toLowerCase();
-        if (isCorrect) score += pts;
-        breakdown.push({ questionId: q.id, prompt: q.prompt, userAns, correctAnswer: q.correctAnswer, earned: isCorrect ? pts : 0, max: pts, isCorrect });
+        const userImageAns = answerImages[q.id] ? sanitizeMediaSrc(answerImages[q.id]) : '';
+        if (q.type === 'essay') {
+          hasEssay = true;
+          breakdown.push({
+            questionId: q.id,
+            prompt: q.prompt,
+            questionImageUrl: q.questionImageUrl || '',
+            type: q.type,
+            userAns,
+            userImageAns,
+            correctAnswer: q.correctAnswer || '',
+            modelAnswerImageUrl: q.modelAnswerImageUrl || '',
+            earned: 0,
+            max: pts,
+            pendingManual: true,
+          });
+        } else {
+          const isCorrect = userAns.toLowerCase() === String(q.correctAnswer || '').trim().toLowerCase();
+          if (isCorrect) score += pts;
+          breakdown.push({
+            questionId: q.id,
+            prompt: q.prompt,
+            questionImageUrl: q.questionImageUrl || '',
+            type: q.type,
+            userAns,
+            userImageAns,
+            correctAnswer: q.correctAnswer,
+            modelAnswerImageUrl: q.modelAnswerImageUrl || '',
+            earned: isCorrect ? pts : 0,
+            max: pts,
+            isCorrect,
+          });
+        }
       }
     }
-    const attempt = { id: `att_${Date.now()}`, examId, examTitle: exam?.title || 'امتحان', score, maxScore, breakdown, status: 'graded', createdAt: new Date().toISOString() };
+    const attempt = {
+      id: `att_${Date.now()}`,
+      examId,
+      examTitle: exam?.title || 'امتحان',
+      subject: exam?.subject || 'عام',
+      userId: currentUid,
+      userName: currentUser?.displayName || 'طالب',
+      userAiId: currentUser?.aiId || '',
+      answers: body.answers || {},
+      answerImages,
+      score,
+      maxScore,
+      breakdown,
+      status: hasEssay ? 'pending_grading' : 'graded',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
     db.examAttempts.unshift(attempt);
     saveStaticDB(db);
     return { attempt };
@@ -1103,6 +1336,94 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     saveStaticDB(db);
     return { deleted: true };
   }
+  if (path === '/platform/community/conversations' && method === 'POST') {
+    if (!body.name || !String(body.name).trim()) {
+      throw new Error('اسم المحادثة أو القناة مطلوب.');
+    }
+    if (body.type === 'channel' && !isStaff) {
+      throw new Error('إنشاء القنوات الإعلانية يتطلب صلاحية المالك أو مشرف.');
+    }
+    const conv = {
+      id: `conv_${Date.now()}`,
+      type: body.type === 'channel' ? 'channel' : 'group',
+      name: String(body.name).trim(),
+      subject: String(body.subject || 'عام').trim(),
+      participants: [currentUid],
+      createdBy: currentUid,
+      createdAt: new Date().toISOString(),
+    };
+    db.conversations.push(conv);
+    db.messages[conv.id] = [];
+    saveStaticDB(db);
+    return { conversation: conv };
+  }
+  if (path.startsWith('/platform/community/rooms/') && path.endsWith('/messages') && method === 'GET') {
+    const roomId = path.split('/')[4];
+    const room = (db.conversations || []).find((c: any) => c.id === roomId);
+    if (!room) throw new Error('غرفة المحادثة غير موجودة.');
+    return { room, messages: (db.messages?.[roomId] || []).slice(-100) };
+  }
+  if (path.startsWith('/platform/community/rooms/') && path.endsWith('/messages') && method === 'POST') {
+    const roomId = path.split('/')[4];
+    const room = (db.conversations || []).find((c: any) => c.id === roomId);
+    if (!room) throw new Error('غرفة المحادثة غير موجودة.');
+    if (room.type === 'channel' && !isStaff) {
+      throw new Error('النشر في القنوات الرسمية مخصص للمالك والمشرفين فقط.');
+    }
+    const text = String(body.text || '').trim();
+    const imageUrl = body.imageUrl ? sanitizeMediaSrc(body.imageUrl) : '';
+    const fileRecord = body.attachmentFileId ? (db.files || []).find((f: any) => f.id === body.attachmentFileId) : null;
+    if (!text && !imageUrl && !fileRecord) {
+      throw new Error('يرجى كتابة رسالة أو إرفاق صورة أو ملف قبل الإرسال.');
+    }
+    const msg = {
+      id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      senderUid: currentUid,
+      senderName: currentUser?.displayName || 'عضو',
+      senderAiId: currentUser?.aiId || '',
+      senderTier: currentUser?.tier ?? 0,
+      senderRoleName: currentUser?.roleName || 'طالب / عضو',
+      text,
+      imageUrl: imageUrl || null,
+      attachmentFileId: fileRecord?.id || null,
+      attachmentTitle: fileRecord?.title || body.attachmentTitle || null,
+      createdAt: new Date().toISOString(),
+    };
+    db.messages = db.messages || {};
+    db.messages[roomId] = db.messages[roomId] || [];
+    db.messages[roomId].push(msg);
+    saveStaticDB(db);
+    return { message: msg, messages: db.messages[roomId].slice(-100) };
+  }
+  if (path.startsWith('/platform/community/rooms/') && path.includes('/messages/') && method === 'DELETE') {
+    const parts = path.split('/');
+    const roomId = parts[4];
+    const msgId = parts[6];
+    const list = db.messages?.[roomId] || [];
+    const target = list.find((m: any) => m.id === msgId);
+    if (target && target.senderUid !== currentUid && !isStaff) {
+      throw new Error('يمكن لصاحب الرسالة أو المشرفين فقط حذفها.');
+    }
+    db.messages[roomId] = list.filter((m: any) => m.id !== msgId);
+    saveStaticDB(db);
+    return { deleted: true, messages: db.messages[roomId].slice(-100) };
+  }
+  if (path.startsWith('/platform/community/notifications/') && path.endsWith('/read') && method === 'PATCH') {
+    const notifId = path.split('/')[4];
+    const target = (db.notifications || []).find((n: any) => n.id === notifId && (n.recipientUid === currentUid || n.userId === currentUid));
+    if (target) {
+      target.isRead = true;
+      saveStaticDB(db);
+    }
+    return { ok: true, notification: target || null };
+  }
+  if (path === '/platform/community/notifications/read-all' && method === 'POST') {
+    for (const n of db.notifications || []) {
+      if (n.recipientUid === currentUid || n.userId === currentUid) n.isRead = true;
+    }
+    saveStaticDB(db);
+    return { ok: true };
+  }
   if (path === '/platform/community/calendar' && method === 'POST') {
     const ev = { id: `cal_${Date.now()}`, ...body };
     db.calendarEvents.unshift(ev);
@@ -1186,6 +1507,18 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     if (isStaffReply) {
       thread.unreadForUser = (thread.unreadForUser || 0) + 1;
       thread.unreadForStaff = 0;
+      db.notifications.unshift({
+        id: `notif_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+        recipientUid: resolvedUid,
+        title: 'رد جديد من الدعم الفني',
+        body: msg.text.slice(0, 240),
+        category: 'support',
+        priority: 'important',
+        linkSection: 'support',
+        senderName: currentUser?.displayName || 'الدعم الفني',
+        isRead: false,
+        createdAt: now,
+      });
     } else {
       thread.status = 'open';
       thread.unreadForStaff = (thread.unreadForStaff || 0) + 1;
@@ -1232,47 +1565,180 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     requireStaffStatic();
     const usersArr = Object.values(db.users) as any[];
     const threadsList = Object.values(db.supportThreads || {}) as any[];
+    const arabicMonths = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+    const nowDate = new Date();
+    const monthlySeries = Array.from({ length: 5 }, (_, idx) => {
+      const d = new Date(nowDate.getFullYear(), nowDate.getMonth() - (4 - idx), 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const usersCount = usersArr.filter((u) => String(u.createdAt || '').startsWith(key)).length;
+      const coursesAdded = (db.courses || []).filter((c: any) => String(c.createdAt || '').startsWith(key)).length;
+      const attemptsCount = (db.examAttempts || []).filter((a: any) => String(a.createdAt || '').startsWith(key)).length;
+      return { monthKey: key, label: arabicMonths[d.getMonth()], usersCount, coursesAdded, attemptsCount, activityTotal: usersCount + coursesAdded + attemptsCount };
+    });
+    const coursePerformance = (db.courses || []).slice(0, 6).map((c: any) => ({
+      id: c.id,
+      title: c.title,
+      subject: c.subject || c.stage || 'عام',
+      enrolledCount: Array.isArray(c.enrolledUids) ? c.enrolledUids.length : 0,
+      lessonsCount: (c.units || []).reduce((acc: number, u: any) => acc + (u.lessons?.length || 0), 0),
+      ratingAvg: Number(c.ratingAvg || 5),
+    }));
+    const recentUsers = [...usersArr]
+      .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime())
+      .slice(0, 6);
     return {
       metrics: {
         totalUsers: usersArr.length,
         activeUsers: usersArr.filter((u) => !u.isSuspended).length,
         teachersCount: usersArr.filter((u) => u.isTeacher).length,
         moderatorsCount: usersArr.filter((u) => u.tier >= 1 && u.tier <= 10).length,
+        coursesCount: (db.courses || []).length,
+        assignmentsCount: (db.assignments || []).length,
+        certificatesCount: (db.certificates || []).length,
         filesCount: db.files.length,
         totalStorageBytes: usersArr.reduce((acc, u) => acc + (u.storageUsedBytes || 0), 0),
         examsCount: db.exams.length,
         todayAiCalls: 0,
         openSupportCount: threadsList.filter((t) => t.status === 'open').length,
+        resolvedSupportCount: threadsList.filter((t) => t.status === 'resolved').length,
         supportThreadsCount: threadsList.length,
+        monthlySeries,
+        coursePerformance,
+        recentUsers,
       },
       users: usersArr,
       roles: Object.values(db.roles),
       reports: db.reports,
       suggestions: db.suggestions,
+      banners: Array.isArray(db.banners) ? db.banners : [],
       auditLogs: db.auditLogs,
       ownerPinConfigured: false,
     };
   }
+  if (path === '/platform/admin/users/promote' && method === 'POST') {
+    const callerIsOwner =
+      currentUser?.tier === 1 || String(currentUser?.email || '').toLowerCase() === OWNER_EMAIL;
+    if (!callerIsOwner && !isStaff) {
+      throw new Error('حماية إدارية: ترقية المشرفين مخصصة للمالك أو من لديه صلاحية تعيين المشرفين.');
+    }
+    const rawIdent = String(body.identifier || '').trim();
+    if (rawIdent.length < 2) {
+      throw new Error('يرجى إدخال البريد الإلكتروني أو معرّف AI ID للمستخدم المراد ترقيته.');
+    }
+    const normLower = rawIdent.toLowerCase();
+    const normUpper = rawIdent.toUpperCase();
+    let target = (db.users[rawIdent] ||
+      Object.values(db.users).find(
+        (u: any) =>
+          (u.email || '').toLowerCase() === normLower ||
+          (u.aiId || '').toUpperCase() === normUpper ||
+          (u.username || '').toLowerCase() === normLower
+      )) as any;
+
+    if (target && (target.tier === 1 || String(target.email || '').toLowerCase() === OWNER_EMAIL)) {
+      throw new Error('حماية إدارية: لا يمكن تعديل صلاحيات المالك الرئيسي.');
+    }
+    let createdPreProvisioned = false;
+    if (!target) {
+      const looksLikeEmail = normLower.includes('@') && normLower.includes('.');
+      const looksLikeAiId = /^MNR-\d{4,10}$/i.test(rawIdent);
+      if (!looksLikeEmail && !looksLikeAiId) {
+        throw new Error('لم يتم العثور على هذا المستخدم. أدخل بريداً إلكترونياً صحيحاً أو معرّف AI ID.');
+      }
+      const uid = `usr_${Date.now()}`;
+      const aiId = looksLikeAiId ? normUpper : `MNR-${Math.floor(100000 + Math.random() * 899999)}`;
+      const email = looksLikeEmail ? normLower : `${aiId.toLowerCase()}@aiid.almanara.local`;
+      const fallbackName = String(body.displayName || '').trim() || (looksLikeEmail ? email.split('@')[0] : aiId);
+      target = {
+        uid,
+        email,
+        aiId,
+        username: generateUniqueUsernameStatic(fallbackName, db),
+        displayName: fallbackName,
+        bacTrack: 'جميع المسالك',
+        avatarUrl: '',
+        coverUrl: '/src/assets/images/digital_city_cover_1797110255819.jpg',
+        bio: 'مشرف في منصة المنارة الشاملة',
+        tier: 0,
+        isTeacher: false,
+        roleName: 'طالب / عضو',
+        isVerified: true,
+        isSuspended: false,
+        points: 100,
+        level: 2,
+        studyMinutes: 0,
+        quranHifzCount: 0,
+        privacyLevel: 'public',
+        badges: ['كادر الإشراف'],
+        ownedRewards: [],
+        storageUsedBytes: 0,
+        storageQuotaBytes: 500 * 1024 * 1024,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      db.users[uid] = target;
+      createdPreProvisioned = true;
+    }
+
+    const customRole = body.customRoleId ? db.roles[body.customRoleId] : null;
+    const nextTier = customRole ? Math.min(10, Math.max(2, customRole.tier)) : Math.min(10, Math.max(2, Number(body.tier) || 4));
+    if (!callerIsOwner && currentUser && nextTier <= currentUser.tier) {
+      throw new Error('يمكنك تعيين مشرفين في درجات أقل من درجتك الإدارية فقط.');
+    }
+    target.tier = nextTier;
+    target.customRoleId = customRole ? customRole.id : undefined;
+    target.roleName = customRole
+      ? customRole.name
+      : (Object.values(db.roles).find((r: any) => !r.isCustom && r.tier === nextTier) as any)?.name || `مشرف درجة ${nextTier}`;
+    if (typeof body.isTeacher === 'boolean') target.isTeacher = body.isTeacher;
+    if (typeof body.isVerified === 'boolean') target.isVerified = body.isVerified;
+    target.updatedAt = new Date().toISOString();
+    db.auditLogs.unshift({
+      id: `aud_${Date.now()}`,
+      actorName: currentUser?.displayName || 'الإدارة',
+      actorAiId: currentUser?.aiId || 'OWNER',
+      action: 'PROMOTE_MODERATOR',
+      details: `ترقية ${target.displayName} إلى ${target.roleName}`,
+      createdAt: new Date().toISOString(),
+    });
+    saveStaticDB(db);
+    return { user: target, createdPreProvisioned };
+  }
   if (path.startsWith('/platform/admin/users/') && path.endsWith('/manage') && method === 'POST') {
+    const callerIsOwner =
+      currentUser?.tier === 1 || String(currentUser?.email || '').toLowerCase() === OWNER_EMAIL;
     const targetUid = path.split('/')[4];
     const target = db.users[targetUid];
     if (!target) throw new Error('المستخدم غير موجود.');
+    if ((target.tier === 1 || String(target.email || '').toLowerCase() === OWNER_EMAIL) && currentUser?.uid !== target.uid) {
+      throw new Error('حماية إدارية: لا يمكن المساس بحساب المالك الرئيسي.');
+    }
     if (typeof body.isTeacher === 'boolean') target.isTeacher = body.isTeacher;
     if (typeof body.isVerified === 'boolean') target.isVerified = body.isVerified;
     if (typeof body.isSuspended === 'boolean') target.isSuspended = body.isSuspended;
-    if (typeof body.tier === 'number') {
-      target.tier = body.tier;
+    if (body.action === 'revoke_mod' || body.tier === 0) {
+      target.tier = 0;
       target.customRoleId = undefined;
-      const role = Object.values(db.roles).find((r: any) => r.tier === body.tier && !r.isCustom) as any;
-      target.roleName = role?.name || (body.tier === 0 ? 'طالب / عضو' : `مشرف درجة ${body.tier}`);
-    }
-    if (body.customRoleId) {
+      target.roleName = 'طالب / عضو';
+    } else if (body.customRoleId) {
       const role = db.roles[body.customRoleId];
       if (role) {
-        target.tier = role.tier;
+        if (!callerIsOwner && currentUser && role.tier <= currentUser.tier) {
+          throw new Error('يمكنك تعيين مشرفين في درجات أقل من درجتك الإدارية فقط.');
+        }
+        target.tier = Math.min(10, Math.max(2, role.tier));
         target.customRoleId = role.id;
         target.roleName = role.name;
       }
+    } else if (typeof body.tier === 'number') {
+      const nextTier = Math.min(10, Math.max(2, Math.trunc(body.tier)));
+      if (!callerIsOwner && currentUser && nextTier <= currentUser.tier) {
+        throw new Error('يمكنك تعيين مشرفين في درجات أقل من درجتك الإدارية فقط.');
+      }
+      target.tier = nextTier;
+      target.customRoleId = undefined;
+      const role = Object.values(db.roles).find((r: any) => r.tier === nextTier && !r.isCustom) as any;
+      target.roleName = role?.name || `مشرف درجة ${nextTier}`;
     }
     target.updatedAt = new Date().toISOString();
     db.auditLogs.unshift({ id: `aud_${Date.now()}`, actorName: currentUser?.displayName || 'الإدارة', actorAiId: currentUser?.aiId || 'OWNER', action: 'USER_MANAGEMENT', details: `تحديث حساب ${target.displayName}`, createdAt: new Date().toISOString() });
@@ -1291,32 +1757,122 @@ export async function handleStaticFallback(url: string, options: RequestInit = {
     saveStaticDB(db);
     return { config: db.platformConfig };
   }
+  if (path === '/platform/banners' && method === 'GET') {
+    const nowMs = Date.now();
+    const active = (Array.isArray(db.banners) ? db.banners : []).filter((b: any) => {
+      if (b.isActive === false) return false;
+      if (b.expiresAt) {
+        const exp = new Date(b.expiresAt).getTime();
+        if (Number.isFinite(exp) && exp < nowMs) return false;
+      }
+      return true;
+    });
+    return { banners: active };
+  }
+  if (path === '/platform/admin/banners' && method === 'GET') {
+    requireStaffStatic();
+    return { banners: Array.isArray(db.banners) ? db.banners : [] };
+  }
+  if (path === '/platform/admin/banners' && method === 'POST') {
+    requireStaffStatic();
+    db.banners = Array.isArray(db.banners) ? db.banners : [];
+    const now = new Date().toISOString();
+    const existing = body.id ? db.banners.find((b: any) => b.id === body.id) : null;
+    if (existing) {
+      Object.assign(existing, {
+        title: String(body.title || existing.title).trim(),
+        body: String(body.body || existing.body).trim(),
+        variant: body.variant || existing.variant || 'info',
+        targetSection: body.targetSection || 'all',
+        audience: body.audience || 'all',
+        ctaLabel: String(body.ctaLabel || '').trim(),
+        ctaUrl: body.ctaUrl ? sanitizeHttpUrl(body.ctaUrl, false) : '',
+        linkSection: body.linkSection || '',
+        isPinned: Boolean(body.isPinned),
+        isActive: body.isActive !== false,
+        dismissible: body.dismissible !== false,
+        expiresAt: body.expiresAt || '',
+        updatedAt: now,
+      });
+      saveStaticDB(db);
+      return { banner: existing };
+    }
+    const created = {
+      id: body.id || `ban_${Date.now()}`,
+      title: String(body.title || 'إعلان إداري').trim(),
+      body: String(body.body || '').trim(),
+      variant: body.variant || 'info',
+      targetSection: body.targetSection || 'all',
+      audience: body.audience || 'all',
+      ctaLabel: String(body.ctaLabel || '').trim(),
+      ctaUrl: body.ctaUrl ? sanitizeHttpUrl(body.ctaUrl, false) : '',
+      linkSection: body.linkSection || '',
+      isPinned: Boolean(body.isPinned),
+      isActive: body.isActive !== false,
+      dismissible: body.dismissible !== false,
+      expiresAt: body.expiresAt || '',
+      authorUid: currentUid,
+      authorName: currentUser?.displayName || 'الإدارة',
+      createdAt: now,
+      updatedAt: now,
+    };
+    db.banners.unshift(created);
+    saveStaticDB(db);
+    return { banner: created };
+  }
+  if (path.startsWith('/platform/admin/banners/') && method === 'DELETE') {
+    requireStaffStatic();
+    const id = path.split('/')[4];
+    db.banners = (Array.isArray(db.banners) ? db.banners : []).filter((b: any) => b.id !== id);
+    saveStaticDB(db);
+    return { deleted: true };
+  }
   if (path === '/platform/admin/notifications/broadcast' && method === 'POST') {
+    requireStaffStatic();
     const usersArr = Object.values(db.users) as any[];
     let count = 0;
+    const filterMode = body.targetTier || body.audience || 'all';
+    const now = new Date().toISOString();
     usersArr.forEach((u) => {
-      if (body.audience === 'teachers' && !u.isTeacher) return;
-      if (body.audience === 'moderators' && u.tier < 1) return;
-      db.notifications.unshift({ id: `notif_${Date.now()}_${u.uid}`, userId: u.uid, title: body.title, body: body.body, isRead: false, createdAt: new Date().toISOString() });
+      if ((filterMode === 'mods' || filterMode === 'moderators') && u.tier < 1) return;
+      if (filterMode === 'teachers' && !u.isTeacher) return;
+      if (filterMode === 'students' && (u.tier >= 1 || u.isTeacher)) return;
+      db.notifications.unshift({
+        id: `notif_${Date.now()}_${u.uid}`,
+        recipientUid: u.uid,
+        userId: u.uid,
+        title: body.title,
+        body: body.body,
+        category: body.category || 'broadcast',
+        priority: body.priority || 'normal',
+        linkSection: body.linkSection || undefined,
+        linkTargetId: body.linkTargetId || undefined,
+        senderName: currentUser?.displayName || 'الإدارة',
+        isRead: false,
+        createdAt: now,
+      });
       count++;
     });
     saveStaticDB(db);
-    return { deliveredCount: count };
+    return { sentCount: count, deliveredCount: count };
   }
   if (path === '/platform/admin/moderation-queue') {
     return {
       posts: db.posts.slice(0, 30),
       courses: db.courses.slice(0, 30),
       exams: db.exams.slice(0, 30),
+      files: db.files.slice(0, 30),
     };
   }
   if (path.startsWith('/platform/admin/content/') && method === 'DELETE') {
+    requireStaffStatic();
     const parts = path.split('/');
     const kind = parts[4];
     const id = parts[5];
     if (kind === 'post') db.posts = db.posts.filter((x: any) => x.id !== id);
     if (kind === 'course') db.courses = db.courses.filter((x: any) => x.id !== id);
     if (kind === 'exam') db.exams = db.exams.filter((x: any) => x.id !== id);
+    if (kind === 'file') db.files = db.files.filter((x: any) => x.id !== id);
     saveStaticDB(db);
     return { deleted: true };
   }

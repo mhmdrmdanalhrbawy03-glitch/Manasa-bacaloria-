@@ -124,3 +124,45 @@ export interface PlatformConfig {
   maintenanceMode?: boolean;
   registrationOpen?: boolean;
 }
+
+export type BannerVariant = 'info' | 'success' | 'warning' | 'urgent';
+export type BannerAudience = 'all' | 'students' | 'teachers' | 'moderators';
+export type BannerTargetSection = 'all' | MainSectionKey;
+
+export interface PlatformBanner {
+  id: string;
+  title: string;
+  body: string;
+  variant: BannerVariant;
+  targetSection: BannerTargetSection;
+  audience: BannerAudience;
+  ctaLabel?: string;
+  ctaUrl?: string;
+  linkSection?: '' | MainSectionKey | 'support' | 'community';
+  isPinned?: boolean;
+  isActive: boolean;
+  dismissible: boolean;
+  expiresAt?: string;
+  authorUid: string;
+  authorName?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type NotificationPriority = 'normal' | 'important' | 'urgent';
+
+export interface NotificationItem {
+  id: string;
+  recipientUid?: string;
+  userId?: string;
+  title: string;
+  body?: string;
+  category?: string;
+  priority?: NotificationPriority;
+  linkSection?: 'all' | MainSectionKey | 'support' | 'community';
+  linkTargetId?: string;
+  senderName?: string;
+  isRead: boolean;
+  createdAt: string;
+}
+

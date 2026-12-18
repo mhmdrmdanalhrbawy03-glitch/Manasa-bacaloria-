@@ -25,15 +25,20 @@ if (process.env.VERCEL_URL) {
   ALLOWED_ORIGINS.add(`https://${process.env.VERCEL_URL}`);
 }
 
-function isOriginAllowed(origin: string | undefined): boolean {
+function isOriginAllowed(origin: string | undefined, hostHeader?: string): boolean {
   if (!origin) return false;
   if (ALLOWED_ORIGINS.has(origin)) return true;
   try {
     const parsed = new URL(origin);
+    if (hostHeader && parsed.host.toLowerCase() === hostHeader.toLowerCase()) {
+      return true;
+    }
     if (parsed.protocol !== 'https:') return false;
     return (
       /^manasa-bacaloria(-[a-z0-9-]+)?\.vercel\.app$/i.test(parsed.hostname) ||
-      /^ais-(dev|pre)-[a-z0-9-]+\.[a-z0-9-]+\.run\.app$/i.test(parsed.hostname)
+      /^ais-(dev|pre)-[a-z0-9-]+\.[a-z0-9-]+\.run\.app$/i.test(parsed.hostname) ||
+      /^[a-z0-9-]+\.scf\.usercontent\.goog$/i.test(parsed.hostname) ||
+      /^[a-z0-9-]+\.googleusercontent\.com$/i.test(parsed.hostname)
     );
   } catch {
     return false;
@@ -57,8 +62,9 @@ export function createApiApp(): Express {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     }
 
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
     const origin = req.headers.origin;
-    if (origin && isOriginAllowed(origin)) {
+    if (origin && isOriginAllowed(origin, host)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Credentials', 'true');
@@ -79,7 +85,6 @@ export function createApiApp(): Express {
       !req.headers.authorization
     ) {
       const hasCustomHeader = req.headers['x-requested-with'] === 'XMLHttpRequest';
-      const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
       let sameOrigin = false;
       if (origin && host) {
         try {
@@ -88,7 +93,7 @@ export function createApiApp(): Express {
           sameOrigin = false;
         }
       }
-      if (!hasCustomHeader && !sameOrigin && !(origin && isOriginAllowed(origin))) {
+      if (!hasCustomHeader && !sameOrigin && !(origin && isOriginAllowed(origin, host))) {
         res.status(403).json({ error: 'طلب مرفوض أمنياً (التحقق من مصدر الطلب).' });
         return;
       }
@@ -113,6 +118,13 @@ export function createApiApp(): Express {
   app.use('/api/ai', aiRouter);
   app.use('/api/files', filesRouter);
   app.use('/api/platform', platformRouter);
+
+  app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    console.error('Unhandled API Error:', err?.message || err);
+    if (res.headersSent) return;
+    const status = typeof err?.status === 'number' && err.status >= 400 && err.status < 600 ? err.status : 500;
+    res.status(status).json({ error: err?.message || 'حدث خطأ غير متوقع في الخادم.' });
+  });
 
   return app;
 }

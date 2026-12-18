@@ -1,33 +1,42 @@
-import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import {
+  Award,
   Bell,
   BookOpen,
+  Bot,
+  Check,
   ChevronDown,
+  ClipboardCheck,
   Compass,
+  Copy,
   Crown,
   ExternalLink,
   FilePlus2,
   FileText,
-  Flame,
+  FolderOpen,
   Gamepad2,
   Globe,
   GraduationCap,
   Headphones,
+  Home,
   LogIn,
   LogOut,
   Menu,
+  MessageSquare,
   Moon,
   PanelRightClose,
   PanelRightOpen,
-  Play,
   Plus,
   Search,
   Settings,
   ShieldAlert,
   Sparkles,
+  Star,
   Sun,
+  Trophy,
   Upload,
+  User,
   Users,
   WifiOff,
   X,
@@ -35,11 +44,47 @@ import {
 import { ErrorBoundary } from './components/ErrorBoundary';
 import BacAuthLandingGate from './components/BacAuthLandingGate';
 import type { AiModalMode } from './components/CentralAiModal';
+import type { CommunityTab } from './components/CommunityModal';
 import { auth, signOutFirebase } from './firebase';
 import { apiFetch, getSessionToken, setSessionToken } from './lib/api';
+import PlatformBannerBar from './components/PlatformBannerBar';
+import {
+  fetchAssignmentsFromFirestore,
+  fetchBannersFromFirestore,
+  fetchCoursesFromFirestore,
+  fetchExamAttemptsFromFirestore,
+  fetchExamsFromFirestore,
+  fetchFilesFromFirestore,
+  fetchMyRoleGrantFromFirestore,
+  fetchNotificationsFromFirestore,
+  fetchPlatformConfigFromFirestore,
+  fetchPostsFromFirestore,
+  fetchSubmissionsFromFirestore,
+  fetchSupportThreadsFromFirestore,
+  hasVerifiedFirebaseAuth,
+  isFirebasePrimaryOwner,
+  mergeCourseRecord,
+  PRIMARY_OWNER_EMAIL,
+  readConfigSnapshot,
+  readFullAssignmentsSnapshot,
+  readFullCommunitySnapshot,
+  readFullEduSnapshot,
+  readFullExamsSnapshot,
+  readFullFilesSnapshot,
+  readSupportSnapshot,
+  subscribeBannersFromFirestore,
+  subscribeMyUserDoc,
+  subscribeNotificationsFromFirestore,
+  syncCourseToFirestore,
+  syncExamToFirestore,
+  syncFileToFirestore,
+  syncSubjectsToFirestore,
+  syncUserProfileToFirestore,
+  writeConfigSnapshot,
+} from './lib/firestoreSync';
 import { sanitizeUserNamesOnClient } from './lib/textSanitize';
-import { sanitizeHttpUrl } from './lib/urlSafety';
-import type { MainSectionKey, PlatformConfig, RolePermissions, UserProfile } from './types';
+import { sanitizeHttpUrl, sanitizeMediaSrc } from './lib/urlSafety';
+import type { MainSectionKey, PlatformBanner, PlatformConfig, RolePermissions, UserProfile } from './types';
 
 // Code-split 4 core sections and all shell modals
 const QuranSection = lazy(() => import('./sections/QuranSection'));
@@ -56,6 +101,7 @@ const OwnerAdminConsole = lazy(() => import('./components/OwnerAdminConsole'));
 const GlobalSearchModal = lazy(() => import('./components/GlobalSearchModal'));
 const NotificationsModal = lazy(() => import('./components/NotificationsModal'));
 const SettingsModal = lazy(() => import('./components/SettingsModal'));
+const Manara3DIntro = lazy(() => import('./components/Manara3DIntro'));
 
 const DEFAULT_PERMISSIONS: RolePermissions = {
   canManageSections: false,
@@ -150,7 +196,7 @@ const DEFAULT_CONFIG: PlatformConfig = {
 function SectionLoader() {
   return (
     <div className="flex min-h-[55vh] flex-col items-center justify-center gap-3 p-8 text-sm font-semibold opacity-80">
-      <div className="h-8 w-8 animate-spin rounded-full border-2 border-amber-400 border-t-transparent" />
+      <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#2563EB] border-t-transparent" />
       <span>جاري تجهيز القسم...</span>
     </div>
   );
@@ -160,7 +206,16 @@ export default function App() {
   const [activeSection, setActiveSection] = useState<MainSectionKey>('education');
   const [platformConfig, setPlatformConfig] = useState<PlatformConfig>(DEFAULT_CONFIG);
   const [user, setUser] = useState<UserProfile | null>(null);
+  const userRef = useRef<UserProfile | null>(null);
+  userRef.current = user;
   const [authChecked, setAuthChecked] = useState<boolean>(false);
+  const [introDismissed, setIntroDismissed] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem('manara_3d_intro_seen') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [permissions, setPermissions] = useState<RolePermissions>(DEFAULT_PERMISSIONS);
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     try {
@@ -182,6 +237,7 @@ export default function App() {
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
   const [unreadNotifications, setUnreadNotifications] = useState<number>(0);
+  const [banners, setBanners] = useState<PlatformBanner[]>([]);
 
   // Modals state
   const [authOpen, setAuthOpen] = useState(false);
@@ -192,17 +248,95 @@ export default function App() {
   const [cityOpen, setCityOpen] = useState(false);
   const [cityTargetId, setCityTargetId] = useState<string>('');
   const [communityOpen, setCommunityOpen] = useState(false);
+  const [communityTab, setCommunityTab] = useState<CommunityTab>('posts');
+  const [communityRoomId, setCommunityRoomId] = useState<string>('conv_public_study');
   const [adminOpen, setAdminOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [customPagesModalOpen, setCustomPagesModalOpen] = useState(false);
   const [publishMenuOpen, setPublishMenuOpen] = useState(false);
-  const [eduQuickAction, setEduQuickAction] = useState<{ target: 'create_course' | 'add_subject'; nonce: number } | null>(null);
-  const [filesQuickAction, setFilesQuickAction] = useState<{ target: 'files_upload' | 'exam_builder'; nonce: number } | null>(null);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [aiIdCopied, setAiIdCopied] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement | null>(null);
+  const [activeNavKey, setActiveNavKey] = useState<string>('dashboard');
+  const [eduQuickAction, setEduQuickAction] = useState<{
+    target:
+      | 'create_course'
+      | 'add_subject'
+      | 'tab_dashboard'
+      | 'tab_courses'
+      | 'tab_assignments'
+      | 'tab_academy'
+      | 'tab_libraries';
+    nonce: number;
+  } | null>(null);
+  const [filesQuickAction, setFilesQuickAction] = useState<{
+    target: 'files_upload' | 'exam_builder' | 'tab_exams' | 'tab_favorites' | 'tab_files';
+    nonce: number;
+  } | null>(null);
   const [dailyStreak, setDailyStreak] = useState<number>(1);
-  const [lastSurahNum, setLastSurahNum] = useState<number | null>(null);
   const [lastLessonTitle, setLastLessonTitle] = useState<string>('');
+  const [pendingDeepLinkCourseId, setPendingDeepLinkCourseId] = useState<string>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const fromUrl = params.get('course')?.trim() || '';
+      if (fromUrl) {
+        sessionStorage.setItem('manara_pending_course_id', fromUrl);
+        return fromUrl;
+      }
+      return sessionStorage.getItem('manara_pending_course_id') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [pendingDeepLinkLessonId, setPendingDeepLinkLessonId] = useState<string>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const fromUrl = params.get('lesson')?.trim() || '';
+      if (fromUrl) {
+        sessionStorage.setItem('manara_pending_lesson_id', fromUrl);
+        return fromUrl;
+      }
+      return sessionStorage.getItem('manara_pending_lesson_id') || '';
+    } catch {
+      return '';
+    }
+  });
+
+  useEffect(() => {
+    if (!userMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setUserMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setUserMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [userMenuOpen]);
+
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const sec = params.get('section')?.trim() as MainSectionKey | null;
+      const cid = params.get('course')?.trim() || pendingDeepLinkCourseId;
+      if (cid) {
+        setActiveSection('education');
+        setActiveNavKey('courses');
+      } else if (sec && ['quran', 'education', 'games', 'files'].includes(sec)) {
+        setActiveSection(sec);
+      }
+    } catch {
+      // ignore URL parse error
+    }
+  }, []);
 
   const setCleanUser = (next: UserProfile | null) => {
     setUser(sanitizeUserNamesOnClient(next));
@@ -257,14 +391,23 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [user]);
 
-  // Load dynamic platform config on boot
+  // Load dynamic platform config on boot (with cached snapshot + Firestore fallback)
   useEffect(() => {
+    const cachedCfg = readConfigSnapshot();
+    if (cachedCfg) setPlatformConfig((prev) => ({ ...prev, ...cachedCfg }));
+
     apiFetch<{ config: PlatformConfig }>('/api/platform/config', { cacheTtlMs: 15000 })
       .then((res) => {
-        if (res?.config) setPlatformConfig(res.config);
+        if (res?.config) {
+          setPlatformConfig(res.config);
+          writeConfigSnapshot(res.config);
+        }
       })
-      .catch(() => {
-        // Fallback to DEFAULT_CONFIG
+      .catch(async () => {
+        const cloud = await fetchPlatformConfigFromFirestore().catch(() => null);
+        if (cloud?.config) {
+          setPlatformConfig((prev) => ({ ...prev, ...cloud.config }));
+        }
       });
   }, []);
 
@@ -280,8 +423,6 @@ export default function App() {
         localStorage.setItem('manara_daily_streak_v1', JSON.stringify({ lastDate: today, count }));
       }
       setDailyStreak(Math.max(1, count));
-      const surahSaved = Number(localStorage.getItem('manara_last_surah') || '0');
-      if (surahSaved >= 1 && surahSaved <= 114) setLastSurahNum(surahSaved);
       const lessonSaved = localStorage.getItem('manara_last_lesson_title') || '';
       if (lessonSaved) setLastLessonTitle(lessonSaved);
     } catch {
@@ -289,14 +430,21 @@ export default function App() {
     }
   }, [activeSection]);
 
+  const applyAuthenticatedState = (nextUser: UserProfile, nextPerms?: RolePermissions) => {
+    setCleanUser(nextUser);
+    if (nextPerms) setPermissions(nextPerms);
+    if (auth.currentUser && (auth.currentUser.uid === nextUser.uid || isFirebasePrimaryOwner())) {
+      syncUserProfileToFirestore(nextUser, nextUser.email).catch(() => {});
+    }
+  };
+
   // Restore persisted server cookie or localStorage session token immediately on boot
   useEffect(() => {
     apiFetch<any>('/api/platform/auth/me')
       .then((res) => {
         if (res?.user) {
           if (res.sessionToken) setSessionToken(res.sessionToken);
-          setCleanUser(res.user);
-          setPermissions(res.permissions || DEFAULT_PERMISSIONS);
+          applyAuthenticatedState(res.user, res.permissions || DEFAULT_PERMISSIONS);
         }
       })
       .catch(() => {
@@ -307,11 +455,15 @@ export default function App() {
       });
   }, []);
 
-  // Auto-sync Firebase Auth session when Google user signs in or refreshes
+  // Auto-sync Firebase Auth session, Firestore profile & pre-provisioned moderator grants
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
       if (!fbUser) return;
-      if (getSessionToken() && user?.uid === fbUser.uid) return;
+      const fbEmail = String(fbUser.email || '').toLowerCase();
+      // Prevent a stale non-owner Firebase session in browser storage from overwriting an active Primary Owner session
+      if (userRef.current?.tier === 1 && fbEmail !== PRIMARY_OWNER_EMAIL) {
+        return;
+      }
       try {
         const idToken = await fbUser.getIdToken();
         const res = await apiFetch<any>('/api/platform/auth/firebase-sync', {
@@ -319,28 +471,278 @@ export default function App() {
           body: JSON.stringify({ idToken }),
         });
         if (res?.sessionToken) setSessionToken(res.sessionToken);
-        setCleanUser(res.user);
-        setPermissions(res.permissions || DEFAULT_PERMISSIONS);
+        let syncedUser: UserProfile = res.user;
+        const myGrant = await fetchMyRoleGrantFromFirestore().catch(() => null);
+        if (
+          myGrant &&
+          syncedUser.tier !== 1 &&
+          String(syncedUser.email || '').toLowerCase() !== PRIMARY_OWNER_EMAIL &&
+          myGrant.tier >= 2 &&
+          myGrant.tier <= 10 &&
+          (syncedUser.tier === 0 || syncedUser.tier > myGrant.tier)
+        ) {
+          syncedUser = {
+            ...syncedUser,
+            tier: myGrant.tier,
+            roleName: myGrant.roleName || syncedUser.roleName,
+            customRoleId: myGrant.customRoleId || syncedUser.customRoleId,
+            isTeacher: Boolean(myGrant.isTeacher ?? syncedUser.isTeacher),
+            isVerified: Boolean(myGrant.isVerified ?? syncedUser.isVerified),
+          };
+        }
+        setCleanUser(syncedUser);
+        if (res?.permissions) setPermissions(res.permissions);
+        syncUserProfileToFirestore(syncedUser, fbUser.email || syncedUser.email, myGrant).catch(() => {});
       } catch {
         // ignore silent restore error
       }
     });
     return () => unsub();
-  }, [user?.uid]);
+  }, []);
 
-  // Refresh unread notification count when authenticated
+  // Live single-doc listener so Owner moderator promotions/suspensions apply instantly without logging out
   useEffect(() => {
-    if (!user) {
+    if (!user?.uid || !hasVerifiedFirebaseAuth()) return;
+    if (auth.currentUser?.uid !== user.uid) return;
+    let disposed = false;
+    const unsub = subscribeMyUserDoc(user.uid, async (patch) => {
+      if (disposed) return;
+      const roleChanged =
+        (typeof patch.tier === 'number' && patch.tier !== user.tier) ||
+        (patch.customRoleId !== undefined && patch.customRoleId !== user.customRoleId) ||
+        (typeof patch.isSuspended === 'boolean' && patch.isSuspended !== user.isSuspended) ||
+        (typeof patch.isTeacher === 'boolean' && patch.isTeacher !== user.isTeacher);
+      setCleanUser({ ...user, ...patch });
+      if (roleChanged && auth.currentUser) {
+        try {
+          const freshIdToken = await auth.currentUser.getIdToken(true);
+          const refreshed = await apiFetch<any>('/api/platform/auth/firebase-sync', {
+            method: 'POST',
+            body: JSON.stringify({ idToken: freshIdToken }),
+          });
+          if (!disposed && refreshed?.user) {
+            if (refreshed.sessionToken) setSessionToken(refreshed.sessionToken);
+            setCleanUser(refreshed.user);
+            setPermissions(refreshed.permissions || DEFAULT_PERMISSIONS);
+          }
+        } catch {
+          // ignore live token refresh error
+        }
+      }
+    });
+    return () => {
+      disposed = true;
+      unsub();
+    };
+  }, [user?.uid, user?.tier, user?.customRoleId, user?.isSuspended, user?.isTeacher]);
+
+  // Background cold-server rehydration for Staff/Owner (courses, subjects, files, assignments, exams, attempts, posts, support, cloud config)
+  useEffect(() => {
+    if (!user || user.isSuspended) return;
+    const isStaffMember = user.tier >= 1 && user.tier <= 10;
+    const canHydrateEdu =
+      user.tier === 1 ||
+      permissions.canManageCourses ||
+      permissions.canManageExams ||
+      permissions.canEditFiles ||
+      isStaffMember;
+    if (!canHydrateEdu) return;
+    const timer = window.setTimeout(async () => {
+      try {
+        const [cachedEdu, cachedExams, cachedFiles, cachedAssigns, cachedCommunity, cachedSupport] = await Promise.all([
+          readFullEduSnapshot(),
+          readFullExamsSnapshot(),
+          readFullFilesSnapshot(),
+          readFullAssignmentsSnapshot(),
+          readFullCommunitySnapshot(),
+          Promise.resolve(readSupportSnapshot()),
+        ]);
+        const [
+          cloudCourses,
+          cloudExams,
+          cloudAttempts,
+          cloudFiles,
+          cloudAssigns,
+          cloudSubs,
+          cloudPosts,
+          cloudSupport,
+          cloudCfg,
+        ] = hasVerifiedFirebaseAuth()
+          ? await Promise.all([
+              fetchCoursesFromFirestore(isStaffMember).catch(() => []),
+              fetchExamsFromFirestore(isStaffMember).catch(() => []),
+              fetchExamAttemptsFromFirestore(isStaffMember).catch(() => []),
+              fetchFilesFromFirestore(isStaffMember).catch(() => []),
+              fetchAssignmentsFromFirestore().catch(() => []),
+              fetchSubmissionsFromFirestore(isStaffMember).catch(() => []),
+              fetchPostsFromFirestore(isStaffMember).catch(() => []),
+              fetchSupportThreadsFromFirestore(isStaffMember).catch(() => []),
+              fetchPlatformConfigFromFirestore().catch(() => null),
+            ])
+          : [[], [], [], [], [], [], [], [], null];
+
+        const mergedSubjects = cloudCfg?.subjects?.length ? cloudCfg.subjects : cachedEdu.subjects;
+        const mergeById = (lists: any[][]) => {
+          const map = new Map<string, any>();
+          for (const list of lists) {
+            for (const item of list || []) {
+              const key = item?.id || item?.uid;
+              if (!key) continue;
+              const prev = map.get(key);
+              const prevTime = prev ? new Date(prev.updatedAt || prev.createdAt || 0).getTime() : -1;
+              const nextTime = new Date(item.updatedAt || item.createdAt || 0).getTime();
+              if (!prev || nextTime >= prevTime) map.set(key, item);
+            }
+          }
+          return Array.from(map.values());
+        };
+
+        const mergeCoursesSafe = (lists: any[][]) => {
+          const map = new Map<string, any>();
+          for (const list of lists) {
+            for (const item of list || []) {
+              const key = item?.id;
+              if (!key) continue;
+              const prev = map.get(key);
+              map.set(key, prev ? mergeCourseRecord(prev, item) : item);
+            }
+          }
+          return Array.from(map.values());
+        };
+
+        const mergedCourses = mergeCoursesSafe([cachedEdu.courses, cloudCourses]);
+        const mergedExams = mergeById([cachedExams.exams, cloudExams]);
+        const mergedAttempts = mergeById([cachedExams.attempts, cloudAttempts]);
+        const mergedFiles = mergeById([cachedFiles.files, cloudFiles]);
+        const mergedAssignments = mergeById([cachedAssigns.assignments, cloudAssigns]);
+        const mergedSubmissions = mergeById([cachedAssigns.submissions, cloudSubs]);
+        const mergedPosts = mergeById([cachedCommunity.posts, cloudPosts]);
+        const mergedSupport = mergeById([cachedSupport.threads, cloudSupport]);
+
+        if (
+          mergedSubjects.length > 0 ||
+          mergedCourses.length > 0 ||
+          mergedExams.length > 0 ||
+          mergedAttempts.length > 0 ||
+          mergedFiles.length > 0 ||
+          mergedAssignments.length > 0 ||
+          mergedPosts.length > 0 ||
+          mergedSupport.length > 0 ||
+          isFirebasePrimaryOwner()
+        ) {
+          await apiFetch('/api/platform/admin/bootstrap-sync', {
+            method: 'POST',
+            body: JSON.stringify({
+              subjects: mergedSubjects,
+              courses: mergedCourses,
+              exams: mergedExams,
+              examAttempts: mergedAttempts,
+              files: mergedFiles,
+              folders: cachedFiles.folders,
+              assignments: mergedAssignments,
+              submissions: mergedSubmissions,
+              posts: mergedPosts,
+              supportThreads: mergedSupport,
+              platformConfig: cloudCfg?.config,
+            }),
+          }).catch(() => {});
+        }
+
+        if (isStaffMember && hasVerifiedFirebaseAuth()) {
+          if (!cloudCfg?.subjects?.length && cachedEdu.subjects.length > 0) {
+            syncSubjectsToFirestore(cachedEdu.subjects, user.uid).catch(() => {});
+          }
+          const cloudCourseIds = new Set(cloudCourses.map((c: any) => c.id));
+          for (const c of cachedEdu.courses.filter((c: any) => c?.id && !cloudCourseIds.has(c.id)).slice(0, 10)) {
+            syncCourseToFirestore(c).catch(() => {});
+          }
+          const cloudExamIds = new Set(cloudExams.map((ex: any) => ex.id));
+          for (const ex of cachedExams.exams.filter((ex: any) => ex?.id && !cloudExamIds.has(ex.id)).slice(0, 10)) {
+            syncExamToFirestore(ex).catch(() => {});
+          }
+          const cloudFileIds = new Set(cloudFiles.map((f: any) => f.id));
+          for (const f of cachedFiles.files.filter((f: any) => f?.id && !cloudFileIds.has(f.id)).slice(0, 10)) {
+            syncFileToFirestore(f).catch(() => {});
+          }
+        }
+      } catch {
+        // silent background rehydration
+      }
+    }, 280);
+    return () => window.clearTimeout(timer);
+  }, [user?.uid, user?.tier, permissions.canManageCourses, permissions.canManageExams, permissions.canEditFiles]);
+
+  // Live notifications & banners synchronization
+  const loadBannersAndNotifications = () => {
+    if (!user?.uid) {
       setUnreadNotifications(0);
+      setBanners([]);
       return;
     }
-    apiFetch<any>('/api/platform/community/overview')
-      .then((res) => {
-        const count = (res.notifications || []).filter((n: any) => !n.isRead).length;
+    const staffUser = !user.isSuspended && user.tier >= 1 && user.tier <= 10;
+    Promise.all([
+      apiFetch<any>('/api/platform/community/overview').catch(() => ({ notifications: [] })),
+      hasVerifiedFirebaseAuth() ? fetchNotificationsFromFirestore(user.uid).catch(() => []) : Promise.resolve([]),
+    ])
+      .then(([res, fsNotifs]) => {
+        const map = new Map<string, any>();
+        for (const n of [...fsNotifs, ...(res.notifications || [])]) {
+          if (n?.id) map.set(n.id, n);
+        }
+        const count = Array.from(map.values()).filter((n: any) => !n.isRead).length;
         setUnreadNotifications(count);
       })
       .catch(() => {});
-  }, [user?.uid]);
+
+    Promise.all([
+      apiFetch<{ banners?: PlatformBanner[] }>('/api/platform/banners').catch(() => ({ banners: [] })),
+      hasVerifiedFirebaseAuth() ? fetchBannersFromFirestore(staffUser).catch(() => []) : Promise.resolve([]),
+    ])
+      .then(([res, fsBanners]) => {
+        const map = new Map<string, PlatformBanner>();
+        for (const b of [...(res?.banners || []), ...(fsBanners || [])]) {
+          if (b?.id) map.set(b.id, b);
+        }
+        setBanners(Array.from(map.values()));
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    if (!user?.uid) {
+      setUnreadNotifications(0);
+      setBanners([]);
+      return;
+    }
+    loadBannersAndNotifications();
+    if (!hasVerifiedFirebaseAuth()) return;
+    const staffUser = !user.isSuspended && user.tier >= 1 && user.tier <= 10;
+    const unsubNotifs = subscribeNotificationsFromFirestore(user.uid, (fsNotifs) => {
+      apiFetch<any>('/api/platform/community/overview')
+        .then((res) => {
+          const map = new Map<string, any>();
+          for (const n of [...fsNotifs, ...(res?.notifications || [])]) {
+            if (n?.id) map.set(n.id, n);
+          }
+          setUnreadNotifications(Array.from(map.values()).filter((n: any) => !n.isRead).length);
+        })
+        .catch(() => {
+          setUnreadNotifications(fsNotifs.filter((n) => !n.isRead).length);
+        });
+    });
+    const unsubBanners = subscribeBannersFromFirestore(staffUser, (fsBanners) => {
+      setBanners((prev) => {
+        const map = new Map<string, PlatformBanner>();
+        for (const b of prev) if (b?.id) map.set(b.id, b);
+        for (const b of fsBanners) if (b?.id) map.set(b.id, b);
+        return Array.from(map.values());
+      });
+    });
+    return () => {
+      unsubNotifs();
+      unsubBanners();
+    };
+  }, [user?.uid, user?.tier, user?.isSuspended]);
 
   const orderedSections = useMemo(() => {
     const list = [...(platformConfig.sections || DEFAULT_CONFIG.sections)]
@@ -417,44 +819,37 @@ export default function App() {
   const sectionShellClass: Record<MainSectionKey, string> = darkMode
     ? {
         quran: 'bg-[#042419] text-[#FAF6EC]',
-        education: 'bg-[#071224] text-slate-100',
-        games: 'bg-[#17153B] text-white',
-        files: 'bg-[#0F1115] text-zinc-100',
+        education: 'bg-[#060E1E] text-slate-100',
+        games: 'bg-[#131130] text-white',
+        files: 'bg-[#060E1E] text-slate-100',
       }
     : {
         quran: 'bg-[#F7F3E9] text-[#0B2E1E]',
-        education: 'bg-[#F8FAFC] text-[#0B1F3A]',
+        education: 'bg-[#F4F7FB] text-[#0B1F3A]',
         games: 'bg-[#F3F4FE] text-[#1E1B4B]',
-        files: 'bg-[#F4F5F7] text-slate-900',
+        files: 'bg-[#F4F7FB] text-[#0B1F3A]',
       };
 
   const sectionHeaderAccent: Record<MainSectionKey, string> = darkMode
     ? {
-        quran: 'border-[#D4AF37]/25 bg-[#042419]/92 text-[#FAF6EC]',
-        education: 'border-slate-800 bg-[#071224]/95 text-slate-100',
-        games: 'border-amber-400/25 bg-[#17153B]/92 text-white',
-        files: 'border-amber-500/20 bg-[#0F1115]/95 text-zinc-100',
+        quran: 'border-[#D4AF37]/20 bg-[#052B1E]/95 text-[#FAF6EC]',
+        education: 'border-slate-800/90 bg-[#0A172D]/95 text-slate-100',
+        games: 'border-indigo-400/20 bg-[#17153B]/95 text-white',
+        files: 'border-slate-800/90 bg-[#0A172D]/95 text-slate-100',
       }
     : {
-        quran: 'border-[#D4AF37]/30 bg-white/95 text-[#0B2E1E]',
-        education: 'border-slate-200 bg-white/95 text-[#0B1F3A]',
-        games: 'border-indigo-200 bg-white/95 text-[#1E1B4B]',
-        files: 'border-slate-200 bg-white/95 text-slate-900',
+        quran: 'border-[#D4AF37]/25 bg-white/95 text-[#0B2E1E]',
+        education: 'border-slate-200/80 bg-white/95 text-[#0B1F3A]',
+        games: 'border-indigo-200/80 bg-white/95 text-[#1E1B4B]',
+        files: 'border-slate-200/80 bg-white/95 text-[#0B1F3A]',
       };
 
-  const sidebarSurfaceAccent: Record<MainSectionKey, string> = darkMode
-    ? {
-        quran: 'border-[#D4AF37]/20 bg-[#031B12] text-[#FAF6EC]',
-        education: 'border-slate-800 bg-[#050E1C] text-slate-100',
-        games: 'border-amber-400/20 bg-[#121030] text-white',
-        files: 'border-white/10 bg-[#0B0D11] text-zinc-100',
-      }
-    : {
-        quran: 'border-[#D4AF37]/30 bg-[#FBF8EF] text-[#0B2E1E]',
-        education: 'border-slate-200 bg-white text-[#0B1F3A]',
-        games: 'border-indigo-200 bg-white text-[#1E1B4B]',
-        files: 'border-slate-200 bg-white text-slate-900',
-      };
+  const sidebarSurfaceAccent: Record<MainSectionKey, string> = {
+    quran: 'border-[#D4AF37]/15 bg-[#052218] text-slate-100',
+    education: 'border-white/10 bg-[#08152B] text-slate-100',
+    games: 'border-white/10 bg-[#0B142C] text-slate-100',
+    files: 'border-white/10 bg-[#08152B] text-slate-100',
+  };
 
   const isLightEdu = !darkMode;
 
@@ -467,17 +862,63 @@ export default function App() {
 
   const activeSectionMeta = orderedSections.find((s) => s.key === activeSection) || orderedSections[0];
 
+  const navigateQuickHub = (
+    navKey:
+      | 'dashboard'
+      | 'courses'
+      | 'exams'
+      | 'assignments'
+      | 'certificates'
+      | 'favorites'
+      | 'quran'
+      | 'games'
+      | 'files'
+  ) => {
+    setActiveNavKey(navKey);
+    setMobileDrawerOpen(false);
+    const nonce = Date.now();
+    if (navKey === 'dashboard') {
+      setActiveSection('education');
+      setEduQuickAction({ target: 'tab_dashboard', nonce });
+    } else if (navKey === 'courses') {
+      setActiveSection('education');
+      setEduQuickAction({ target: 'tab_courses', nonce });
+    } else if (navKey === 'assignments') {
+      setActiveSection('education');
+      setEduQuickAction({ target: 'tab_assignments', nonce });
+    } else if (navKey === 'certificates') {
+      setActiveSection('education');
+      setEduQuickAction({ target: 'tab_academy', nonce });
+    } else if (navKey === 'exams') {
+      setActiveSection('files');
+      setFilesQuickAction({ target: 'tab_exams', nonce });
+    } else if (navKey === 'favorites') {
+      setActiveSection('files');
+      setFilesQuickAction({ target: 'tab_favorites', nonce });
+    } else if (navKey === 'files') {
+      setActiveSection('files');
+      setFilesQuickAction({ target: 'tab_files', nonce });
+    } else if (navKey === 'quran') {
+      setActiveSection('quran');
+    } else if (navKey === 'games') {
+      setActiveSection('games');
+    }
+  };
+
   const launchPublishAction = (kind: 'course' | 'file' | 'exam' | 'admin') => {
     setPublishMenuOpen(false);
     setMobileDrawerOpen(false);
     if (kind === 'course') {
       setActiveSection('education');
+      setActiveNavKey('courses');
       setEduQuickAction({ target: 'create_course', nonce: Date.now() });
     } else if (kind === 'file') {
       setActiveSection('files');
+      setActiveNavKey('files');
       setFilesQuickAction({ target: 'files_upload', nonce: Date.now() });
     } else if (kind === 'exam') {
       setActiveSection('files');
+      setActiveNavKey('exams');
       setFilesQuickAction({ target: 'exam_builder', nonce: Date.now() });
     } else {
       setAdminOpen(true);
@@ -485,14 +926,22 @@ export default function App() {
   };
 
   const renderSidebarBody = (compact: boolean) => {
-    const mutedText = isLightEdu ? 'text-slate-500' : 'text-slate-400';
-    const borderCol = isLightEdu ? 'border-slate-200/90' : 'border-white/10';
-    const hoverItem = isLightEdu
-      ? 'text-slate-700 hover:bg-slate-100 hover:text-[#0B1F3A]'
-      : 'text-slate-200 hover:bg-white/8 hover:text-white';
+    const mutedText = 'text-slate-400';
+    const borderCol = 'border-white/10';
+    const hoverItem = 'text-slate-300 hover:bg-white/8 hover:text-white';
+    const userPoints = Number(user?.points || 0);
+    const rankLabel =
+      userPoints >= 1000
+        ? 'متفوق ذهبي'
+        : userPoints >= 350
+          ? 'ممتاز'
+          : userPoints >= 100
+            ? 'متقدم'
+            : 'طالب نشط';
+    const rankProgress = Math.min(100, Math.max(18, (userPoints % 500) / 5 || 65));
 
     return (
-      <div className="flex h-full flex-col justify-between overflow-hidden">
+      <div className="flex h-full flex-col justify-between overflow-hidden text-slate-100">
         {/* Top Masthead & Quick Publish */}
         <div className="flex-1 overflow-y-auto overflow-x-hidden">
           <div
@@ -501,14 +950,16 @@ export default function App() {
             } h-16 border-b ${borderCol}`}
           >
             {!compact && (
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0B1F3A] text-amber-400 dark:bg-amber-400 dark:text-slate-950 font-quran text-xl font-bold shadow-sm">
-                  م
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#2563EB] to-[#1D4ED8] text-white shadow-md shadow-blue-600/30">
+                  <GraduationCap className="h-5 w-5" />
                 </div>
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-extrabold tracking-tight">{platformConfig.theme.platformName}</div>
-                  <div className={`truncate text-[11px] font-medium ${mutedText}`}>
-                    أكاديمية الثانية باكالوريا
+                <div className="min-w-0 leading-tight">
+                  <div className="truncate text-sm font-extrabold text-white tracking-tight">
+                    {platformConfig.theme.platformName}
+                  </div>
+                  <div className="truncate text-[10px] font-medium text-sky-300/80">
+                    Manara Academy
                   </div>
                 </div>
               </div>
@@ -517,11 +968,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setSidebarCollapsed((c) => !c)}
-              className={`hidden lg:flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition ${
-                isLightEdu
-                  ? 'border-slate-200 text-slate-600 hover:bg-slate-100'
-                  : 'border-white/15 text-slate-300 hover:bg-white/10'
-              }`}
+              className="hidden lg:flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/15 text-slate-300 hover:bg-white/10 hover:text-white transition"
               title={compact ? 'توسيع القائمة الجانبية' : 'تصغير القائمة الجانبية'}
             >
               {compact ? <PanelRightOpen className="h-4 w-4" /> : <PanelRightClose className="h-4 w-4" />}
@@ -530,9 +977,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setMobileDrawerOpen(false)}
-              className={`lg:hidden flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${
-                isLightEdu ? 'border-slate-200 text-slate-700' : 'border-white/15 text-white'
-              }`}
+              className="lg:hidden flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/15 text-white"
               aria-label="إغلاق القائمة"
             >
               <X className="h-4 w-4" />
@@ -554,7 +999,7 @@ export default function App() {
                 title="نشر محتوى جديد (كورسات، فيديوهات، ملفات، امتحانات)"
                 className={`w-full flex items-center ${
                   compact ? 'justify-center p-2.5' : 'justify-between px-3.5 py-2.5'
-                } rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold shadow-sm transition whitespace-nowrap`}
+                } rounded-xl bg-gradient-to-l from-[#2563EB] to-[#1D4ED8] hover:from-[#3B82F6] hover:to-[#2563EB] text-white text-xs font-extrabold shadow-md shadow-blue-600/20 transition whitespace-nowrap`}
               >
                 <span className="flex items-center gap-2 min-w-0">
                   <Plus className="h-4 w-4 shrink-0" />
@@ -566,17 +1011,13 @@ export default function App() {
               </button>
 
               {!compact && publishMenuOpen && (
-                <div
-                  className={`mt-2 rounded-xl border p-1.5 space-y-1 text-xs ${
-                    isLightEdu ? 'border-slate-200 bg-slate-50' : 'border-white/10 bg-white/5'
-                  }`}
-                >
+                <div className="mt-2 rounded-xl border border-white/10 bg-white/5 p-1.5 space-y-1 text-xs">
                   <button
                     type="button"
                     onClick={() => launchPublishAction('course')}
                     className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg font-bold text-right transition ${hoverItem}`}
                   >
-                    <GraduationCap className="h-4 w-4 text-blue-500 shrink-0" />
+                    <GraduationCap className="h-4 w-4 text-sky-400 shrink-0" />
                     <span className="truncate">إنشاء كورس أو درس مرئي</span>
                   </button>
                   <button
@@ -584,7 +1025,7 @@ export default function App() {
                     onClick={() => launchPublishAction('file')}
                     className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg font-bold text-right transition ${hoverItem}`}
                   >
-                    <Upload className="h-4 w-4 text-amber-500 shrink-0" />
+                    <Upload className="h-4 w-4 text-amber-400 shrink-0" />
                     <span className="truncate">رفع فيديو أو ملف أو صور</span>
                   </button>
                   <button
@@ -592,7 +1033,7 @@ export default function App() {
                     onClick={() => launchPublishAction('exam')}
                     className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg font-bold text-right transition ${hoverItem}`}
                   >
-                    <FilePlus2 className="h-4 w-4 text-emerald-500 shrink-0" />
+                    <FilePlus2 className="h-4 w-4 text-emerald-400 shrink-0" />
                     <span className="truncate">بناء اختبار وتدريب</span>
                   </button>
                 </div>
@@ -600,73 +1041,78 @@ export default function App() {
             </div>
           )}
 
-          {/* Group 1: Core Sections */}
+          {/* Group 1: Core Academic Navigation matching Reference Mockup */}
           <div className="px-3 py-4 space-y-1">
-            {!compact && (
-              <div className={`px-2.5 pb-1.5 text-[11px] font-bold tracking-wide ${mutedText}`}>
-                الأقسام التعليمية
-              </div>
-            )}
-
-            {orderedSections.map((sec) => {
-              const key = sec.key as MainSectionKey;
-              const Icon = iconForSection(key);
-              const active = activeSection === key;
-              return (
-                <button
-                  key={sec.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveSection(key);
-                    setMobileDrawerOpen(false);
-                  }}
-                  title={sec.title}
-                  className={`relative w-full flex items-center ${
-                    compact ? 'justify-center px-0 py-3' : 'gap-3 px-3 py-2.5 text-right'
-                  } rounded-xl text-xs font-bold transition-all ${
-                    active
-                      ? isLightEdu
-                        ? 'bg-[#0B1F3A] text-white shadow-sm'
-                        : 'bg-amber-400 text-slate-950 shadow-sm'
-                      : hoverItem
-                  }`}
-                >
-                  {active && !compact && (
-                    <span
-                      className={`absolute right-0 top-2 bottom-2 w-1 rounded-l-full ${
-                        isLightEdu ? 'bg-amber-400' : 'bg-slate-950'
-                      }`}
-                    />
-                  )}
-                  <Icon className="h-4 w-4 shrink-0" />
-                  {!compact && <span className="truncate">{sec.title}</span>}
-                </button>
-              );
-            })}
+            {[
+              { id: 'dashboard', label: 'الرئيسية', icon: Home, show: true },
+              { id: 'courses', label: 'الكورسات والمناهج', icon: BookOpen, show: orderedSections.some((s) => s.key === 'education') },
+              { id: 'favorites', label: 'مكتبتي والملفات', icon: FolderOpen, show: orderedSections.some((s) => s.key === 'files') },
+              { id: 'assignments', label: 'الواجبات والتكليفات', icon: FileText, show: orderedSections.some((s) => s.key === 'education') },
+              { id: 'exams', label: 'الامتحانات', icon: ClipboardCheck, show: orderedSections.some((s) => s.key === 'files') },
+              { id: 'certificates', label: 'الأكاديمية والتركيز', icon: Trophy, show: orderedSections.some((s) => s.key === 'education') },
+              { id: 'quran', label: 'القرآن الكريم', icon: Award, show: orderedSections.some((s) => s.key === 'quran') },
+              { id: 'games', label: 'الألعاب والمسابقات', icon: Gamepad2, show: orderedSections.some((s) => s.key === 'games') },
+            ]
+              .filter((item) => item.show)
+              .map((item) => {
+                const Icon = item.icon;
+                const active = activeNavKey === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => navigateQuickHub(item.id as any)}
+                    title={item.label}
+                    className={`w-full flex items-center whitespace-nowrap ${
+                      compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3.5 py-2.5 text-right'
+                    } rounded-xl text-[13px] font-bold transition-all ${
+                      active
+                        ? 'bg-[#2563EB] text-white shadow-md shadow-blue-600/25'
+                        : hoverItem
+                    }`}
+                  >
+                    <Icon className="h-[17px] w-[17px] shrink-0" />
+                    {!compact && <span className="truncate">{item.label}</span>}
+                  </button>
+                );
+              })}
           </div>
 
-          {/* Group 2: Smart Tools, Direct Support & Community */}
-          <div className={`px-3 py-3.5 border-t ${borderCol} space-y-1`}>
+          {/* Group 2: Groups, AI & Community */}
+          <div className={`px-3 py-3 border-t ${borderCol} space-y-1`}>
             {!compact && (
-              <div className={`px-2.5 pb-1.5 text-[11px] font-bold tracking-wide ${mutedText}`}>
-                الدعم والتفاعل
+              <div className={`px-2.5 pb-1 text-[10px] font-bold tracking-wide ${mutedText}`}>
+                التفاعل والدعم الذكي
               </div>
             )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setCommunityTab('chats');
+                setCommunityRoomId('conv_public_study');
+                setCommunityOpen(true);
+                setMobileDrawerOpen(false);
+              }}
+              title="المجموعات الدراسية والدردشة"
+              className={`w-full flex items-center whitespace-nowrap ${
+                compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3.5 py-2.5 text-right'
+              } rounded-xl text-[13px] font-bold transition ${hoverItem}`}
+            >
+              <Users className="h-[17px] w-[17px] shrink-0 text-sky-400" />
+              {!compact && <span className="truncate">المجموعات الدراسية</span>}
+            </button>
 
             {platformConfig.aiSettings.enabled && (
               <button
                 type="button"
                 onClick={() => handleOpenAi('central', '')}
-                title="المساعد الذكي المركزي"
-                className={`w-full flex items-center ${
-                  compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3 py-2.5 text-right'
-                } rounded-xl text-xs font-bold transition ${
-                  isLightEdu
-                    ? 'text-blue-700 hover:bg-blue-50'
-                    : 'text-sky-300 hover:bg-sky-500/10'
-                }`}
+                title="المساعد الذكي"
+                className={`w-full flex items-center whitespace-nowrap ${
+                  compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3.5 py-2.5 text-right'
+                } rounded-xl text-[13px] font-bold text-sky-300 hover:bg-sky-500/12 transition`}
               >
-                <Sparkles className="h-4 w-4 shrink-0" />
+                <Sparkles className="h-[17px] w-[17px] shrink-0" />
                 {!compact && <span className="truncate">المساعد الذكي</span>}
               </button>
             )}
@@ -675,54 +1121,45 @@ export default function App() {
               type="button"
               onClick={handleOpenSupport}
               title="الدعم الفني المباشر"
-              className={`w-full flex items-center ${
-                compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3 py-2.5 text-right'
-              } rounded-xl text-xs font-bold transition ${
-                isLightEdu
-                  ? 'text-emerald-700 hover:bg-emerald-50'
-                  : 'text-emerald-300 hover:bg-emerald-500/10'
-              }`}
+              className={`w-full flex items-center whitespace-nowrap ${
+                compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3.5 py-2.5 text-right'
+              } rounded-xl text-[13px] font-semibold transition ${hoverItem}`}
             >
-              <Headphones className="h-4 w-4 shrink-0" />
+              <Headphones className="h-[17px] w-[17px] shrink-0 text-emerald-400" />
               {!compact && <span className="truncate">الدعم المباشر</span>}
             </button>
 
             <button
               type="button"
               onClick={() => {
+                setCommunityTab('posts');
                 setCommunityOpen(true);
                 setMobileDrawerOpen(false);
               }}
-              title="المجتمع والغرف"
-              className={`w-full flex items-center ${
-                compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3 py-2.5 text-right'
-              } rounded-xl text-xs font-semibold transition ${hoverItem}`}
+              title="ساحة المجتمع والمنشورات"
+              className={`w-full flex items-center whitespace-nowrap ${
+                compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3.5 py-2.5 text-right'
+              } rounded-xl text-[13px] font-semibold transition ${hoverItem}`}
             >
-              <Users className="h-4 w-4 shrink-0" />
-              {!compact && <span className="truncate">المجتمع والغرف</span>}
+              <MessageSquare className="h-[17px] w-[17px] shrink-0 text-violet-400" />
+              {!compact && <span className="truncate">ساحة المجتمع</span>}
             </button>
 
             <button
               type="button"
               onClick={() => handleOpenDigitalCity(user?.aiId)}
               title="المدينة الرقمية وملفي"
-              className={`w-full flex items-center ${
-                compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3 py-2.5 text-right'
-              } rounded-xl text-xs font-semibold transition ${hoverItem}`}
+              className={`w-full flex items-center whitespace-nowrap ${
+                compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3.5 py-2.5 text-right'
+              } rounded-xl text-[13px] font-semibold transition ${hoverItem}`}
             >
-              <Compass className="h-4 w-4 shrink-0" />
+              <Compass className="h-[17px] w-[17px] shrink-0 text-amber-400" />
               {!compact && <span className="truncate">المدينة الرقمية</span>}
             </button>
           </div>
 
-          {/* Group 3: Admin & Preferences */}
-          <div className={`px-3 py-3.5 border-t ${borderCol} space-y-1`}>
-            {!compact && (
-              <div className={`px-2.5 pb-1.5 text-[11px] font-bold tracking-wide ${mutedText}`}>
-                الإدارة والإعدادات
-              </div>
-            )}
-
+          {/* Group 3: Settings & Admin */}
+          <div className={`px-3 py-3 border-t ${borderCol} space-y-1`}>
             {isPrivilegedAdmin && (
               <button
                 type="button"
@@ -731,15 +1168,11 @@ export default function App() {
                   setMobileDrawerOpen(false);
                 }}
                 title="لوحة التحكم والإدارة"
-                className={`w-full flex items-center ${
-                  compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3 py-2.5 text-right'
-                } rounded-xl text-xs font-bold transition ${
-                  isLightEdu
-                    ? 'text-amber-700 bg-amber-50 hover:bg-amber-100'
-                    : 'text-amber-300 bg-amber-500/12 hover:bg-amber-500/20'
-                }`}
+                className={`w-full flex items-center whitespace-nowrap ${
+                  compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3.5 py-2.5 text-right'
+                } rounded-xl text-[13px] font-bold text-amber-300 bg-amber-500/12 hover:bg-amber-500/20 transition`}
               >
-                <Crown className="h-4 w-4 shrink-0 text-amber-500" />
+                <Crown className="h-[17px] w-[17px] shrink-0 text-amber-400" />
                 {!compact && <span className="truncate">لوحة التحكم</span>}
               </button>
             )}
@@ -752,11 +1185,11 @@ export default function App() {
                   setMobileDrawerOpen(false);
                 }}
                 title="صفحات وروابط إضافية"
-                className={`w-full flex items-center ${
-                  compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3 py-2.5 text-right'
-                } rounded-xl text-xs font-semibold transition ${hoverItem}`}
+                className={`w-full flex items-center whitespace-nowrap ${
+                  compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3.5 py-2.5 text-right'
+                } rounded-xl text-[13px] font-semibold transition ${hoverItem}`}
               >
-                <Globe className="h-4 w-4 shrink-0" />
+                <Globe className="h-[17px] w-[17px] shrink-0" />
                 {!compact && <span className="truncate">صفحات وروابط</span>}
               </button>
             )}
@@ -768,61 +1201,64 @@ export default function App() {
                 setMobileDrawerOpen(false);
               }}
               title="الإعدادات والمظهر"
-              className={`w-full flex items-center ${
-                compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3 py-2.5 text-right'
-              } rounded-xl text-xs font-semibold transition ${hoverItem}`}
+              className={`w-full flex items-center whitespace-nowrap ${
+                compact ? 'justify-center px-0 py-2.5' : 'gap-3 px-3.5 py-2.5 text-right'
+              } rounded-xl text-[13px] font-semibold transition ${hoverItem}`}
             >
-              <Settings className="h-4 w-4 shrink-0" />
-              {!compact && <span className="truncate">الإعدادات والمظهر</span>}
+              <Settings className="h-[17px] w-[17px] shrink-0" />
+              {!compact && <span className="truncate">الإعدادات</span>}
             </button>
           </div>
         </div>
 
-        {/* Bottom Member Card */}
+        {/* Bottom Current Level & Member Card */}
         <div className={`p-3 border-t ${borderCol} shrink-0`}>
           {user ? (
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => handleOpenDigitalCity(user.aiId)}
-                className={`w-full flex items-center ${
-                  compact ? 'justify-center p-1.5' : 'gap-3 p-2.5 text-right'
-                } rounded-xl border transition ${
-                  isLightEdu
-                    ? 'border-slate-200 bg-slate-50/90 hover:border-blue-400'
-                    : 'border-white/10 bg-white/5 hover:border-amber-400/50'
-                }`}
-                title="ملفي الشخصي والمدينة الرقمية"
-              >
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-300 to-amber-500 text-xs font-extrabold text-slate-950 shadow-sm">
-                  {Array.from(user.displayName || 'م')[0] || 'م'}
-                </div>
-                {!compact && (
-                  <div className="min-w-0 flex-1 leading-tight space-y-0.5">
-                    <div dir="auto" className="truncate text-xs font-extrabold bidi-safe">
-                      {user.displayName}
+            <div className="space-y-1.5">
+              {!compact ? (
+                <button
+                  type="button"
+                  onClick={() => handleOpenDigitalCity(user.aiId)}
+                  className="w-full rounded-2xl bg-[#0E203E] hover:bg-[#13294E] p-3.5 text-right transition-colors border border-white/[0.08] space-y-2.5"
+                  title="ملفي الشخصي وإحصائيات المستوى"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-300">
+                        <Crown className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                        <span>مستواك الحالي</span>
+                      </div>
+                      <div className="text-sm font-extrabold text-white mt-0.5 truncate">{rankLabel}</div>
                     </div>
-                    <div className={`truncate text-[10px] ${mutedText}`}>
-                      <span>{user.roleName}</span>
-                      {' · '}
-                      <span className="font-code-ltr">{user.aiId}</span>
-                    </div>
-                    <div className={`truncate text-[10px] font-mono-num ${isLightEdu ? 'text-blue-700' : 'text-amber-300'}`}>
-                      {user.points || 0} نقطة
-                      {user.bacTrack ? ` · ${user.bacTrack}` : ''}
-                    </div>
+                    <Star className="h-5 w-5 text-amber-400 fill-amber-400 shrink-0" />
                   </div>
-                )}
-              </button>
+                  <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-l from-[#3B82F6] to-[#60A5FA] transition-all duration-300"
+                      style={{ width: `${rankProgress}%` }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-300/90 tabular-nums">
+                    <span className="truncate">{user.points || 0} نقطة</span>
+                    <span className="font-code-ltr text-[10px] text-slate-400">{user.aiId}</span>
+                  </div>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleOpenDigitalCity(user.aiId)}
+                  className="w-full flex justify-center p-2.5 rounded-xl bg-[#0E203E] hover:bg-[#13294E] border border-white/[0.08] transition-colors"
+                  title={`${user.displayName} · ${rankLabel}`}
+                >
+                  <Crown className="h-4 w-4 text-amber-400" />
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={handleLogout}
                 title="تسجيل الخروج"
-                className={`w-full flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-bold transition ${
-                  isLightEdu
-                    ? 'border-slate-200 text-rose-700 hover:bg-rose-50'
-                    : 'border-white/10 text-rose-300 hover:bg-rose-600/20'
-                }`}
+                className="w-full flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold text-slate-400 hover:bg-rose-500/15 hover:text-rose-300 transition-colors"
               >
                 <LogOut className="h-3.5 w-3.5 shrink-0" />
                 {!compact && <span>تسجيل الخروج</span>}
@@ -836,7 +1272,7 @@ export default function App() {
                 setMobileDrawerOpen(false);
               }}
               title="تسجيل الدخول"
-              className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 px-3 py-2.5 text-xs font-extrabold text-slate-950 transition"
+              className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-[#2563EB] hover:bg-blue-600 px-3 py-2.5 text-xs font-extrabold text-white transition"
             >
               <LogIn className="h-4 w-4 shrink-0" />
               {!compact && <span>تسجيل الدخول</span>}
@@ -847,23 +1283,29 @@ export default function App() {
     );
   };
 
-  if (!authChecked) {
+  if (!authChecked || !introDismissed) {
     return (
       <ErrorBoundary>
-        <div
-          className={`flex min-h-screen flex-col items-center justify-center gap-4 p-6 transition-colors ${
-            darkMode ? 'bg-[#071224] text-slate-100' : 'bg-[#F8FAFC] text-[#0B1F3A]'
-          }`}
+        <Suspense
+          fallback={
+            <div className="flex min-h-screen flex-col items-center justify-center bg-[#040C1E] text-white">
+              <div className="h-8 w-8 animate-spin rounded-full border-2 border-sky-400 border-t-transparent" />
+            </div>
+          }
         >
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-400/50 bg-amber-500/15 font-quran text-2xl font-bold text-amber-500">
-            م
-          </div>
-          <div className="h-7 w-7 animate-spin rounded-full border-2 border-amber-400 border-t-transparent" />
-          <div className="text-center">
-            <div className="text-sm font-extrabold">{platformConfig.theme.platformName}</div>
-            <div className="mt-1 text-xs opacity-70">منصة تعليمية فائقة الجودة للثانية باكالوريا · جاري التحقق من الجلسة...</div>
-          </div>
-        </div>
+          <Manara3DIntro
+            platformName={platformConfig.theme.platformName}
+            ready={authChecked}
+            onEnter={() => {
+              try {
+                sessionStorage.setItem('manara_3d_intro_seen', '1');
+              } catch {
+                // ignore storage errors
+              }
+              setIntroDismissed(true);
+            }}
+          />
+        </Suspense>
       </ErrorBoundary>
     );
   }
@@ -891,7 +1333,7 @@ export default function App() {
         <aside
           aria-label="الشريط الجانبي للمنصة"
           className={`hidden lg:flex shrink-0 flex-col sticky top-0 h-screen border-l transition-all duration-200 z-30 ${
-            sidebarCollapsed ? 'w-[78px]' : 'w-72'
+            sidebarCollapsed ? 'w-[76px]' : 'w-64'
           } ${sidebarSurfaceAccent[activeSection]}`}
         >
           {renderSidebarBody(sidebarCollapsed)}
@@ -906,7 +1348,7 @@ export default function App() {
             />
             <aside
               aria-label="قائمة التنقل الجانبية"
-              className={`relative z-10 w-72 max-w-[85vw] h-full border-l shadow-2xl ${sidebarSurfaceAccent[activeSection]}`}
+              className={`relative z-10 w-64 max-w-[85vw] h-full border-l shadow-2xl ${sidebarSurfaceAccent[activeSection]}`}
             >
               {renderSidebarBody(false)}
             </aside>
@@ -919,146 +1361,285 @@ export default function App() {
           {!isOnline && (
             <div className="flex items-center justify-center gap-2 bg-rose-700 px-4 py-1.5 text-xs font-semibold text-white">
               <WifiOff className="h-3.5 w-3.5" />
-              <span>أنت غير متصل بالإنترنت حالياً — بعض التلاوات والمزامنة السحابية تتطلب اتصالاً.</span>
+              <span>أنت غير متصل بالإنترنت حالياً — يرجى التحقق من اتصال الشبكة.</span>
             </div>
           )}
 
-          {/* Compact 3-Zone Top Bar */}
-          <header className={`sticky top-0 z-30 h-14 border-b backdrop-blur-xl transition-colors ${sectionHeaderAccent[activeSection]}`}>
-            <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-2 px-3 sm:px-6">
-              {/* Zone 1: Mobile Drawer Toggle & Current Section Title */}
-              <div className="flex items-center gap-2.5 min-w-0">
+          {/* Clean Reference-Matched Top Header Bar */}
+          <header className={`sticky top-0 z-30 h-[72px] border-b backdrop-blur-md transition-colors ${sectionHeaderAccent[activeSection]}`}>
+            <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-4 sm:gap-8 px-4 sm:px-6 lg:px-8">
+              {/* Right Zone (Start in RTL): Mobile Menu + Wide Pill Search Bar */}
+              <div className="flex items-center gap-3 flex-1 min-w-0">
                 <button
                   type="button"
                   onClick={() => setMobileDrawerOpen(true)}
-                  className={`lg:hidden rounded-xl border p-2 shrink-0 ${
-                    isLightEdu ? 'border-slate-200 hover:bg-slate-100' : 'border-white/15 bg-white/10 hover:bg-white/20'
+                  className={`lg:hidden flex h-10 w-10 items-center justify-center rounded-full transition shrink-0 ${
+                    isLightEdu ? 'text-slate-700 hover:bg-slate-100' : 'text-slate-200 hover:bg-white/10'
                   }`}
                   aria-label="فتح القائمة الجانبية"
                 >
-                  <Menu className="h-4 w-4" />
+                  <Menu className="h-5 w-5" />
                 </button>
-                <div className="min-w-0">
-                  <h1 className="truncate text-sm font-extrabold sm:text-base">
-                    {activeSectionMeta?.title || platformConfig.theme.platformName}
-                  </h1>
-                  <div className={`hidden text-[11px] md:block truncate ${isLightEdu ? 'text-slate-500' : 'opacity-75'}`}>
-                    {activeSectionMeta?.subtitle}
-                  </div>
-                </div>
-              </div>
 
-              {/* Zone 2: Unified Global Search Bar Trigger */}
-              <button
-                type="button"
-                onClick={() => setSearchOpen(true)}
-                className={`hidden md:flex items-center justify-between gap-3 w-72 rounded-xl border px-3 py-1.5 text-xs transition-all ${
-                  isLightEdu
-                    ? 'border-slate-200 bg-slate-50 text-slate-600 hover:border-blue-400'
-                    : 'border-white/15 bg-white/8 text-white/80 hover:bg-white/15 hover:border-amber-400/40'
-                }`}
-                title="البحث الشامل (Ctrl+K)"
-              >
-                <span className="flex items-center gap-2 truncate">
-                  <Search className="h-3.5 w-3.5 text-amber-500 shrink-0" />
-                  <span className="truncate">ابحث في المصحف، المواد، الأعضاء...</span>
-                </span>
-                <kbd
-                  className={`font-code-ltr rounded border px-1.5 py-0.5 text-[10px] shrink-0 ${
-                    isLightEdu
-                      ? 'border-slate-200 bg-white text-slate-500'
-                      : 'border-white/20 bg-black/25 text-white/70'
-                  }`}
-                >
-                  Ctrl+K
-                </kbd>
-              </button>
-
-              {/* Zone 3: Quick Actions */}
-              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => setSearchOpen(true)}
-                  className={`md:hidden rounded-xl border p-2 shrink-0 ${
-                    isLightEdu ? 'border-slate-200 hover:bg-slate-100' : 'border-white/15 bg-white/10 hover:bg-white/20'
+                  className={`hidden sm:flex items-center gap-3 w-full max-w-lg h-11 rounded-full px-5 text-sm transition-colors ${
+                    isLightEdu
+                      ? 'bg-[#F0F4F9] text-slate-500 hover:bg-[#E6EDF5] hover:text-slate-700'
+                      : 'bg-white/[0.07] text-slate-300 hover:bg-white/[0.11] hover:text-white'
                   }`}
-                  title="البحث الشامل"
+                  title="البحث الشامل (Ctrl+K)"
                 >
-                  <Search className="h-4 w-4" />
+                  <Search className="h-4 w-4 shrink-0 opacity-70" />
+                  <span className="truncate font-medium">ابحث عن كورس أو درس...</span>
                 </button>
 
-                {isStaff && (
-                  <button
-                    type="button"
-                    onClick={() => launchPublishAction(activeSection === 'files' ? 'file' : 'course')}
-                    className="hidden sm:flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 px-3 py-1.5 text-xs font-bold text-white whitespace-nowrap shrink-0 transition"
-                    title="رفع أو إنشاء محتوى تعليمي جديد"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>نشر محتوى</span>
-                  </button>
-                )}
+                <span className="sm:hidden truncate text-sm font-extrabold">
+                  {activeSectionMeta?.title || platformConfig.theme.platformName}
+                </span>
+              </div>
 
+              {/* Left Zone (End in RTL): Utility Circles + Refined Account Dropdown */}
+              <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
                 <button
                   type="button"
-                  onClick={handleOpenSupport}
-                  className={`hidden sm:flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold whitespace-nowrap shrink-0 transition ${
-                    isLightEdu
-                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                      : 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                  onClick={() => setSearchOpen(true)}
+                  className={`sm:hidden flex h-10 w-10 items-center justify-center rounded-full transition shrink-0 ${
+                    isLightEdu ? 'bg-[#F0F4F9] text-slate-700 hover:bg-slate-200/80' : 'bg-white/8 text-slate-200 hover:bg-white/12'
                   }`}
-                  title="مركز الدعم الفني المباشر"
+                  title="البحث الشامل"
+                  aria-label="البحث الشامل"
                 >
-                  <Headphones className="h-3.5 w-3.5" />
-                  <span>الدعم المباشر</span>
+                  <Search className="h-[18px] w-[18px]" />
                 </button>
 
                 {platformConfig.aiSettings.enabled && (
                   <button
                     type="button"
                     onClick={() => handleOpenAi('central', '')}
-                    className="flex items-center gap-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 px-2.5 py-1.5 text-xs font-extrabold text-slate-950 whitespace-nowrap shrink-0 shadow-sm transition"
-                    title="المساعد الذكي المركزي"
+                    className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors shrink-0 ${
+                      isLightEdu
+                        ? 'bg-[#EAF2FF] text-[#2563EB] hover:bg-[#DCE9FF]'
+                        : 'bg-sky-500/15 text-sky-300 hover:bg-sky-500/25'
+                    }`}
+                    title="المساعد الذكي"
+                    aria-label="المساعد الذكي"
                   >
-                    <Sparkles className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">المساعد الذكي</span>
+                    <Bot className="h-5 w-5" />
                   </button>
                 )}
 
                 <button
                   type="button"
-                  onClick={() => setDarkMode((d) => !d)}
-                  className={`rounded-xl border p-2 shrink-0 transition ${
-                    isLightEdu ? 'border-slate-200 hover:bg-slate-100' : 'border-white/15 bg-white/10 hover:bg-white/20'
-                  }`}
-                  title={darkMode ? 'الوضع النهاري' : 'الوضع الليلي'}
-                >
-                  {darkMode ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
-                </button>
-
-                <button
-                  type="button"
                   onClick={() => setNotificationsOpen(true)}
-                  className={`relative rounded-xl border p-2 shrink-0 transition ${
-                    isLightEdu ? 'border-slate-200 hover:bg-slate-100' : 'border-white/15 bg-white/10 hover:bg-white/20'
+                  className={`relative flex h-10 w-10 items-center justify-center rounded-full transition-colors shrink-0 ${
+                    isLightEdu
+                      ? 'bg-[#F4F7FB] text-slate-700 hover:bg-[#E7EEF7]'
+                      : 'bg-white/[0.06] text-slate-200 hover:bg-white/[0.12]'
                   }`}
-                  title="الإشعارات"
+                  title="الإشعارات والتنبيهات"
+                  aria-label="الإشعارات والتنبيهات"
                 >
-                  <Bell className="h-4 w-4" />
+                  <Bell className="h-[19px] w-[19px]" />
                   {unreadNotifications > 0 && (
-                    <span className="font-code-ltr absolute -top-1 -left-1 flex h-4 min-w-[16px] items-center justify-center rounded-md bg-rose-600 px-1 text-[10px] font-bold text-white shadow">
-                      {unreadNotifications}
+                    <span className="tabular-nums absolute -top-0.5 -left-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white shadow-sm ring-2 ring-white dark:ring-[#0A172D]">
+                      {unreadNotifications > 99 ? '99+' : unreadNotifications}
                     </span>
                   )}
                 </button>
 
-                {!user && (
+                <button
+                  type="button"
+                  onClick={() => setDarkMode((d) => !d)}
+                  className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors shrink-0 ${
+                    isLightEdu
+                      ? 'bg-[#F4F7FB] text-slate-600 hover:bg-[#E7EEF7] hover:text-slate-900'
+                      : 'bg-white/[0.06] text-amber-300 hover:bg-white/[0.12]'
+                  }`}
+                  title={darkMode ? 'الوضع النهاري' : 'الوضع الليلي'}
+                  aria-label={darkMode ? 'الوضع النهاري' : 'الوضع الليلي'}
+                >
+                  {darkMode ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
+                </button>
+
+                <div className={`hidden sm:block h-7 w-px mx-1 ${isLightEdu ? 'bg-slate-200/90' : 'bg-white/10'}`} />
+
+                {user ? (
+                  <div ref={userMenuRef} className="relative shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setUserMenuOpen((v) => !v)}
+                      aria-expanded={userMenuOpen}
+                      aria-haspopup="menu"
+                      className={`flex items-center gap-2.5 rounded-full py-1 pl-2.5 pr-1 transition-colors ${
+                        userMenuOpen
+                          ? isLightEdu
+                            ? 'bg-slate-100'
+                            : 'bg-white/10'
+                          : isLightEdu
+                            ? 'hover:bg-slate-100/90'
+                            : 'hover:bg-white/[0.07]'
+                      }`}
+                    >
+                      {sanitizeMediaSrc(user.avatarUrl) ? (
+                        <img
+                          src={sanitizeMediaSrc(user.avatarUrl)}
+                          alt={user.displayName}
+                          referrerPolicy="no-referrer"
+                          className="h-10 w-10 shrink-0 rounded-full object-cover ring-2 ring-slate-200/80 dark:ring-white/15"
+                        />
+                      ) : (
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#2563EB] to-[#1E40AF] text-sm font-extrabold text-white shadow-sm">
+                          {Array.from(user.displayName || 'م')[0] || 'م'}
+                        </div>
+                      )}
+                      <div className="hidden sm:block text-right leading-tight max-w-[140px]">
+                        <div dir="auto" className="truncate text-[13px] font-extrabold bidi-safe">
+                          {user.displayName}
+                        </div>
+                        <div className={`truncate text-[11px] font-medium mt-0.5 ${isLightEdu ? 'text-slate-500' : 'text-slate-400'}`}>
+                          {user.roleName || 'طالب متميز'}
+                        </div>
+                      </div>
+                      <ChevronDown
+                        className={`hidden sm:block h-4 w-4 shrink-0 opacity-60 transition-transform duration-150 ${
+                          userMenuOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {userMenuOpen && (
+                      <div
+                        role="menu"
+                        className={`absolute left-0 top-full mt-2.5 w-72 overflow-hidden rounded-2xl border shadow-xl shadow-slate-900/12 dark:shadow-black/40 z-50 ${
+                          isLightEdu
+                            ? 'border-slate-200/90 bg-white text-[#0B1F3A]'
+                            : 'border-slate-700/80 bg-[#0D1B34] text-slate-100'
+                        }`}
+                      >
+                        {/* Account Identity Summary */}
+                        <div className={`p-4 border-b ${isLightEdu ? 'border-slate-100 bg-[#F8FAFC]' : 'border-white/8 bg-[#091529]'}`}>
+                          <div className="flex items-center gap-3">
+                            {sanitizeMediaSrc(user.avatarUrl) ? (
+                              <img
+                                src={sanitizeMediaSrc(user.avatarUrl)}
+                                alt={user.displayName}
+                                referrerPolicy="no-referrer"
+                                className="h-12 w-12 shrink-0 rounded-full object-cover ring-2 ring-[#2563EB]/25"
+                              />
+                            ) : (
+                              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#2563EB] to-[#1E40AF] text-base font-extrabold text-white">
+                                {Array.from(user.displayName || 'م')[0] || 'م'}
+                              </div>
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <div dir="auto" className="truncate text-sm font-extrabold bidi-safe">
+                                {user.displayName}
+                              </div>
+                              <div className={`truncate text-xs mt-0.5 ${isLightEdu ? 'text-slate-500' : 'text-slate-400'}`}>
+                                {user.roleName || 'طالب متميز'}
+                                {user.bacTrack ? ` · ${user.bacTrack}` : ''}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="mt-3 flex items-center justify-between gap-2 text-[11px]">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(user.aiId).catch(() => {});
+                                setAiIdCopied(true);
+                                setTimeout(() => setAiIdCopied(false), 1800);
+                              }}
+                              className={`inline-flex items-center gap-1.5 font-code-ltr transition ${
+                                isLightEdu ? 'text-slate-600 hover:text-[#2563EB]' : 'text-slate-300 hover:text-sky-300'
+                              }`}
+                              title="نسخ المعرف الدائم"
+                            >
+                              {aiIdCopied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+                              <span>{aiIdCopied ? 'تم النسخ' : user.aiId}</span>
+                            </button>
+                            <span className="tabular-nums font-bold text-[#2563EB] dark:text-sky-400">
+                              {user.points || 0} نقطة
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Quick Account Actions */}
+                        <div className="p-1.5 space-y-0.5 text-[13px]">
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setUserMenuOpen(false);
+                              handleOpenDigitalCity(user.aiId);
+                            }}
+                            className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 font-semibold text-right transition-colors ${
+                              isLightEdu ? 'hover:bg-slate-100' : 'hover:bg-white/[0.07]'
+                            }`}
+                          >
+                            <User className="h-4 w-4 text-[#2563EB] dark:text-sky-400 shrink-0" />
+                            <span>ملفي الشخصي والمدينة الرقمية</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setUserMenuOpen(false);
+                              setSettingsOpen(true);
+                            }}
+                            className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 font-semibold text-right transition-colors ${
+                              isLightEdu ? 'hover:bg-slate-100' : 'hover:bg-white/[0.07]'
+                            }`}
+                          >
+                            <Settings className="h-4 w-4 text-slate-500 dark:text-slate-400 shrink-0" />
+                            <span>إعدادات الحساب والخصوصية</span>
+                          </button>
+
+                          {isPrivilegedAdmin && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setUserMenuOpen(false);
+                                setAdminOpen(true);
+                              }}
+                              className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 font-semibold text-right transition-colors ${
+                                isLightEdu ? 'text-amber-800 hover:bg-amber-50' : 'text-amber-300 hover:bg-amber-500/10'
+                              }`}
+                            >
+                              <Crown className="h-4 w-4 text-amber-500 shrink-0" />
+                              <span>لوحة التحكم والإدارة</span>
+                            </button>
+                          )}
+                        </div>
+
+                        <div className={`p-1.5 border-t ${isLightEdu ? 'border-slate-100' : 'border-white/8'}`}>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setUserMenuOpen(false);
+                              handleLogout();
+                            }}
+                            className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-semibold text-right transition-colors ${
+                              isLightEdu ? 'text-rose-600 hover:bg-rose-50' : 'text-rose-300 hover:bg-rose-500/12'
+                            }`}
+                          >
+                            <LogOut className="h-4 w-4 shrink-0" />
+                            <span>تسجيل الخروج</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : (
                   <button
                     type="button"
                     onClick={() => setAuthOpen(true)}
-                    className={`sm:hidden flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-bold shrink-0 ${
-                      isLightEdu ? 'border-slate-200 bg-[#0B1F3A] text-white' : 'border-amber-400/50 bg-amber-400 text-slate-950'
-                    }`}
+                    className="flex items-center gap-1.5 rounded-full bg-[#2563EB] hover:bg-blue-700 px-4 py-2 text-xs font-bold text-white shrink-0 transition"
                   >
                     <LogIn className="h-3.5 w-3.5" />
                     <span>دخول</span>
@@ -1068,86 +1649,30 @@ export default function App() {
             </div>
           </header>
 
-          {/* Latest Official Announcement Ticker */}
-          {platformConfig.announcements.length > 0 && (
-            <div className="border-b border-amber-500/20 bg-gradient-to-l from-amber-500/12 via-amber-500/5 to-transparent px-4 py-1.5 text-center text-xs font-medium">
-              <span className="font-extrabold text-amber-500">إعلان إداري: </span>
+          {/* Interactive Banners Bar */}
+          <PlatformBannerBar
+            banners={banners}
+            activeSection={activeSection}
+            user={user}
+            onNavigateTarget={(target) => {
+              if (target === 'support') {
+                setSupportOpen(true);
+              } else if (target === 'community') {
+                setCommunityTab('posts');
+                setCommunityOpen(true);
+              } else {
+                navigateQuickHub(target === 'education' ? 'courses' : target);
+              }
+            }}
+          />
+
+          {/* Legacy Announcement Strip fallback when no active custom banner is displayed */}
+          {banners.filter((b) => b.isActive !== false).length === 0 && platformConfig.announcements.length > 0 && (
+            <div className="border-b border-amber-500/20 bg-amber-500/8 px-4 py-1.5 text-center text-xs font-medium">
+              <span className="font-extrabold text-amber-600 dark:text-amber-400">إعلان: </span>
               <span dir="auto" className="bidi-safe">{platformConfig.announcements[0].title} — {platformConfig.announcements[0].body}</span>
             </div>
           )}
-
-          {/* Quick-Resume & Daily Streak Bar */}
-          <div
-            className={`border-b px-3 sm:px-6 py-1.5 text-[11px] flex flex-wrap items-center justify-between gap-2 ${
-              isLightEdu
-                ? 'border-slate-200/80 bg-white/75 text-slate-700'
-                : 'border-white/10 bg-black/25 text-slate-200'
-            }`}
-          >
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span className="inline-flex items-center gap-1 font-bold text-amber-600 dark:text-amber-300">
-                <Flame className="h-3.5 w-3.5" />
-                <span className="font-mono-num">سلسلة حضور {dailyStreak} {dailyStreak === 1 ? 'يوم' : 'أيام'}</span>
-              </span>
-              {user && (
-                <>
-                  <span className="opacity-40">·</span>
-                  <span dir="auto" className="font-semibold bidi-safe">أهلاً {user.displayName}</span>
-                  {user.bacTrack && (
-                    <>
-                      <span className="opacity-40">·</span>
-                      <span className="font-semibold text-blue-700 dark:text-amber-300">{user.bacTrack}</span>
-                    </>
-                  )}
-                  <span className="opacity-40">·</span>
-                  <span className="font-mono-num font-bold">{user.points || 0} نقطة</span>
-                </>
-              )}
-              {lastSurahNum && (
-                <>
-                  <span className="opacity-40">·</span>
-                  <button
-                    type="button"
-                    onClick={() => setActiveSection('quran')}
-                    className="inline-flex items-center gap-1 font-bold text-emerald-700 dark:text-emerald-300 hover:underline"
-                  >
-                    <Play className="h-3 w-3" />
-                    <span>متابعة سورة رقم {lastSurahNum}</span>
-                  </button>
-                </>
-              )}
-              {lastLessonTitle && (
-                <>
-                  <span className="opacity-40">·</span>
-                  <button
-                    type="button"
-                    onClick={() => setActiveSection('education')}
-                    className="inline-flex items-center gap-1 font-bold text-blue-700 dark:text-sky-300 hover:underline max-w-[200px] truncate"
-                  >
-                    <GraduationCap className="h-3 w-3 shrink-0" />
-                    <span dir="auto" className="truncate bidi-safe">متابعة: {lastLessonTitle}</span>
-                  </button>
-                </>
-              )}
-            </div>
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={handleOpenSupport}
-                className="sm:hidden inline-flex items-center gap-1 font-bold text-emerald-700 dark:text-emerald-300"
-              >
-                <Headphones className="h-3 w-3" />
-                <span>الدعم المباشر</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveSection('files')}
-                className="font-semibold hover:text-amber-500 transition"
-              >
-                {isStaff ? 'استوديو الرفع ↑' : 'المكتبة والامتحانات'}
-              </button>
-            </div>
-          </div>
 
           {/* Maintenance Mode Banner for OWNER */}
           {platformConfig.maintenanceMode && user?.tier === 1 && (
@@ -1191,14 +1716,33 @@ export default function App() {
                     <EducationSection
                       user={user}
                       permissions={permissions}
+                      dailyStreak={dailyStreak}
+                      lastLessonTitle={lastLessonTitle}
                       onRequireAuth={() => setAuthOpen(true)}
                       onOpenAiWithContext={(mode, text) => handleOpenAi(mode, text)}
-                      onOpenExamSection={() => setActiveSection('files')}
-                      onOpenCommunityChat={() => setCommunityOpen(true)}
+                      onOpenExamSection={() => navigateQuickHub('exams')}
+                      onOpenCommunityChat={(roomId) => {
+                        setCommunityTab('chats');
+                        setCommunityRoomId(roomId || 'conv_public_study');
+                        setCommunityOpen(true);
+                      }}
+                      onShareToCommunity={handleShareToCommunity}
                       onUserStatsUpdate={(patch) =>
                         setUser((prev) => (prev ? sanitizeUserNamesOnClient({ ...prev, ...patch }) : prev))
                       }
                       quickAction={eduQuickAction}
+                      initialCourseId={pendingDeepLinkCourseId}
+                      initialLessonId={pendingDeepLinkLessonId}
+                      onConsumeDeepLink={() => {
+                        setPendingDeepLinkCourseId('');
+                        setPendingDeepLinkLessonId('');
+                        try {
+                          sessionStorage.removeItem('manara_pending_course_id');
+                          sessionStorage.removeItem('manara_pending_lesson_id');
+                        } catch {
+                          // ignore
+                        }
+                      }}
                     />
                   )}
 
@@ -1226,6 +1770,35 @@ export default function App() {
               </div>
             </main>
           )}
+
+          {/* Platform Copyright & Developer Attribution Footer */}
+          <footer
+            className={`border-t px-4 sm:px-6 lg:px-8 py-4 transition-colors ${
+              darkMode
+                ? 'border-slate-800/90 bg-[#081224] text-slate-300'
+                : 'border-slate-200/80 bg-white/90 text-slate-700'
+            }`}
+          >
+            <div className="mx-auto flex max-w-[1440px] flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+              <div className="font-bold text-center sm:text-right">
+                جميع الحقوق محفوظة لـ <span className="text-[#2563EB] dark:text-sky-400 font-extrabold">عمرو محمد عطيه</span> © {new Date().getFullYear()}
+              </div>
+
+              <a
+                href="https://wa.me/201500492203"
+                target="_blank"
+                rel="noopener noreferrer"
+                dir="ltr"
+                title="تواصل مع المطور عبر واتساب: 01500492203"
+                className="group inline-flex items-center gap-2 rounded-xl border border-[#D4AF37]/50 bg-[#081427] px-3.5 py-1.5 font-extrabold shadow-sm shadow-amber-500/10 transition hover:-translate-y-0.5 hover:border-[#F7DF8E] hover:shadow-md hover:shadow-amber-500/20"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-[#F5D061] transition-transform group-hover:scale-110" />
+                <span className="bg-gradient-to-r from-[#D4AF37] via-[#FCE588] to-[#D4AF37] bg-clip-text text-transparent">
+                  Powered by Mohamed Ramadan Alherbawy
+                </span>
+              </a>
+            </div>
+          </footer>
         </div>
 
         {/* Custom Pages & External Links Modal */}
@@ -1279,8 +1852,7 @@ export default function App() {
               isOpen={authOpen}
               onClose={() => setAuthOpen(false)}
               onAuthenticated={(u, perms) => {
-                setCleanUser(u);
-                setPermissions(perms);
+                applyAuthenticatedState(u, perms);
               }}
             />
           )}
@@ -1332,6 +1904,8 @@ export default function App() {
               open={communityOpen}
               onClose={() => setCommunityOpen(false)}
               user={user}
+              initialTab={communityTab}
+              initialRoomId={communityRoomId}
               onRequireAuth={() => {
                 setCommunityOpen(false);
                 setAuthOpen(true);
@@ -1347,11 +1921,15 @@ export default function App() {
           {adminOpen && isPrivilegedAdmin && (
             <OwnerAdminConsole
               open={adminOpen}
-              onClose={() => setAdminOpen(false)}
+              onClose={() => {
+                setAdminOpen(false);
+                loadBannersAndNotifications();
+              }}
               user={user}
               permissions={permissions}
               config={platformConfig}
               onConfigUpdated={(cfg) => setPlatformConfig(cfg)}
+              onBannersUpdated={() => loadBannersAndNotifications()}
               onOpenSupport={() => setSupportOpen(true)}
             />
           )}
@@ -1371,7 +1949,18 @@ export default function App() {
               onClose={() => setNotificationsOpen(false)}
               user={user}
               announcements={platformConfig.announcements}
+              banners={banners}
               onUnreadCountChange={(cnt) => setUnreadNotifications(cnt)}
+              onNavigate={(target) => {
+                if (target === 'support') {
+                  setSupportOpen(true);
+                } else if (target === 'community') {
+                  setCommunityTab('posts');
+                  setCommunityOpen(true);
+                } else {
+                  navigateQuickHub(target === 'education' ? 'courses' : target);
+                }
+              }}
             />
           )}
 

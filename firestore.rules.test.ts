@@ -59,8 +59,8 @@ export const DIRTY_DOZEN_CASES: DirtyPayloadCase[] = [
   },
   {
     id: 7,
-    name: 'Cross-User PII Scraping',
-    collectionPath: 'users/victim_uid/private/info',
+    name: 'Cross-User PII & Study-State Scraping',
+    collectionPath: 'users/victim_uid/study_state/main',
     operation: 'get',
     expected: 'PERMISSION_DENIED',
   },
@@ -97,9 +97,27 @@ export const DIRTY_DOZEN_CASES: DirtyPayloadCase[] = [
   },
   {
     id: 12,
-    name: 'Unauthorized Private File Listing',
-    collectionPath: 'files',
-    operation: 'list',
+    name: 'Forged Room Message / Locked Room Injection',
+    collectionPath: 'conversations/room_locked/messages/msg_1',
+    operation: 'create',
     expected: 'PERMISSION_DENIED',
+    payload: { id: 'msg_1', roomId: 'room_locked', senderUid: 'other_user', text: 'spoof' },
+  },
+  {
+    id: 13,
+    name: 'Unauthorized Banner Creation by Non-Moderator',
+    collectionPath: 'banners/ban_1',
+    operation: 'create',
+    expected: 'PERMISSION_DENIED',
+    payload: { id: 'ban_1', title: 'Spoof Banner', body: 'Fake', variant: 'urgent', targetSection: 'all', audience: 'all', isActive: true, dismissible: true, authorUid: 'student_uid' },
+  },
+  {
+    id: 14,
+    name: 'Forged Banner Author UID',
+    collectionPath: 'banners/ban_2',
+    operation: 'create',
+    expected: 'PERMISSION_DENIED',
+    payload: { id: 'ban_2', title: 'Spoof Author', body: 'Test', variant: 'info', targetSection: 'all', audience: 'all', isActive: true, dismissible: true, authorUid: 'someone_else' },
   },
 ];
+

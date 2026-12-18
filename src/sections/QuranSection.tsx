@@ -20,11 +20,13 @@ import {
   Sparkles,
   Volume2,
 } from 'lucide-react';
-import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { db } from '../firebase';
 import { apiFetch } from '../lib/api';
-import { resolveAssetUrl } from '../lib/assets';
-import { AnimatedProgressRing, DynamicBackdrop } from '../components/DynamicBackdrop';
+import {
+  fetchQuranProgressFromFirestore,
+  hasVerifiedFirebaseAuth,
+  syncQuranProgressToFirestore,
+} from '../lib/firestoreSync';
+import { AnimatedProgressRing } from '../components/DynamicBackdrop';
 import type { UserProfile } from '../types';
 
 const JUZ_START_MAP: Array<{ juz: number; surah: number; ayah: number; name: string }> = [
@@ -195,48 +197,68 @@ export default function QuranSection({
 
   // Load Firestore Quran Progress when signed in
   useEffect(() => {
-    if (!user?.uid) return;
-    getDoc(doc(db, 'quran_progress', user.uid))
-      .then((snap) => {
-        if (snap.exists()) {
-          const d = snap.data();
-          if (d.lastSurah) setSelectedSurahNum(d.lastSurah);
-          if (d.lastReciterId) setSelectedReciterId(d.lastReciterId);
-          if (Array.isArray(d.favoriteReciters)) setFavoriteReciters(d.favoriteReciters);
-          if (Array.isArray(d.memorizedSurahs)) setMemorizedSurahs(d.memorizedSurahs);
-          if (d.dailyTargetAyahs) setDailyTargetAyahs(d.dailyTargetAyahs);
-          if (typeof d.completedTodayAyahs === 'number') setCompletedTodayAyahs(d.completedTodayAyahs);
-        }
+    if (!user?.uid || !hasVerifiedFirebaseAuth()) return;
+    fetchQuranProgressFromFirestore(user.uid)
+      .then((d) => {
+        if (!d) return;
+        if (d.lastSurah) setSelectedSurahNum(d.lastSurah);
+        if (d.lastAyah) setActiveAyahIndex(Math.max(0, Number(d.lastAyah) - 1));
+        if (d.lastReciterId) setSelectedReciterId(d.lastReciterId);
+        if (Array.isArray(d.favoriteReciters)) setFavoriteReciters(d.favoriteReciters);
+        if (Array.isArray(d.memorizedSurahs)) setMemorizedSurahs(d.memorizedSurahs);
+        if (Array.isArray(d.playlists) && d.playlists.length > 0) setPlaylists(d.playlists);
+        if (Array.isArray(d.bookmarks) && d.bookmarks.length > 0) setBookmarks(d.bookmarks);
+        if (d.dailyTargetAyahs) setDailyTargetAyahs(d.dailyTargetAyahs);
+        if (typeof d.completedTodayAyahs === 'number') setCompletedTodayAyahs(d.completedTodayAyahs);
       })
       .catch(() => {});
   }, [user?.uid]);
 
   const syncQuranProgress = useCallback(
-    async (patch: Partial<{ lastSurah: number; lastAyah: number; lastReciterId: string; dailyTargetAyahs: number; completedTodayAyahs: number; memorizedSurahs: number[]; favoriteReciters: string[] }>) => {
+    async (
+      patch: Partial<{
+        lastSurah: number;
+        lastAyah: number;
+        lastReciterId: string;
+        dailyTargetAyahs: number;
+        completedTodayAyahs: number;
+        memorizedSurahs: number[];
+        favoriteReciters: string[];
+        playlists: any[];
+        bookmarks: any[];
+      }>
+    ) => {
       localStorage.setItem('manara_last_surah', String(patch.lastSurah ?? selectedSurahNum));
       localStorage.setItem('manara_last_reciter', patch.lastReciterId ?? selectedReciterId);
-      if (!user?.uid || user.uid.startsWith('usr_')) return;
+      if (!user?.uid || user.uid.startsWith('usr_') || !hasVerifiedFirebaseAuth()) return;
       try {
-        await setDoc(
-          doc(db, 'quran_progress', user.uid),
-          {
-            uid: user.uid,
-            lastSurah: patch.lastSurah ?? selectedSurahNum,
-            lastAyah: patch.lastAyah ?? (activeAyahIndex + 1),
-            lastReciterId: patch.lastReciterId ?? selectedReciterId,
-            favoriteReciters: patch.favoriteReciters ?? favoriteReciters,
-            dailyTargetAyahs: patch.dailyTargetAyahs ?? dailyTargetAyahs,
-            completedTodayAyahs: patch.completedTodayAyahs ?? completedTodayAyahs,
-            memorizedSurahs: patch.memorizedSurahs ?? memorizedSurahs,
-            updatedAt: serverTimestamp(),
-          },
-          { merge: true }
-        );
+        await syncQuranProgressToFirestore(user.uid, {
+          lastSurah: patch.lastSurah ?? selectedSurahNum,
+          lastAyah: patch.lastAyah ?? activeAyahIndex + 1,
+          lastReciterId: patch.lastReciterId ?? selectedReciterId,
+          favoriteReciters: patch.favoriteReciters ?? favoriteReciters,
+          playlists: patch.playlists ?? playlists,
+          dailyTargetAyahs: patch.dailyTargetAyahs ?? dailyTargetAyahs,
+          completedTodayAyahs: patch.completedTodayAyahs ?? completedTodayAyahs,
+          memorizedSurahs: patch.memorizedSurahs ?? memorizedSurahs,
+          bookmarks: patch.bookmarks ?? bookmarks,
+        });
       } catch {
         // Non-blocking sync
       }
     },
-    [user?.uid, selectedSurahNum, activeAyahIndex, selectedReciterId, favoriteReciters, dailyTargetAyahs, completedTodayAyahs, memorizedSurahs]
+    [
+      user?.uid,
+      selectedSurahNum,
+      activeAyahIndex,
+      selectedReciterId,
+      favoriteReciters,
+      playlists,
+      dailyTargetAyahs,
+      completedTodayAyahs,
+      memorizedSurahs,
+      bookmarks,
+    ]
   );
 
   // Load selected Surah
@@ -532,54 +554,38 @@ export default function QuranSection({
     <div className="min-h-screen bg-[#F7F3E9] dark:bg-[#042419] text-[#0B2E1E] dark:text-[#F5EFE0] pb-12 transition-colors duration-300">
       <audio ref={audioRef} onEnded={handleAudioEnded} onPause={() => setIsPlaying(false)} onPlay={() => setIsPlaying(true)} />
 
-      {/* Section Hero Banner */}
-      <div className="relative overflow-hidden border-b border-[#D4AF37]/30 bg-[#031C13] text-white">
-        <img
-          src={resolveAssetUrl('/src/assets/images/quran_section_banner_1797110256802.jpg')}
-          alt="القرآن الكريم"
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          className="w-full h-44 sm:h-56 object-cover opacity-50"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#042419] via-[#042419]/65 to-[#042419]/20" />
-        <DynamicBackdrop variant="quran" />
-        <div className="absolute inset-0 max-w-7xl mx-auto px-4 sm:px-6 flex flex-col justify-end pb-6">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 rounded-lg border border-[#D4AF37]/35 bg-[#042419]/80 px-2.5 py-1 text-[11px] font-bold text-[#D4AF37] backdrop-blur-sm">
-                <span>القسم الأول</span>
-                <span>·</span>
-                <span>المصحف العثماني والتفسير والتحفيظ</span>
-              </div>
-              <h1 className="text-2xl sm:text-4xl font-bold text-white font-quran">
-                القرآن الكريم والعلوم الإسلامية
-              </h1>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                onClick={toggleAudioRecognition}
-                className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all shadow-lg whitespace-nowrap shrink-0 ${
-                  isRecording ? 'bg-rose-600 text-white' : 'bg-[#D4AF37] text-[#042419] hover:bg-[#e3c04f]'
-                }`}
-              >
-                <Mic className="w-4 h-4" />
-                {isRecording ? 'إيقاف والتعرّف على الآية' : 'تعرّف على الآية بالصوت'}
-              </button>
-              <button
-                onClick={() => onOpenAiWithContext('quran', selectedAyahForStudy ? `${surahDetail?.name} (${selectedAyahForStudy.numberInSurah}): ${selectedAyahForStudy.text}` : '')}
-                className="px-4 py-2.5 rounded-xl text-xs font-bold bg-[#0B4F37]/90 border border-[#D4AF37]/45 text-[#F5D061] hover:bg-[#0E6043] flex items-center gap-2 whitespace-nowrap shrink-0 backdrop-blur-sm shadow-lg"
-              >
-                <Sparkles className="w-4 h-4" />
-                مساعد التفسير والقرآن
-              </button>
-            </div>
+      {/* Compact Section Workspace Header & Sub-navigation */}
+      <div className="bg-white/95 dark:bg-[#052B1C]/95 backdrop-blur-xl border-b border-[#D4AF37]/25">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-3 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-lg sm:text-xl font-bold text-[#063B28] dark:text-[#F5EFE0] font-quran">
+              القرآن الكريم والعلوم الإسلامية
+            </h1>
+            <p className="text-xs text-[#0B4F37]/80 dark:text-[#D7E6DF]/75">
+              المصحف العثماني، التلاوات، التفاسير، وخطط الحفظ
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={toggleAudioRecognition}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 ${
+                isRecording ? 'bg-rose-600 text-white' : 'bg-[#D4AF37] text-[#042419] hover:bg-[#e3c04f]'
+              }`}
+            >
+              <Mic className="w-3.5 h-3.5" />
+              {isRecording ? 'إيقاف والتعرّف على الآية' : 'تعرّف على الآية بالصوت'}
+            </button>
+            <button
+              onClick={() => onOpenAiWithContext('quran', selectedAyahForStudy ? `${surahDetail?.name} (${selectedAyahForStudy.numberInSurah}): ${selectedAyahForStudy.text}` : '')}
+              className="px-3.5 py-2 rounded-xl text-xs font-bold bg-[#063B28] text-[#F5D061] hover:bg-[#0B4F37] flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              مساعد التفسير
+            </button>
           </div>
         </div>
-      </div>
 
-      {/* Sub-navigation Tabs */}
-      <div className="sticky top-14 z-20 bg-white/95 dark:bg-[#052B1C]/95 backdrop-blur-xl border-b border-[#D4AF37]/30 dark:border-[#D4AF37]/20 shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-2 overflow-x-auto py-2.5">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center gap-1 overflow-x-auto">
           {[
             { id: 'mushaf', label: 'المصحف العثماني والاستماع', icon: BookOpen },
             { id: 'reciters', label: 'القراء والروايات والقوائم', icon: ListMusic },
@@ -592,22 +598,23 @@ export default function QuranSection({
             return (
               <button
                 key={t.id}
+                type="button"
                 onClick={() => setActiveTab(t.id as QuranTab)}
-                className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all whitespace-nowrap shrink-0 ${
+                className={`px-3.5 py-3 border-b-2 text-xs sm:text-sm font-bold flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
                   active
-                    ? 'bg-[#D4AF37] text-[#042419] shadow-sm'
-                    : 'text-[#0B4F37] dark:text-[#D7E6DF] hover:bg-[#FAF6EC] dark:hover:bg-[#0B4F37]'
+                    ? 'border-[#D4AF37] text-[#063B28] dark:text-[#F5D061]'
+                    : 'border-transparent text-[#0B4F37]/80 dark:text-[#D7E6DF]/80 hover:text-[#063B28] dark:hover:text-white'
                 }`}
               >
-                <Icon className="w-4 h-4" />
-                {t.label}
+                <Icon className="w-4 h-4 shrink-0" />
+                <span>{t.label}</span>
               </button>
             );
           })}
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
         {statusMessage && (
           <div className="bg-emerald-50 dark:bg-[#0B4F37] border border-[#D4AF37]/40 rounded-xl px-4 py-2.5 text-sm flex items-center justify-between">
             <span>{statusMessage}</span>

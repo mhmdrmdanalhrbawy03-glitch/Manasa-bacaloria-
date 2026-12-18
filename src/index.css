@@ -22,10 +22,30 @@
     letter-spacing: 0 !important;
   }
 
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+
   ::selection {
     background-color: rgba(212, 175, 55, 0.28);
     color: inherit;
   }
+}
+
+/* Disable browser/HTML5 automatic captions and subtitle overlays */
+video::-webkit-media-text-track-container,
+video::-webkit-media-text-track-display,
+video::-webkit-media-text-track-region {
+  display: none !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+
+video::cue {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  color: transparent !important;
+  background: transparent !important;
 }
 
 .font-quran {

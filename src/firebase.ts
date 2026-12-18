@@ -5,16 +5,40 @@ import {
   getAuth,
   GoogleAuthProvider,
   setPersistence,
+  signInWithCredential,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
   updateProfile,
 } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import {
+  doc,
+  type Firestore,
+  getDocFromServer,
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+} from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+let firestoreDb: Firestore;
+try {
+  firestoreDb = initializeFirestore(
+    app,
+    {
+      ignoreUndefinedProperties: true,
+      localCache: persistentLocalCache({
+        tabManager: persistentMultipleTabManager(),
+      }),
+    },
+    firebaseConfig.firestoreDatabaseId
+  );
+} catch {
+  firestoreDb = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+}
+export const db = firestoreDb;
 export const auth = getAuth(app);
 setPersistence(auth, browserLocalPersistence).catch(() => {});
 export const googleProvider = new GoogleAuthProvider();
@@ -164,7 +188,7 @@ async function signInWithGoogleGisFallback(clientId: string): Promise<string> {
         client_id: clientId,
         scope: 'openid email profile',
         prompt: 'select_account',
-        callback: (resp: any) => {
+        callback: async (resp: any) => {
           if (resp?.error) {
             const raw = String(resp.error_description || resp.error).toLowerCase();
             if (
@@ -181,7 +205,19 @@ async function signInWithGoogleGisFallback(clientId: string): Promise<string> {
             return;
           }
           if (resp?.access_token) {
-            resolve(String(resp.access_token));
+            const accessToken = String(resp.access_token);
+            try {
+              const cred = GoogleAuthProvider.credential(null, accessToken);
+              const credRes = await signInWithCredential(auth, cred);
+              const fbIdToken = await credRes.user.getIdToken();
+              if (fbIdToken) {
+                resolve(fbIdToken);
+                return;
+              }
+            } catch {
+              // Fall back to direct GIS access token when domain blocks Firebase Auth token exchange
+            }
+            resolve(accessToken);
             return;
           }
           reject(new Error('GOOGLE_EMPTY_TOKEN'));

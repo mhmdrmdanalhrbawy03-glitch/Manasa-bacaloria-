@@ -1,12 +1,14 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import {
+  applyPendingRoleAssignment,
   clearSessionCookie,
   createRateLimiter,
   ensureFirebaseUserInDB,
   generateAiId,
   generateUniqueUsername,
   hashSecret,
+  hydrateUserRoleFromFirestoreRest,
   isOwnerSecondaryPinConfigured,
   isStaffModerator,
   normalizeUsername,
@@ -18,6 +20,7 @@ import {
   sanitizeUserForClient,
   setSessionCookie,
   signSessionToken,
+  verifyFirebaseIdToken,
   verifyFirebaseOrGoogleToken,
   verifyOwnerSecondaryPin,
   verifySecret,
@@ -50,6 +53,7 @@ router.post('/auth/firebase-sync', authRateLimiter, async (req, res) => {
     return;
   }
   const user = ensureFirebaseUserInDB(fb);
+  await hydrateUserRoleFromFirestoreRest(rawToken, user);
   if (user.isSuspended) {
     res.status(403).json({ error: 'تم إيقاف هذا الحساب من قِبل الإدارة.' });
     return;
@@ -65,9 +69,9 @@ router.post('/auth/firebase-sync', authRateLimiter, async (req, res) => {
   });
 });
 
-// Register with Email & Password
-router.post('/auth/email-register', authRateLimiter, (req, res) => {
-  const { displayName, username: rawUsername, email, password, bacTrack } = req.body || {};
+// Register with Email & Password (unifies UID with Firebase Auth when provided)
+router.post('/auth/email-register', authRateLimiter, async (req, res) => {
+  const { displayName, username: rawUsername, email, password, bacTrack, firebaseIdToken } = req.body || {};
   const cleanName = repairArabicMojibake(String(displayName || ''), '')
     .trim()
     .replace(/\s+/g, ' ')
@@ -103,7 +107,14 @@ router.post('/auth/email-register', authRateLimiter, (req, res) => {
     return;
   }
 
-  const uid = `usr_${crypto.randomBytes(8).toString('hex')}`;
+  let uid = `usr_${crypto.randomBytes(8).toString('hex')}`;
+  if (typeof firebaseIdToken === 'string' && firebaseIdToken.trim()) {
+    const fb = await verifyFirebaseIdToken(firebaseIdToken.trim()).catch(() => null);
+    if (fb && fb.uid && String(fb.email || '').trim().toLowerCase() === cleanEmail && !db.users[fb.uid]) {
+      uid = fb.uid;
+    }
+  }
+
   const aiId = generateAiId();
   const { hash, salt } = hashSecret(cleanPass);
   const now = new Date().toISOString();
@@ -140,6 +151,7 @@ router.post('/auth/email-register', authRateLimiter, (req, res) => {
     updatedAt: now,
   };
 
+  applyPendingRoleAssignment(user, db);
   db.users[uid] = user;
   db.aiIdToUid[aiId] = uid;
   saveDB(db);
@@ -150,6 +162,63 @@ router.post('/auth/email-register', authRateLimiter, (req, res) => {
     user: sanitizeUserForClient(user, true),
     permissions: resolveUserPermissions(user),
     sessionToken,
+    ownerPinConfigured: isOwnerSecondaryPinConfigured(),
+  });
+});
+
+// Link an existing Email/AI-ID account to its Firebase Auth UID so it syncs cleanly to Firestore
+router.post('/auth/link-firebase-uid', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const rawToken = String(req.body?.firebaseIdToken || '').trim();
+  if (!rawToken) {
+    res.status(400).json({ error: 'رمز المصادقة مطلوب.' });
+    return;
+  }
+  const fb = await verifyFirebaseIdToken(rawToken).catch(() => null);
+  if (!fb || !fb.uid) {
+    res.status(401).json({ error: 'تعذر التحقق من جلسة Firebase.' });
+    return;
+  }
+  const caller = req.user!;
+  const fbEmail = String(fb.email || '').trim().toLowerCase();
+  const callerEmail = String(caller.email || '').trim().toLowerCase();
+  const expectedAiEmail = `${String(caller.aiId || '').toLowerCase()}@aiid.almanara.local`;
+  if (fbEmail !== callerEmail && fbEmail !== expectedAiEmail) {
+    res.status(403).json({ error: 'البريد غير مطابق للحساب الحالي.' });
+    return;
+  }
+  const db = getDB();
+  const existingTarget = db.users[fb.uid];
+  if (existingTarget && existingTarget.uid !== caller.uid) {
+    const sessionToken = signSessionToken(existingTarget);
+    setSessionCookie(res, req, sessionToken);
+    res.json({
+      user: sanitizeUserForClient(existingTarget, true),
+      permissions: resolveUserPermissions(existingTarget),
+      sessionToken,
+      ownerPinConfigured: isOwnerSecondaryPinConfigured(),
+    });
+    return;
+  }
+  if (caller.uid !== fb.uid) {
+    const oldUid = caller.uid;
+    const migrated: ServerUser = { ...caller, uid: fb.uid, updatedAt: new Date().toISOString() };
+    db.users[fb.uid] = migrated;
+    db.aiIdToUid[migrated.aiId] = fb.uid;
+    delete db.users[oldUid];
+    saveDB(db);
+    const sessionToken = signSessionToken(migrated);
+    setSessionCookie(res, req, sessionToken);
+    res.json({
+      user: sanitizeUserForClient(migrated, true),
+      permissions: resolveUserPermissions(migrated),
+      sessionToken,
+      ownerPinConfigured: isOwnerSecondaryPinConfigured(),
+    });
+    return;
+  }
+  res.json({
+    user: sanitizeUserForClient(caller, true),
+    permissions: resolveUserPermissions(caller),
     ownerPinConfigured: isOwnerSecondaryPinConfigured(),
   });
 });
@@ -217,6 +286,10 @@ router.post('/auth/email-login', authRateLimiter, (req, res) => {
   if (!user.passwordHash || !user.passwordSalt || !verifySecret(cleanPass, user.passwordHash, user.passwordSalt)) {
     res.status(401).json({ error: 'كلمة المرور غير صحيحة أو أن الحساب مسجل عبر Google / AI ID.' });
     return;
+  }
+
+  if (applyPendingRoleAssignment(user, db)) {
+    saveDB(db);
   }
 
   const sessionToken = signSessionToken(user);
@@ -353,6 +426,7 @@ router.post('/auth/ai-id-register', authRateLimiter, (req, res) => {
     updatedAt: now,
   };
 
+  applyPendingRoleAssignment(user, db);
   db.users[uid] = user;
   db.aiIdToUid[aiId] = uid;
   saveDB(db);
@@ -363,6 +437,7 @@ router.post('/auth/ai-id-register', authRateLimiter, (req, res) => {
     user: sanitizeUserForClient(user, true),
     permissions: resolveUserPermissions(user),
     sessionToken,
+    ownerPinConfigured: isOwnerSecondaryPinConfigured(),
   });
 });
 
@@ -385,6 +460,9 @@ router.post('/auth/ai-id-login', authRateLimiter, (req, res) => {
   if (!user.pinHash || !user.pinSalt || !verifySecret(cleanPin, user.pinHash, user.pinSalt)) {
     res.status(401).json({ error: 'رمز الدخول (PIN) غير صحيح أو لم يتم تعيينه لهذا الحساب.' });
     return;
+  }
+  if (applyPendingRoleAssignment(user, db)) {
+    saveDB(db);
   }
   const sessionToken = signSessionToken(user);
   setSessionCookie(res, req, sessionToken);
@@ -563,6 +641,15 @@ router.get('/education/overview', requireAuth, (req: AuthenticatedRequest, res) 
     subjects: db.subjects || [],
     courses: db.courses,
     assignments: db.assignments,
+    exams: (db.exams || []).map((e: any) => ({
+      id: e.id,
+      title: e.title,
+      subject: e.subject,
+      stage: e.stage,
+      category: e.category,
+      durationMinutes: e.durationMinutes,
+      createdAt: e.createdAt,
+    })),
     submissions: db.submissions.filter((s) => s.studentUid === uid || isStaff),
     dailyChallenges: db.dailyChallenges,
     studySessions: db.studySessions.filter((s) => s.userId === uid),
@@ -631,8 +718,8 @@ router.delete('/education/subjects/:id', requireStaff, (req: AuthenticatedReques
 router.post('/education/courses', requireStaff, (req: AuthenticatedRequest, res) => {
   const {
     title,
-    stage,
-    grade,
+    stage: rawStage,
+    grade: rawGrade,
     bacTrack,
     subject,
     level,
@@ -647,8 +734,10 @@ router.post('/education/courses', requireStaff, (req: AuthenticatedRequest, res)
     lessonImages,
     flashcards,
   } = req.body || {};
-  if (!title || !stage || !grade) {
-    res.status(400).json({ error: 'عنوان الكورس والمرحلة والشعبة مطلوبة.' });
+  const stage = String(rawStage || 'الثانية باكالوريا').trim();
+  const grade = String(rawGrade || bacTrack || 'الثانية باكالوريا').trim();
+  if (!title || String(title).trim().length < 2) {
+    res.status(400).json({ error: 'عنوان الكورس مطلوب (حرفان فأكثر).' });
     return;
   }
 
@@ -760,13 +849,14 @@ router.patch('/education/courses/:id', requireStaff, (req: AuthenticatedRequest,
     res.status(404).json({ error: 'الكورس غير موجود.' });
     return;
   }
-  const { title, stage, grade, bacTrack, subject, level, description, thumbnailUrl } = req.body || {};
+  const { title, stage, grade, bacTrack, subject, level, description, thumbnailUrl, visibility } = req.body || {};
   if (typeof title === 'string' && title.trim().length >= 2) course.title = title.trim().slice(0, 140);
   if (typeof stage === 'string' && stage.trim()) course.stage = stage.trim().slice(0, 64);
   if (typeof grade === 'string' && grade.trim()) course.grade = grade.trim().slice(0, 64);
   if (typeof bacTrack === 'string' && bacTrack.trim()) course.bacTrack = bacTrack.trim().slice(0, 64);
   if (typeof subject === 'string' && subject.trim()) course.subject = subject.trim().slice(0, 64);
   if (['مبتدئ', 'متوسط', 'متقدم'].includes(level)) course.level = level;
+  if (visibility === 'public' || visibility === 'private') course.visibility = visibility;
   if (typeof description === 'string') course.description = description.trim().slice(0, 1200);
   if (thumbnailUrl !== undefined) {
     if (!thumbnailUrl) {
@@ -780,6 +870,33 @@ router.patch('/education/courses/:id', requireStaff, (req: AuthenticatedRequest,
       course.thumbnailUrl = checked;
     }
   }
+  course.updatedAt = new Date().toISOString();
+  saveDB(db);
+  res.json({ course });
+});
+
+router.patch('/education/courses/:id/units/reorder', requireStaff, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const course = db.courses.find((c) => c.id === req.params.id);
+  if (!course) {
+    res.status(404).json({ error: 'الكورس غير موجود.' });
+    return;
+  }
+  const unitIds: string[] = Array.isArray(req.body?.unitIds) ? req.body.unitIds.map(String) : [];
+  const units = Array.isArray(course.units) ? course.units : [];
+  const byId = new Map(units.map((u: any) => [u.id, u]));
+  const reordered: any[] = [];
+  for (const uid of unitIds) {
+    const found = byId.get(uid);
+    if (found) {
+      reordered.push(found);
+      byId.delete(uid);
+    }
+  }
+  for (const leftover of byId.values()) {
+    reordered.push(leftover);
+  }
+  course.units = reordered;
   course.updatedAt = new Date().toISOString();
   saveDB(db);
   res.json({ course });
@@ -953,6 +1070,38 @@ router.post('/education/courses/:id/lessons', requireStaff, (req: AuthenticatedR
   res.status(201).json({ course, lesson });
 });
 
+router.patch('/education/courses/:id/lessons/reorder', requireStaff, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const course = db.courses.find((c) => c.id === req.params.id);
+  if (!course) {
+    res.status(404).json({ error: 'الكورس غير موجود.' });
+    return;
+  }
+  const { unitId, lessonIds } = req.body || {};
+  const unit = (course.units || []).find((u: any) => u.id === unitId);
+  if (!unit) {
+    res.status(404).json({ error: 'الوحدة غير موجودة.' });
+    return;
+  }
+  const lessons = Array.isArray(unit.lessons) ? unit.lessons : [];
+  const byId = new Map(lessons.map((l: any) => [l.id, l]));
+  const reordered: any[] = [];
+  for (const lid of Array.isArray(lessonIds) ? lessonIds.map(String) : []) {
+    const found = byId.get(lid);
+    if (found) {
+      reordered.push(found);
+      byId.delete(lid);
+    }
+  }
+  for (const leftover of byId.values()) {
+    reordered.push(leftover);
+  }
+  unit.lessons = reordered;
+  course.updatedAt = new Date().toISOString();
+  saveDB(db);
+  res.json({ course, unit });
+});
+
 router.patch('/education/courses/:id/lessons/:lessonId', requireStaff, (req: AuthenticatedRequest, res) => {
   const db = getDB();
   const course = db.courses.find((c) => c.id === req.params.id);
@@ -961,10 +1110,12 @@ router.patch('/education/courses/:id/lessons/:lessonId', requireStaff, (req: Aut
     return;
   }
   let targetLesson: any = null;
+  let currentUnit: any = null;
   for (const unit of course.units || []) {
     const found = (unit.lessons || []).find((l: any) => l.id === req.params.lessonId);
     if (found) {
       targetLesson = found;
+      currentUnit = unit;
       break;
     }
   }
@@ -972,10 +1123,34 @@ router.patch('/education/courses/:id/lessons/:lessonId', requireStaff, (req: Aut
     res.status(404).json({ error: 'الدرس غير موجود.' });
     return;
   }
-  const { title, summary, durationMin, videoUrl, thumbnailUrl, images } = req.body || {};
+  const { title, summary, durationMin, videoUrl, thumbnailUrl, images, flashcards, archived, unitId: nextUnitId, attachments } = req.body || {};
   if (typeof title === 'string' && title.trim()) targetLesson.title = title.trim().slice(0, 140);
   if (typeof summary === 'string') targetLesson.summary = summary.trim();
   if (durationMin !== undefined) targetLesson.durationMin = Math.max(1, Number(durationMin) || 15);
+  if (typeof archived === 'boolean') targetLesson.archived = archived;
+  if (Array.isArray(flashcards)) {
+    targetLesson.flashcards = flashcards
+      .slice(0, 30)
+      .map((f: any) => ({
+        front: String(f?.front || '').trim().slice(0, 400),
+        back: String(f?.back || '').trim().slice(0, 800),
+      }))
+      .filter((f: any) => f.front && f.back);
+  }
+  if (Array.isArray(attachments)) {
+    targetLesson.attachments = attachments
+      .slice(0, 10)
+      .map((att: any) => {
+        const safeUrl = validateSafeExternalUrl(att?.url, true);
+        if (!safeUrl) return null;
+        return {
+          title: String(att?.title || 'ملف مرفق').trim().slice(0, 120),
+          url: safeUrl,
+          mimeType: String(att?.mimeType || 'application/pdf').slice(0, 80),
+        };
+      })
+      .filter(Boolean);
+  }
   if (videoUrl !== undefined) {
     if (!videoUrl) {
       targetLesson.videoUrl = '';
@@ -1005,6 +1180,14 @@ router.patch('/education/courses/:id/lessons/:lessonId', requireStaff, (req: Aut
       .slice(0, 12)
       .map((img: unknown) => validateSafeThumbnailUrl(img))
       .filter((v): v is string => Boolean(v));
+  }
+  if (nextUnitId && currentUnit && nextUnitId !== currentUnit.id) {
+    const destinationUnit = (course.units || []).find((u: any) => u.id === nextUnitId);
+    if (destinationUnit) {
+      currentUnit.lessons = (currentUnit.lessons || []).filter((l: any) => l.id !== targetLesson.id);
+      destinationUnit.lessons = Array.isArray(destinationUnit.lessons) ? destinationUnit.lessons : [];
+      destinationUnit.lessons.push(targetLesson);
+    }
   }
   course.updatedAt = new Date().toISOString();
   saveDB(db);
@@ -1195,27 +1378,64 @@ router.get('/exams', requireAuth, (req: AuthenticatedRequest, res) => {
   });
 });
 
+function sanitizeExamSections(rawSections: any[]): any[] {
+  return (Array.isArray(rawSections) ? rawSections : []).slice(0, 20).map((sec: any, sIdx: number) => ({
+    id: String(sec?.id || `sec_${Date.now()}_${sIdx}`),
+    title: String(sec?.title || 'القسم الرئيسي').trim().slice(0, 140) || 'القسم الرئيسي',
+    questions: (Array.isArray(sec?.questions) ? sec.questions : []).slice(0, 80).map((q: any, qIdx: number) => {
+      const cleanQuestionImg = q?.questionImageUrl ? validateSafeThumbnailUrl(q.questionImageUrl) || '' : '';
+      const cleanModelImg = q?.modelAnswerImageUrl ? validateSafeThumbnailUrl(q.modelAnswerImageUrl) || '' : '';
+      const cleanChoices = Array.isArray(q?.choices)
+        ? q.choices.map((c: any) => String(c || '').trim().slice(0, 400)).filter(Boolean).slice(0, 8)
+        : [];
+      const cleanChoiceImages: Record<string, string> = {};
+      if (q?.choiceImages && typeof q.choiceImages === 'object') {
+        for (const [key, rawImg] of Object.entries(q.choiceImages).slice(0, 8)) {
+          const valid = validateSafeThumbnailUrl(rawImg);
+          if (valid) cleanChoiceImages[String(key)] = valid;
+        }
+      }
+      return {
+        id: String(q?.id || `q_${Date.now()}_${sIdx}_${qIdx}`),
+        type: ['mcq', 'tf', 'fill', 'essay', 'matching'].includes(q?.type) ? q.type : 'mcq',
+        prompt: String(q?.prompt || '').trim().slice(0, 2000),
+        questionImageUrl: cleanQuestionImg,
+        choices: cleanChoices,
+        choiceImages: Object.keys(cleanChoiceImages).length > 0 ? cleanChoiceImages : undefined,
+        correctAnswer: String(q?.correctAnswer || '').trim().slice(0, 1500),
+        modelAnswerImageUrl: cleanModelImg,
+        points: Math.max(1, Math.min(200, Math.trunc(Number(q?.points) || 2))),
+      };
+    }),
+  }));
+}
+
 router.post('/exams', requireStaff, (req: AuthenticatedRequest, res) => {
   const { title, subject, stage, category, durationMinutes, sections, randomizeQuestions, randomizeChoices, showCorrectAnswers } = req.body || {};
-  if (!title || !sections?.length) {
-    res.status(400).json({ error: 'عنوان الامتحان وأقسام الأسئلة مطلوبة.' });
+  const cleanSections = sanitizeExamSections(sections);
+  const totalQ = cleanSections.reduce((acc, s) => acc + s.questions.length, 0);
+  if (!title || totalQ === 0) {
+    res.status(400).json({ error: 'عنوان الامتحان وإضافة سؤال واحد على الأقل مطلوبة.' });
     return;
   }
   const db = getDB();
+  const now = new Date().toISOString();
   const exam = {
     id: `exam_${Date.now()}`,
-    title,
-    subject: subject || 'عام',
-    stage: stage || 'عام',
-    category: category || 'اختبار تدريبي',
-    durationMinutes: Math.max(1, Number(durationMinutes) || 20),
+    title: String(title).trim().slice(0, 180),
+    subject: String(subject || 'عام').trim().slice(0, 80),
+    stage: String(stage || 'الثانية باكالوريا').trim().slice(0, 80),
+    category: String(category || 'اختبار تدريبي').trim().slice(0, 64),
+    durationMinutes: Math.max(1, Math.min(360, Number(durationMinutes) || 20)),
     randomizeQuestions: Boolean(randomizeQuestions),
     randomizeChoices: Boolean(randomizeChoices),
     showCorrectAnswers: showCorrectAnswers !== false,
     visibility: 'public',
     authorUid: req.user!.uid,
-    sections,
-    createdAt: new Date().toISOString(),
+    authorName: req.user!.displayName,
+    sections: cleanSections,
+    createdAt: now,
+    updatedAt: now,
   };
   db.exams.unshift(exam);
   appendAuditLog({
@@ -1225,10 +1445,70 @@ router.post('/exams', requireStaff, (req: AuthenticatedRequest, res) => {
     action: 'إنشاء امتحان جديد',
     targetType: 'exam',
     targetId: exam.id,
-    details: title,
+    details: exam.title,
   });
   saveDB(db);
   res.status(201).json({ exam });
+});
+
+router.patch('/exams/:id', requireStaff, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const exam = db.exams.find((e) => e.id === req.params.id);
+  if (!exam) {
+    res.status(404).json({ error: 'الامتحان غير موجود.' });
+    return;
+  }
+  const { title, subject, stage, category, durationMinutes, sections, randomizeQuestions, randomizeChoices, showCorrectAnswers } = req.body || {};
+  if (typeof title === 'string' && title.trim().length >= 2) exam.title = title.trim().slice(0, 180);
+  if (typeof subject === 'string' && subject.trim()) exam.subject = subject.trim().slice(0, 80);
+  if (typeof stage === 'string' && stage.trim()) exam.stage = stage.trim().slice(0, 80);
+  if (typeof category === 'string' && category.trim()) exam.category = category.trim().slice(0, 64);
+  if (durationMinutes !== undefined) exam.durationMinutes = Math.max(1, Math.min(360, Number(durationMinutes) || 20));
+  if (typeof randomizeQuestions === 'boolean') exam.randomizeQuestions = randomizeQuestions;
+  if (typeof randomizeChoices === 'boolean') exam.randomizeChoices = randomizeChoices;
+  if (typeof showCorrectAnswers === 'boolean') exam.showCorrectAnswers = showCorrectAnswers;
+  if (Array.isArray(sections)) {
+    const cleanSections = sanitizeExamSections(sections);
+    const totalQ = cleanSections.reduce((acc, s) => acc + s.questions.length, 0);
+    if (totalQ === 0) {
+      res.status(400).json({ error: 'يجب أن يحتوي الامتحان على سؤال واحد على الأقل.' });
+      return;
+    }
+    exam.sections = cleanSections;
+  }
+  exam.updatedAt = new Date().toISOString();
+  appendAuditLog({
+    actorUid: req.user!.uid,
+    actorAiId: req.user!.aiId,
+    actorName: req.user!.displayName,
+    action: 'تعديل امتحان',
+    targetType: 'exam',
+    targetId: exam.id,
+    details: exam.title,
+  });
+  saveDB(db);
+  res.json({ exam });
+});
+
+router.delete('/exams/:id', requireStaff, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const idx = db.exams.findIndex((e) => e.id === req.params.id);
+  if (idx < 0) {
+    res.status(404).json({ error: 'الامتحان غير موجود.' });
+    return;
+  }
+  const [removed] = db.exams.splice(idx, 1);
+  appendAuditLog({
+    actorUid: req.user!.uid,
+    actorAiId: req.user!.aiId,
+    actorName: req.user!.displayName,
+    action: 'حذف امتحان',
+    targetType: 'exam',
+    targetId: removed.id,
+    details: removed.title,
+  });
+  saveDB(db);
+  res.json({ deleted: true, id: removed.id });
 });
 
 router.post('/question-bank', requireStaff, (req: AuthenticatedRequest, res) => {
@@ -1254,7 +1534,7 @@ router.post('/question-bank', requireStaff, (req: AuthenticatedRequest, res) => 
   res.status(201).json({ question: q });
 });
 
-// Submit exam & auto-grade objective questions + issue certificate if >= 80%
+// Submit exam & auto-grade objective questions + support answer images & manual essay queue
 router.post('/exams/:id/submit', requireAuth, (req: AuthenticatedRequest, res) => {
   const db = getDB();
   const exam = db.exams.find((e) => e.id === req.params.id);
@@ -1263,6 +1543,14 @@ router.post('/exams/:id/submit', requireAuth, (req: AuthenticatedRequest, res) =
     return;
   }
   const answers: Record<string, string> = req.body?.answers || {};
+  const rawAnswerImages: Record<string, string> = req.body?.answerImages || {};
+  const answerImages: Record<string, string> = {};
+  for (const [qid, rawImg] of Object.entries(rawAnswerImages)) {
+    if (!rawImg) continue;
+    const valid = validateSafeThumbnailUrl(rawImg);
+    if (valid) answerImages[qid] = valid;
+  }
+
   let autoScore = 0;
   let maxScore = 0;
   let hasEssay = false;
@@ -1273,18 +1561,45 @@ router.post('/exams/:id/submit', requireAuth, (req: AuthenticatedRequest, res) =
       const qPts = Number(q.points) || 1;
       maxScore += qPts;
       const userAns = String(answers[q.id] || '').trim();
+      const userImageAns = answerImages[q.id] || '';
       if (q.type === 'essay') {
         hasEssay = true;
-        breakdown.push({ questionId: q.id, prompt: q.prompt, type: q.type, userAns, correctAnswer: q.correctAnswer, earned: 0, max: qPts, pendingManual: true });
+        breakdown.push({
+          questionId: q.id,
+          prompt: q.prompt,
+          questionImageUrl: q.questionImageUrl || '',
+          type: q.type,
+          userAns,
+          userImageAns,
+          correctAnswer: q.correctAnswer || '',
+          modelAnswerImageUrl: q.modelAnswerImageUrl || '',
+          earned: 0,
+          max: qPts,
+          pendingManual: true,
+          teacherFeedback: '',
+        });
       } else {
         const isCorrect = userAns.toLowerCase() === String(q.correctAnswer || '').trim().toLowerCase();
         const earned = isCorrect ? qPts : 0;
         autoScore += earned;
-        breakdown.push({ questionId: q.id, prompt: q.prompt, type: q.type, userAns, correctAnswer: exam.showCorrectAnswers ? q.correctAnswer : 'مخفي', earned, max: qPts, isCorrect });
+        breakdown.push({
+          questionId: q.id,
+          prompt: q.prompt,
+          questionImageUrl: q.questionImageUrl || '',
+          type: q.type,
+          userAns,
+          userImageAns,
+          correctAnswer: exam.showCorrectAnswers ? q.correctAnswer : 'مخفي',
+          modelAnswerImageUrl: exam.showCorrectAnswers ? q.modelAnswerImageUrl || '' : '',
+          earned,
+          max: qPts,
+          isCorrect,
+        });
       }
     }
   }
 
+  const awardedPoints = autoScore * 2;
   const attempt = {
     id: `att_${Date.now()}`,
     examId: exam.id,
@@ -1294,22 +1609,27 @@ router.post('/exams/:id/submit', requireAuth, (req: AuthenticatedRequest, res) =
     userName: req.user!.displayName,
     userAiId: req.user!.aiId,
     answers,
+    answerImages,
     breakdown,
     score: autoScore,
     maxScore,
-    status: hasEssay ? 'submitted' : 'graded',
+    gradedPointsAwarded: awardedPoints,
+    status: hasEssay ? 'pending_grading' : 'graded',
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
 
   db.examAttempts.unshift(attempt);
   const u = db.users[req.user!.uid];
-  u.points += autoScore * 2;
-  u.level = Math.max(1, Math.floor(u.points / 150) + 1);
+  if (u) {
+    u.points += awardedPoints;
+    u.level = Math.max(1, Math.floor(u.points / 150) + 1);
+  }
 
-  if (maxScore > 0 && autoScore / maxScore >= 0.8) {
+  if (!hasEssay && maxScore > 0 && autoScore / maxScore >= 0.8 && u) {
     db.certificates.unshift({
       id: `cert_${Date.now()}`,
+      examId: exam.id,
       userId: u.uid,
       userName: u.displayName,
       userAiId: u.aiId,
@@ -1320,6 +1640,103 @@ router.post('/exams/:id/submit', requireAuth, (req: AuthenticatedRequest, res) =
   }
   saveDB(db);
   res.status(201).json({ attempt });
+});
+
+// Manual Essay Grading by authorized teacher/moderator/owner
+router.post('/exams/attempts/:attemptId/grade', requireStaff, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const attempt = db.examAttempts.find((a) => a.id === req.params.attemptId);
+  if (!attempt) {
+    res.status(404).json({ error: 'محاولة الامتحان غير موجودة.' });
+    return;
+  }
+  const questionScores: Record<string, { score?: number | string; feedback?: string }> =
+    req.body?.questionScores && typeof req.body.questionScores === 'object' ? req.body.questionScores : {};
+  const generalNote = String(req.body?.generalNote || '').trim().slice(0, 1000);
+
+  let newTotal = 0;
+  attempt.breakdown = (Array.isArray(attempt.breakdown) ? attempt.breakdown : []).map((item: any) => {
+    const qEntry = questionScores[item.questionId];
+    if (item.type === 'essay' || item.pendingManual || qEntry) {
+      const maxPts = Math.max(1, Number(item.max) || 1);
+      const rawEarned = qEntry?.score !== undefined ? Number(qEntry.score) : Number(item.earned) || 0;
+      const earned = Math.min(maxPts, Math.max(0, Number.isFinite(rawEarned) ? rawEarned : 0));
+      const feedback =
+        qEntry?.feedback !== undefined
+          ? String(qEntry.feedback).trim().slice(0, 600)
+          : String(item.teacherFeedback || '');
+      newTotal += earned;
+      return {
+        ...item,
+        earned,
+        pendingManual: false,
+        teacherFeedback: feedback,
+        isCorrect: earned >= maxPts * 0.5,
+      };
+    }
+    newTotal += Number(item.earned) || 0;
+    return item;
+  });
+
+  attempt.score = Math.min(Number(attempt.maxScore) || newTotal, Math.max(0, newTotal));
+  attempt.status = 'graded';
+  attempt.gradedBy = req.user!.displayName;
+  attempt.generalNote = generalNote;
+  attempt.updatedAt = new Date().toISOString();
+
+  const targetAwarded = attempt.score * 2;
+  const previousAwarded = Number(attempt.gradedPointsAwarded || 0);
+  const deltaPoints = Math.max(0, targetAwarded - previousAwarded);
+  attempt.gradedPointsAwarded = Math.max(previousAwarded, targetAwarded);
+
+  const student = db.users[attempt.userId];
+  if (student && deltaPoints > 0) {
+    student.points += deltaPoints;
+    student.level = Math.max(1, Math.floor(student.points / 150) + 1);
+  }
+
+  let issuedCertificate = false;
+  if (student && attempt.maxScore > 0 && attempt.score / attempt.maxScore >= 0.8) {
+    const hasCert = db.certificates.some(
+      (c) => c.userId === student.uid && (c.examId === attempt.examId || c.title === `شهادة تفوق في ${attempt.examTitle}`)
+    );
+    if (!hasCert) {
+      db.certificates.unshift({
+        id: `cert_${Date.now()}`,
+        examId: attempt.examId,
+        userId: student.uid,
+        userName: student.displayName,
+        userAiId: student.aiId,
+        title: `شهادة تفوق في ${attempt.examTitle}`,
+        scoreText: `${attempt.score} / ${attempt.maxScore}`,
+        issuedAt: new Date().toISOString(),
+      });
+      issuedCertificate = true;
+    }
+  }
+
+  db.notifications.unshift({
+    id: `notif_${Date.now()}`,
+    recipientUid: attempt.userId,
+    title: `تم تصحيح امتحان: ${attempt.examTitle}`,
+    body: `الدرجة النهائية: ${attempt.score} / ${attempt.maxScore}${generalNote ? ` — ${generalNote}` : ''}`,
+    category: 'exam',
+    isRead: false,
+    createdAt: new Date().toISOString(),
+  });
+
+  appendAuditLog({
+    actorUid: req.user!.uid,
+    actorAiId: req.user!.aiId,
+    actorName: req.user!.displayName,
+    action: 'تصحيح امتحان مقالي يدوياً',
+    targetType: 'exam_attempt',
+    targetId: attempt.id,
+    details: `${attempt.examTitle} — ${attempt.score}/${attempt.maxScore}`,
+  });
+
+  saveDB(db);
+  res.json({ attempt, issuedCertificate });
 });
 
 // Appeal exam grade
@@ -1718,6 +2135,140 @@ router.post('/community/conversations', requireAuth, (req: AuthenticatedRequest,
   res.status(201).json({ conversation: conv });
 });
 
+router.get('/community/rooms/:roomId/messages', requireAuth, (req: AuthenticatedRequest, res) => {
+  const { roomId } = req.params;
+  const db = getDB();
+  let room = db.conversations.find((c) => c.id === roomId);
+  if (!room) {
+    if (String(roomId).startsWith('conv_')) {
+      room = {
+        id: String(roomId).slice(0, 80),
+        type: 'group',
+        name: String(req.query?.roomName || 'غرفة مذاكرة طلابية').trim().slice(0, 100),
+        subject: 'الثانية باكالوريا',
+        participants: [req.user!.uid],
+        createdBy: req.user!.uid,
+        createdAt: new Date().toISOString(),
+      };
+      db.conversations.push(room);
+      db.messages[room.id] = db.messages[room.id] || [];
+      saveDB(db);
+    } else {
+      res.status(404).json({ error: 'غرفة المحادثة غير موجودة.' });
+      return;
+    }
+  }
+  const messages = Array.isArray(db.messages[room.id]) ? db.messages[room.id].slice(-100) : [];
+  res.json({ room, messages });
+});
+
+router.post('/community/rooms/:roomId/messages', requireAuth, (req: AuthenticatedRequest, res) => {
+  const { roomId } = req.params;
+  const { text, attachmentFileId, attachmentTitle, imageUrl, roomName } = req.body || {};
+  const db = getDB();
+  let room = db.conversations.find((c) => c.id === roomId);
+  if (!room) {
+    if (String(roomId).startsWith('conv_')) {
+      room = {
+        id: String(roomId).slice(0, 80),
+        type: 'group',
+        name: String(roomName || 'غرفة مذاكرة طلابية').trim().slice(0, 100),
+        subject: 'الثانية باكالوريا',
+        participants: [req.user!.uid],
+        createdBy: req.user!.uid,
+        createdAt: new Date().toISOString(),
+      };
+      db.conversations.push(room);
+      db.messages[room.id] = db.messages[room.id] || [];
+    } else {
+      res.status(404).json({ error: 'غرفة المحادثة غير موجودة.' });
+      return;
+    }
+  }
+  if (room.type === 'channel' && !isStaffModerator(req.user)) {
+    res.status(403).json({ error: 'النشر في القنوات الرسمية مخصص للمالك والمشرفين فقط.' });
+    return;
+  }
+
+  const cleanText = typeof text === 'string' ? text.trim().slice(0, 2000) : '';
+  let safeImageUrl = '';
+  if (typeof imageUrl === 'string' && imageUrl.trim()) {
+    const checked = validateSafeThumbnailUrl(imageUrl.trim());
+    if (!checked) {
+      res.status(400).json({ error: 'رابط أو صيغة الصورة المرفقة غير صالحة.' });
+      return;
+    }
+    safeImageUrl = checked;
+  }
+
+  let resolvedAttachmentId: string | null = null;
+  let resolvedAttachmentTitle: string | null = null;
+  if (typeof attachmentFileId === 'string' && attachmentFileId.trim()) {
+    const fileRecord = db.files.find((f) => f.id === attachmentFileId.trim());
+    if (fileRecord) {
+      resolvedAttachmentId = fileRecord.id;
+      resolvedAttachmentTitle = String(attachmentTitle || fileRecord.title || 'ملف مرفق').slice(0, 140);
+    }
+  }
+
+  if (!cleanText && !safeImageUrl && !resolvedAttachmentId) {
+    res.status(400).json({ error: 'يرجى كتابة رسالة أو إرفاق صورة أو ملف قبل الإرسال.' });
+    return;
+  }
+
+  const msg = {
+    id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    senderUid: req.user!.uid,
+    senderName: req.user!.displayName,
+    senderAiId: req.user!.aiId,
+    senderTier: req.user!.tier ?? 0,
+    senderRoleName: req.user!.roleName || 'طالب / عضو',
+    text: cleanText,
+    imageUrl: safeImageUrl || null,
+    attachmentFileId: resolvedAttachmentId,
+    attachmentTitle: resolvedAttachmentTitle,
+    createdAt: new Date().toISOString(),
+  };
+
+  if (!Array.isArray(db.messages[roomId])) {
+    db.messages[roomId] = [];
+  }
+  db.messages[roomId].push(msg);
+  if (db.messages[roomId].length > 300) {
+    db.messages[roomId] = db.messages[roomId].slice(-300);
+  }
+  saveDB(db);
+  res.status(201).json({ message: msg, messages: db.messages[roomId].slice(-100) });
+});
+
+router.delete('/community/rooms/:roomId/messages/:msgId', requireAuth, (req: AuthenticatedRequest, res) => {
+  const { roomId, msgId } = req.params;
+  const db = getDB();
+  const list = Array.isArray(db.messages[roomId]) ? db.messages[roomId] : [];
+  const target = list.find((m: any) => m.id === msgId);
+  if (!target) {
+    res.status(404).json({ error: 'الرسالة غير موجودة.' });
+    return;
+  }
+  if (target.senderUid !== req.user!.uid && !isStaffModerator(req.user)) {
+    res.status(403).json({ error: 'يمكن لصاحب الرسالة أو المشرفين فقط حذفها.' });
+    return;
+  }
+  db.messages[roomId] = list.filter((m: any) => m.id !== msgId);
+  saveDB(db);
+  res.json({ deleted: true, messages: db.messages[roomId].slice(-100) });
+});
+
+router.patch('/community/notifications/:id/read', requireAuth, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const notif = db.notifications.find((n) => n.id === req.params.id && n.recipientUid === req.user!.uid);
+  if (notif) {
+    notif.isRead = true;
+    saveDB(db);
+  }
+  res.json({ ok: true, notification: notif || null });
+});
+
 router.post('/community/notifications/read-all', requireAuth, (req: AuthenticatedRequest, res) => {
   const db = getDB();
   for (const n of db.notifications) {
@@ -1926,6 +2477,18 @@ router.post('/support/live/message', requireAuth, reportsRateLimiter, (req: Auth
   if (isStaffReply) {
     thread.unreadForUser = (thread.unreadForUser || 0) + 1;
     thread.unreadForStaff = 0;
+    db.notifications.unshift({
+      id: `notif_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+      recipientUid: resolvedUid,
+      title: 'رد جديد من الدعم الفني',
+      body: (cleanText || 'تم إرسال رد جديد على محادثتك مع فريق الدعم').slice(0, 240),
+      category: 'support',
+      priority: 'important',
+      linkSection: 'support',
+      senderName: req.user!.displayName,
+      isRead: false,
+      createdAt: now,
+    });
   } else {
     thread.status = 'open';
     thread.unreadForStaff = (thread.unreadForStaff || 0) + 1;
@@ -1964,12 +2527,96 @@ router.get('/admin/dashboard', requireAuth, (req: AuthenticatedRequest, res) => 
     return;
   }
   const db = getDB();
+  // Ensure any active student/teacher referenced in support threads, submissions, exam attempts, or posts appears even after cold starts
+  const nowIso = new Date().toISOString();
+  const ensureRecoveredUser = (uid?: string, name?: string, aiId?: string, bacTrack?: string, tierHint?: number, createdAt?: string) => {
+    const cleanUid = String(uid || '').trim();
+    if (!cleanUid || cleanUid === 'system' || db.users[cleanUid]) return;
+    const cleanAi = String(aiId || generateAiId()).toUpperCase();
+    const cleanName = repairArabicMojibake(String(name || 'عضو المنارة'), '').trim().slice(0, 80) || 'عضو المنارة';
+    const created: ServerUser = {
+      uid: cleanUid,
+      email: `${cleanAi.toLowerCase()}@synced.almanara.local`,
+      aiId: cleanAi,
+      username: generateUniqueUsername(cleanName, db),
+      displayName: cleanName,
+      bacTrack: bacTrack || 'الثانية باكالوريا',
+      avatarUrl: '',
+      coverUrl: '/src/assets/images/digital_city_cover_1797110255819.jpg',
+      bio: 'عضو نشط في منصة المنارة الشاملة',
+      tier: typeof tierHint === 'number' && tierHint >= 2 && tierHint <= 10 ? tierHint : 0,
+      isTeacher: false,
+      roleName: 'طالب / عضو',
+      isVerified: false,
+      isSuspended: false,
+      points: 50,
+      level: 1,
+      studyMinutes: 0,
+      quranHifzCount: 0,
+      privacyLevel: 'public',
+      badges: ['عضو المنارة'],
+      ownedRewards: [],
+      storageUsedBytes: 0,
+      storageQuotaBytes: 50 * 1024 * 1024,
+      wirdReminderTime: '06:00',
+      createdAt: createdAt || nowIso,
+      updatedAt: nowIso,
+    };
+    applyPendingRoleAssignment(created, db);
+    db.users[cleanUid] = created;
+    db.aiIdToUid[cleanAi] = cleanUid;
+  };
+  for (const t of Object.values(db.supportThreads || {})) {
+    ensureRecoveredUser(t.uid, t.userName, t.userAiId, t.bacTrack, 0, t.createdAt);
+  }
+  for (const p of db.posts || []) {
+    ensureRecoveredUser(p.authorUid, p.authorName, p.authorAiId, undefined, p.authorTier, p.createdAt);
+  }
+  for (const att of db.examAttempts || []) {
+    ensureRecoveredUser(att.userId, att.userName, att.userAiId, undefined, 0, att.createdAt);
+  }
+  for (const sub of db.submissions || []) {
+    ensureRecoveredUser(sub.studentUid, sub.studentName, sub.studentAiId, undefined, 0, sub.createdAt);
+  }
   const usersList = Object.values(db.users);
   const today = new Date().toISOString().slice(0, 10);
   const todayAiMap = db.aiUsageDaily[today] || {};
   const todayAiCalls = Object.values(todayAiMap).reduce((acc, v) => acc + v, 0);
   const supportThreadsList = Object.values(db.supportThreads || {});
   const openSupportCount = supportThreadsList.filter((t) => t.status === 'open').length;
+  const resolvedSupportCount = supportThreadsList.filter((t) => t.status === 'resolved').length;
+  const arabicMonths = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  const nowDate = new Date();
+  const monthlySeries = Array.from({ length: 5 }, (_, idx) => {
+    const d = new Date(nowDate.getFullYear(), nowDate.getMonth() - (4 - idx), 1);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const usersCount = usersList.filter((u) => String(u.createdAt || '').startsWith(key)).length;
+    const coursesAdded = db.courses.filter((c) => String(c.createdAt || '').startsWith(key)).length;
+    const attemptsCount = db.examAttempts.filter((a) => String(a.createdAt || '').startsWith(key)).length;
+    return {
+      monthKey: key,
+      label: arabicMonths[d.getMonth()],
+      usersCount,
+      coursesAdded,
+      attemptsCount,
+      activityTotal: usersCount + coursesAdded + attemptsCount,
+    };
+  });
+
+  const coursePerformance = db.courses.slice(0, 6).map((c) => ({
+    id: c.id,
+    title: c.title,
+    subject: c.subject || c.stage || 'عام',
+    enrolledCount: Array.isArray(c.enrolledUids) ? c.enrolledUids.length : 0,
+    lessonsCount: (c.units || []).reduce((acc: number, u: any) => acc + (u.lessons?.length || 0), 0),
+    ratingAvg: Number(c.ratingAvg || 5),
+  }));
+
+  const callerIsOwner = resolveCallerOwner(req);
+  const recentUsers = [...usersList]
+    .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime())
+    .slice(0, 6)
+    .map((u) => sanitizeUserForClient(u, callerIsOwner));
 
   res.json({
     metrics: {
@@ -1977,20 +2624,530 @@ router.get('/admin/dashboard', requireAuth, (req: AuthenticatedRequest, res) => 
       activeUsers: usersList.filter((u) => !u.isSuspended).length,
       teachersCount: usersList.filter((u) => u.isTeacher).length,
       moderatorsCount: usersList.filter((u) => u.tier >= 1 && u.tier <= 10).length,
+      coursesCount: db.courses.length,
+      assignmentsCount: db.assignments.length,
+      certificatesCount: db.certificates.length,
       filesCount: db.files.length,
       totalStorageBytes: usersList.reduce((acc, u) => acc + (u.storageUsedBytes || 0), 0),
       examsCount: db.exams.length,
       gamesMatchesCount: db.gameMatches.length,
       todayAiCalls,
       openSupportCount,
+      resolvedSupportCount,
       supportThreadsCount: supportThreadsList.length,
+      monthlySeries,
+      coursePerformance,
+      recentUsers,
     },
-    users: usersList.map((u) => sanitizeUserForClient(u, req.user!.tier === 1)),
+    users: usersList.map((u) => sanitizeUserForClient(u, callerIsOwner)),
     roles: Object.values(db.roles).sort((a, b) => a.tier - b.tier),
+    pendingRoleAssignments: callerIsOwner ? db.pendingRoleAssignments || {} : {},
     reports: db.reports,
     suggestions: db.suggestions,
-    auditLogs: req.permissions?.canViewAuditLogs || req.user!.tier === 1 ? db.auditLogs.slice(0, 100) : [],
+    banners: Array.isArray(db.banners) ? db.banners : [],
+    auditLogs: req.permissions?.canViewAuditLogs || callerIsOwner ? db.auditLogs.slice(0, 100) : [],
     ownerPinConfigured: isOwnerSecondaryPinConfigured(),
+  });
+});
+
+// Re-hydrate cold serverless instances from Firestore / authorized client snapshots
+router.post('/admin/bootstrap-sync', requireStaff, (req: AuthenticatedRequest, res) => {
+  const callerIsOwner = resolveCallerOwner(req);
+  const canSyncEdu = callerIsOwner || Boolean(req.permissions?.canManageCourses);
+  const canSyncFiles = callerIsOwner || Boolean(req.permissions?.canEditFiles || req.permissions?.canManageCourses);
+  const canSyncExams = callerIsOwner || Boolean(req.permissions?.canManageExams || req.permissions?.canManageCourses);
+  const {
+    subjects,
+    courses,
+    exams,
+    examAttempts,
+    files,
+    folders,
+    assignments,
+    submissions,
+    posts,
+    supportThreads,
+    users,
+    roles,
+    roleGrants,
+    platformConfig,
+  } = req.body || {};
+  const db = getDB();
+  let updated = false;
+
+  if (canSyncEdu && Array.isArray(subjects)) {
+    db.subjects = Array.isArray(db.subjects) ? db.subjects : [];
+    const existingIds = new Set(db.subjects.map((s: any) => s.id));
+    const existingNames = new Set(db.subjects.map((s: any) => String(s.name || '').trim().toLowerCase()));
+    for (const s of subjects.slice(0, 120)) {
+      if (!s || typeof s !== 'object' || !s.name) continue;
+      const cleanName = String(s.name).trim().slice(0, 80);
+      if (existingIds.has(s.id) || existingNames.has(cleanName.toLowerCase())) continue;
+      const safeCover = s.coverImageUrl ? validateSafeThumbnailUrl(s.coverImageUrl) || '' : '';
+      const entry = {
+        id: String(s.id || `sub_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`).slice(0, 120),
+        name: cleanName,
+        stage: String(s.stage || 'الثانية باكالوريا').slice(0, 64),
+        grade: String(s.grade || 'الثانية باكالوريا').slice(0, 64),
+        bacTrack: String(s.bacTrack || 'جميع المسالك').slice(0, 64),
+        description: String(s.description || '').slice(0, 400),
+        accentColor: String(s.accentColor || '#2563EB').slice(0, 24),
+        coverImageUrl: safeCover,
+        authorUid: String(s.authorUid || req.user!.uid).slice(0, 128),
+        authorName: String(s.authorName || req.user!.displayName).slice(0, 80),
+        createdAt: String(s.createdAt || new Date().toISOString()),
+      };
+      db.subjects.push(entry);
+      existingIds.add(entry.id);
+      existingNames.add(cleanName.toLowerCase());
+      updated = true;
+    }
+  }
+
+  if (canSyncEdu && Array.isArray(courses)) {
+    const mapById = new Map<string, any>(db.courses.map((c: any) => [c.id, c]));
+    for (const c of courses.slice(0, 100)) {
+      if (!c || typeof c !== 'object' || !c.id || !c.title) continue;
+      const existing = mapById.get(c.id);
+      const incomingTime = new Date(c.updatedAt || c.createdAt || 0).getTime();
+      const existingTime = existing ? new Date(existing.updatedAt || existing.createdAt || 0).getTime() : -1;
+      if (!existing || incomingTime >= existingTime) {
+        const incomingThumb = c.thumbnailUrl ? validateSafeThumbnailUrl(c.thumbnailUrl) || '' : '';
+        const resolvedCourseThumb = incomingThumb || (existing?.thumbnailUrl ? String(existing.thumbnailUrl) : '');
+        const resolvedDescription = String(c.description || '').trim()
+          ? String(c.description || '').slice(0, 1200)
+          : String(existing?.description || '').slice(0, 1200);
+        const existingLessonMap = new Map<string, any>();
+        for (const eu of Array.isArray(existing?.units) ? existing.units : []) {
+          for (const el of Array.isArray(eu?.lessons) ? eu.lessons : []) {
+            if (el?.id) existingLessonMap.set(String(el.id), el);
+          }
+        }
+        const cleanUnits = (Array.isArray(c.units) ? c.units : []).slice(0, 50).map((u: any) => ({
+          id: String(u?.id || `unit_${Date.now()}`),
+          title: String(u?.title || 'وحدة دراسية').slice(0, 120),
+          lessons: (Array.isArray(u?.lessons) ? u.lessons : []).slice(0, 60).map((l: any) => {
+            const prevLesson = existingLessonMap.get(String(l?.id || ''));
+            const incomingLessonThumb = l?.thumbnailUrl ? validateSafeThumbnailUrl(l.thumbnailUrl) || '' : '';
+            const incomingImages = Array.isArray(l?.images)
+              ? l.images.map((img: unknown) => validateSafeThumbnailUrl(img)).filter(Boolean)
+              : [];
+            return {
+              ...l,
+              id: String(l?.id || `lesson_${Date.now()}`),
+              title: String(l?.title || 'درس').slice(0, 140),
+              videoUrl: l?.videoUrl ? validateSafeExternalUrl(l.videoUrl, true) || '' : '',
+              thumbnailUrl: incomingLessonThumb || (prevLesson?.thumbnailUrl ? String(prevLesson.thumbnailUrl) : ''),
+              images: incomingImages.length > 0 ? incomingImages : (Array.isArray(prevLesson?.images) ? prevLesson.images : []),
+              durationMin: Math.max(1, Number(l?.durationMin) || 15),
+            };
+          }),
+        }));
+        const hydratedCourse = {
+          id: String(c.id).slice(0, 128),
+          title: String(c.title).trim().slice(0, 150),
+          subject: String(c.subject || c.stage || 'عام').slice(0, 80),
+          stage: String(c.stage || 'الثانية باكالوريا').slice(0, 80),
+          grade: String(c.grade || c.bacTrack || 'الثانية باكالوريا').slice(0, 80),
+          bacTrack: String(c.bacTrack || 'جميع المسالك').slice(0, 80),
+          level: ['مبتدئ', 'متوسط', 'متقدم'].includes(c.level) ? c.level : 'متوسط',
+          thumbnailUrl: resolvedCourseThumb,
+          description: resolvedDescription,
+          authorUid: String(c.authorUid || req.user!.uid).slice(0, 128),
+          authorName: String(c.authorName || req.user!.displayName).slice(0, 80),
+          visibility: c.visibility === 'private' ? 'private' : 'public',
+          enrolledUids: Array.isArray(c.enrolledUids) ? c.enrolledUids.slice(0, 200) : [req.user!.uid],
+          ratingAvg: Number(c.ratingAvg || 5),
+          ratingCount: Number(c.ratingCount || 0),
+          units: cleanUnits,
+          createdAt: String(c.createdAt || existing?.createdAt || new Date().toISOString()),
+          updatedAt: String(c.updatedAt || existing?.updatedAt || new Date().toISOString()),
+        };
+        if (existing) {
+          const idx = db.courses.findIndex((item: any) => item.id === existing.id);
+          if (idx >= 0) db.courses[idx] = hydratedCourse;
+        } else {
+          db.courses.unshift(hydratedCourse);
+        }
+        mapById.set(hydratedCourse.id, hydratedCourse);
+        updated = true;
+      }
+    }
+  }
+
+  if (canSyncExams && Array.isArray(exams)) {
+    const examMap = new Map<string, any>(db.exams.map((e: any) => [e.id, e]));
+    for (const ex of exams.slice(0, 80)) {
+      if (!ex || typeof ex !== 'object' || !ex.id || !ex.title) continue;
+      const existing = examMap.get(ex.id);
+      const incomingTime = new Date(ex.updatedAt || ex.createdAt || 0).getTime();
+      const existingTime = existing ? new Date(existing.updatedAt || existing.createdAt || 0).getTime() : -1;
+      if (!existing || incomingTime > existingTime) {
+        const hydratedExam = {
+          id: String(ex.id).slice(0, 128),
+          title: String(ex.title).trim().slice(0, 180),
+          subject: String(ex.subject || 'عام').slice(0, 80),
+          stage: String(ex.stage || 'الثانية باكالوريا').slice(0, 80),
+          category: String(ex.category || 'اختبار تدريبي').slice(0, 64),
+          durationMinutes: Math.max(1, Math.min(360, Number(ex.durationMinutes) || 20)),
+          randomizeQuestions: Boolean(ex.randomizeQuestions),
+          randomizeChoices: Boolean(ex.randomizeChoices),
+          showCorrectAnswers: ex.showCorrectAnswers !== false,
+          visibility: 'public',
+          authorUid: String(ex.authorUid || req.user!.uid).slice(0, 128),
+          authorName: String(ex.authorName || req.user!.displayName).slice(0, 80),
+          sections: sanitizeExamSections(ex.sections || []),
+          createdAt: String(ex.createdAt || new Date().toISOString()),
+          updatedAt: String(ex.updatedAt || ex.createdAt || new Date().toISOString()),
+        };
+        if (existing) {
+          const idx = db.exams.findIndex((item: any) => item.id === existing.id);
+          if (idx >= 0) db.exams[idx] = hydratedExam;
+        } else {
+          db.exams.unshift(hydratedExam);
+        }
+        examMap.set(hydratedExam.id, hydratedExam);
+        updated = true;
+      }
+    }
+  }
+
+  if (canSyncExams && Array.isArray(examAttempts)) {
+    const attMap = new Map<string, any>(db.examAttempts.map((a: any) => [a.id, a]));
+    for (const att of examAttempts.slice(0, 120)) {
+      if (!att || typeof att !== 'object' || !att.id || !att.examId) continue;
+      const existing = attMap.get(att.id);
+      const incomingTime = new Date(att.updatedAt || att.createdAt || 0).getTime();
+      const existingTime = existing ? new Date(existing.updatedAt || existing.createdAt || 0).getTime() : -1;
+      if (!existing || incomingTime > existingTime) {
+        if (existing) {
+          const idx = db.examAttempts.findIndex((item: any) => item.id === existing.id);
+          if (idx >= 0) db.examAttempts[idx] = att;
+        } else {
+          db.examAttempts.unshift(att);
+        }
+        attMap.set(att.id, att);
+        updated = true;
+      }
+    }
+  }
+
+  if (canSyncFiles && Array.isArray(folders)) {
+    const folderIds = new Set((db.folders || []).map((f: any) => f.id));
+    for (const fl of folders.slice(0, 60)) {
+      if (!fl || typeof fl !== 'object' || !fl.id || !fl.name || folderIds.has(fl.id)) continue;
+      db.folders.push({
+        id: String(fl.id).slice(0, 128),
+        name: String(fl.name).trim().slice(0, 80),
+        ownerUid: String(fl.ownerUid || req.user!.uid).slice(0, 128),
+        parentId: fl.parentId ? String(fl.parentId).slice(0, 128) : null,
+        createdAt: String(fl.createdAt || new Date().toISOString()),
+      });
+      folderIds.add(fl.id);
+      updated = true;
+    }
+  }
+
+  if (canSyncFiles && Array.isArray(files)) {
+    const fileMap = new Map<string, any>((db.files || []).map((f: any) => [f.id, f]));
+    for (const f of files.slice(0, 150)) {
+      if (!f || typeof f !== 'object' || !f.id || !f.title) continue;
+      const existing = fileMap.get(f.id);
+      const incomingTime = new Date(f.updatedAt || f.createdAt || 0).getTime();
+      const existingTime = existing ? new Date(existing.updatedAt || existing.createdAt || 0).getTime() : -1;
+      if (!existing || incomingTime > existingTime) {
+        const safeThumb = f.thumbnailUrl ? validateSafeThumbnailUrl(f.thumbnailUrl) || '' : '';
+        const rawUrl = String(f.downloadUrl || '');
+        const safeDownloadUrl =
+          rawUrl.startsWith('/api/') || rawUrl.startsWith('idb://')
+            ? rawUrl.slice(0, 1500)
+            : validateSafeExternalUrl(rawUrl, true) || `/api/files/${String(f.id).slice(0, 120)}/content`;
+        const hydratedFile = {
+          id: String(f.id).slice(0, 128),
+          title: String(f.title).trim().slice(0, 180),
+          fileName: String(f.fileName || f.title).slice(0, 200),
+          storedName: String(f.storedName || `${f.id}.bin`).slice(0, 200),
+          sourceType: f.sourceType === 'url' ? 'url' : 'upload',
+          category: String(f.category || 'ملفات تعليمية').slice(0, 64),
+          stage: String(f.stage || 'الثانية باكالوريا').slice(0, 64),
+          bacTrack: String(f.bacTrack || 'جميع المسالك').slice(0, 64),
+          folderId: String(f.folderId || 'folder_root').slice(0, 128),
+          mimeType: String(f.mimeType || 'application/octet-stream').slice(0, 120),
+          sizeBytes: Math.max(0, Math.min(52428800, Number(f.sizeBytes) || 0)),
+          textPreview: String(f.textPreview || '').slice(0, 10000),
+          thumbnailUrl: safeThumb,
+          ownerUid: String(f.ownerUid || req.user!.uid).slice(0, 128),
+          ownerName: String(f.ownerName || f.authorName || req.user!.displayName).slice(0, 80),
+          ownerAiId: String(f.ownerAiId || req.user!.aiId).slice(0, 32),
+          visibility: f.visibility === 'private' ? 'private' : 'public',
+          favoritedBy: Array.isArray(f.favoritedBy) ? f.favoritedBy.slice(0, 500).map(String) : [],
+          recentViewedBy: Array.isArray(f.recentViewedBy) ? f.recentViewedBy.slice(0, 100).map(String) : [],
+          downloadsCount: Number(f.downloadsCount || 0),
+          downloadUrl: safeDownloadUrl,
+          createdAt: String(f.createdAt || new Date().toISOString()),
+          updatedAt: String(f.updatedAt || f.createdAt || new Date().toISOString()),
+        };
+        if (existing) {
+          const idx = db.files.findIndex((item: any) => item.id === existing.id);
+          if (idx >= 0) db.files[idx] = { ...existing, ...hydratedFile };
+        } else {
+          db.files.unshift(hydratedFile);
+        }
+        fileMap.set(hydratedFile.id, hydratedFile);
+        updated = true;
+      }
+    }
+  }
+
+  if (canSyncEdu && Array.isArray(assignments)) {
+    const assignIds = new Set((db.assignments || []).map((a: any) => a.id));
+    for (const a of assignments.slice(0, 100)) {
+      if (!a || typeof a !== 'object' || !a.id || !a.title || assignIds.has(a.id)) continue;
+      db.assignments.unshift({
+        id: String(a.id).slice(0, 128),
+        courseId: String(a.courseId || 'general').slice(0, 128),
+        title: String(a.title).trim().slice(0, 150),
+        description: String(a.description || '').slice(0, 2000),
+        authorUid: String(a.authorUid || req.user!.uid).slice(0, 128),
+        dueAt: String(a.dueAt || new Date(Date.now() + 7 * 86400000).toISOString()).slice(0, 64),
+        maxScore: Math.max(1, Math.min(1000, Number(a.maxScore) || 20)),
+        createdAt: String(a.createdAt || new Date().toISOString()),
+      });
+      assignIds.add(a.id);
+      updated = true;
+    }
+  }
+
+  if (canSyncEdu && Array.isArray(submissions)) {
+    const subMap = new Map<string, any>((db.submissions || []).map((s: any) => [s.id, s]));
+    for (const s of submissions.slice(0, 150)) {
+      if (!s || typeof s !== 'object' || !s.id || !s.assignmentId) continue;
+      const existing = subMap.get(s.id);
+      const incomingTime = new Date(s.updatedAt || s.createdAt || 0).getTime();
+      const existingTime = existing ? new Date(existing.updatedAt || existing.createdAt || 0).getTime() : -1;
+      if (!existing || incomingTime > existingTime) {
+        const hydratedSub = {
+          id: String(s.id).slice(0, 128),
+          assignmentId: String(s.assignmentId).slice(0, 128),
+          studentUid: String(s.studentUid || '').slice(0, 128),
+          studentName: String(s.studentName || 'طالب المنارة').slice(0, 80),
+          studentAiId: String(s.studentAiId || 'MNR-USER').slice(0, 32),
+          answerText: String(s.answerText || '').slice(0, 5000),
+          fileId: s.fileId ? String(s.fileId).slice(0, 128) : null,
+          status: s.status === 'graded' ? 'graded' : 'submitted',
+          score: typeof s.score === 'number' ? s.score : null,
+          feedback: String(s.feedback || '').slice(0, 1000),
+          createdAt: String(s.createdAt || new Date().toISOString()),
+          updatedAt: String(s.updatedAt || s.createdAt || new Date().toISOString()),
+        };
+        if (existing) {
+          const idx = db.submissions.findIndex((item: any) => item.id === existing.id);
+          if (idx >= 0) db.submissions[idx] = hydratedSub;
+        } else {
+          db.submissions.unshift(hydratedSub);
+        }
+        subMap.set(hydratedSub.id, hydratedSub);
+        updated = true;
+      }
+    }
+  }
+
+  if (isStaffModerator(req.user) && Array.isArray(posts)) {
+    const postMap = new Map<string, any>((db.posts || []).map((p: any) => [p.id, p]));
+    for (const p of posts.slice(0, 80)) {
+      if (!p || typeof p !== 'object' || !p.id || (!p.content && !p.imageUrl)) continue;
+      const existing = postMap.get(p.id);
+      const incomingTime = new Date(p.updatedAt || p.createdAt || 0).getTime();
+      const existingTime = existing ? new Date(existing.updatedAt || existing.createdAt || 0).getTime() : -1;
+      if (!existing || incomingTime > existingTime) {
+        const safeImg = p.imageUrl ? validateSafeThumbnailUrl(p.imageUrl) || '' : '';
+        const hydratedPost = {
+          id: String(p.id).slice(0, 128),
+          authorUid: String(p.authorUid || req.user!.uid).slice(0, 128),
+          authorName: String(p.authorName || 'عضو المنارة').slice(0, 80),
+          authorAiId: String(p.authorAiId || 'MNR-USER').slice(0, 32),
+          authorTier: Number(p.authorTier || 0),
+          authorRoleName: String(p.authorRoleName || 'طالب / عضو').slice(0, 80),
+          category: String(p.category || 'نقاش عام').slice(0, 64),
+          imageUrl: safeImg,
+          isPinned: Boolean(p.isPinned),
+          content: String(p.content || 'مشاركة').slice(0, 2000),
+          likes: Array.isArray(p.likes) ? p.likes.slice(0, 500).map(String) : [],
+          comments: Array.isArray(p.comments) ? p.comments.slice(0, 100) : [],
+          createdAt: String(p.createdAt || new Date().toISOString()),
+        };
+        if (existing) {
+          const idx = db.posts.findIndex((item: any) => item.id === existing.id);
+          if (idx >= 0) db.posts[idx] = hydratedPost;
+        } else {
+          db.posts.unshift(hydratedPost);
+        }
+        postMap.set(hydratedPost.id, hydratedPost);
+        updated = true;
+      }
+    }
+  }
+
+  if (isStaffModerator(req.user) && Array.isArray(supportThreads)) {
+    db.supportThreads = db.supportThreads || {};
+    for (const t of supportThreads.slice(0, 60)) {
+      if (!t || typeof t !== 'object' || !t.uid) continue;
+      const existing = db.supportThreads[t.uid];
+      const incomingTime = new Date(t.updatedAt || t.createdAt || 0).getTime();
+      const existingTime = existing ? new Date(existing.updatedAt || existing.createdAt || 0).getTime() : -1;
+      if (!existing || incomingTime > existingTime) {
+        const mergedMsgsMap = new Map<string, any>();
+        for (const m of existing?.messages || []) {
+          if (m?.id) mergedMsgsMap.set(m.id, m);
+        }
+        for (const m of Array.isArray(t.messages) ? t.messages : []) {
+          if (m?.id) mergedMsgsMap.set(m.id, m);
+        }
+        const mergedMsgs = Array.from(mergedMsgsMap.values())
+          .sort((a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime())
+          .slice(-200);
+        db.supportThreads[t.uid] = {
+          uid: String(t.uid).slice(0, 128),
+          userName: String(t.userName || 'طالب المنارة').slice(0, 80),
+          userAiId: String(t.userAiId || 'MNR-USER').slice(0, 32),
+          bacTrack: String(t.bacTrack || 'الثانية باكالوريا').slice(0, 80),
+          topic: String(t.topic || 'استفسار ودعم مباشر').slice(0, 120),
+          status: t.status === 'resolved' ? 'resolved' : 'open',
+          unreadForStaff: Math.max(0, Number(t.unreadForStaff) || 0),
+          unreadForUser: Math.max(0, Number(t.unreadForUser) || 0),
+          createdAt: String(t.createdAt || new Date().toISOString()),
+          updatedAt: String(t.updatedAt || new Date().toISOString()),
+          messages: mergedMsgs,
+        };
+        updated = true;
+      }
+    }
+  }
+
+  if (callerIsOwner) {
+    if (Array.isArray(roles)) {
+      for (const r of roles.slice(0, 50)) {
+        if (!r || typeof r !== 'object' || !r.id || !r.name) continue;
+        if (r.id === 'tier_1_owner' || Number(r.tier) === 1) continue;
+        if (!db.roles[r.id]) {
+          db.roles[r.id] = {
+            id: String(r.id).slice(0, 120),
+            tier: Math.min(10, Math.max(2, Math.trunc(Number(r.tier) || 5))),
+            name: String(r.name).slice(0, 80),
+            description: String(r.description || '').slice(0, 200),
+            isCustom: Boolean(r.isCustom),
+            permissions: { ...EMPTY_PERMISSIONS, ...(r.permissions || {}) },
+            createdBy: String(r.createdBy || req.user!.uid),
+            createdAt: String(r.createdAt || new Date().toISOString()),
+          };
+          updated = true;
+        }
+      }
+    }
+
+    if (Array.isArray(roleGrants)) {
+      db.pendingRoleAssignments = db.pendingRoleAssignments || {};
+      for (const g of roleGrants.slice(0, 200)) {
+        if (!g || typeof g !== 'object') continue;
+        const entry = {
+          tier: Number(g.tier || 0) === 0 ? 0 : Math.min(10, Math.max(2, Math.trunc(Number(g.tier) || 4))),
+          customRoleId: g.customRoleId ? String(g.customRoleId) : undefined,
+          roleName: String(g.roleName || 'مشرف منصة').slice(0, 80),
+          isTeacher: Boolean(g.isTeacher),
+          isVerified: Boolean(g.isVerified ?? true),
+          assignedBy: String(g.assignedBy || 'OWNER'),
+          updatedAt: String(g.updatedAt || new Date().toISOString()),
+        };
+        if (g.email) db.pendingRoleAssignments[String(g.email).toLowerCase()] = entry;
+        if (g.aiId) db.pendingRoleAssignments[String(g.aiId).toUpperCase()] = entry;
+        updated = true;
+      }
+    }
+
+    if (Array.isArray(users)) {
+      for (const u of users.slice(0, 250)) {
+        if (!u || typeof u !== 'object' || !u.uid) continue;
+        const emailLower = String(u.email || '').trim().toLowerCase();
+        const isPrimary = emailLower === 'alherbawy550@gmail.com';
+        if (db.users[u.uid]) {
+          const cur = db.users[u.uid];
+          if (!isPrimary && Number(u.tier) >= 2 && Number(u.tier) <= 10 && cur.tier === 0) {
+            cur.tier = Number(u.tier);
+            cur.roleName = String(u.roleName || cur.roleName);
+            cur.customRoleId = u.customRoleId || cur.customRoleId;
+            cur.isTeacher = Boolean(u.isTeacher);
+            cur.isVerified = Boolean(u.isVerified);
+            updated = true;
+          }
+          if (emailLower && (!cur.email || cur.email.endsWith('@session.almanara.local'))) {
+            cur.email = emailLower;
+            updated = true;
+          }
+          continue;
+        }
+        const aiId = String(u.aiId || generateAiId()).toUpperCase();
+        const created: ServerUser = {
+          uid: String(u.uid).slice(0, 128),
+          email: emailLower || `${aiId.toLowerCase()}@synced.almanara.local`,
+          aiId,
+          username: normalizeUsername(String(u.username || u.displayName || aiId)) || generateUniqueUsername(aiId, db),
+          displayName: String(u.displayName || 'عضو المنارة').slice(0, 80),
+          bacTrack: u.bacTrack ? String(u.bacTrack).slice(0, 64) : 'الثانية باكالوريا',
+          avatarUrl: u.avatarUrl ? validateSafeThumbnailUrl(u.avatarUrl) || '' : '',
+          coverUrl: u.coverUrl ? validateSafeThumbnailUrl(u.coverUrl) || '' : '',
+          bio: String(u.bio || '').slice(0, 500),
+          tier: isPrimary ? 1 : Math.min(10, Math.max(0, Math.trunc(Number(u.tier) || 0))),
+          isTeacher: Boolean(u.isTeacher),
+          roleName: isPrimary ? DEFAULT_ROLES.tier_1_owner.name : String(u.roleName || 'طالب / عضو').slice(0, 80),
+          customRoleId: !isPrimary && u.customRoleId ? String(u.customRoleId) : undefined,
+          isVerified: isPrimary || Boolean(u.isVerified),
+          isSuspended: !isPrimary && Boolean(u.isSuspended),
+          points: Number(u.points || 50),
+          level: Number(u.level || 1),
+          studyMinutes: Number(u.studyMinutes || 0),
+          quranHifzCount: Number(u.quranHifzCount || 0),
+          privacyLevel: u.privacyLevel === 'private' || u.privacyLevel === 'friends' ? u.privacyLevel : 'public',
+          badges: Array.isArray(u.badges) ? u.badges : [],
+          ownedRewards: [],
+          storageUsedBytes: Number(u.storageUsedBytes || 0),
+          storageQuotaBytes: Number(u.storageQuotaBytes || 50 * 1024 * 1024),
+          wirdReminderTime: '06:00',
+          createdAt: String(u.createdAt || new Date().toISOString()),
+          updatedAt: String(u.updatedAt || new Date().toISOString()),
+        };
+        applyPendingRoleAssignment(created, db);
+        db.users[created.uid] = created;
+        db.aiIdToUid[aiId] = created.uid;
+        updated = true;
+      }
+    }
+
+    if (platformConfig && typeof platformConfig === 'object') {
+      const sanitizedLinks = Array.isArray(platformConfig.externalLinks)
+        ? platformConfig.externalLinks.filter((lnk: any) => Boolean(validateSafeExternalUrl(lnk?.url, false)))
+        : db.platformConfig.externalLinks;
+      db.platformConfig = {
+        ...db.platformConfig,
+        ...platformConfig,
+        externalLinks: sanitizedLinks,
+      };
+      updated = true;
+    }
+  }
+
+  if (updated) {
+    saveDB(db);
+  }
+  res.json({
+    ok: true,
+    coursesCount: db.courses.length,
+    subjectsCount: (db.subjects || []).length,
+    filesCount: (db.files || []).length,
+    assignmentsCount: (db.assignments || []).length,
+    postsCount: (db.posts || []).length,
+    supportThreadsCount: Object.keys(db.supportThreads || {}).length,
+    usersCount: Object.keys(db.users).length,
+    rolesCount: Object.keys(db.roles).length,
   });
 });
 
@@ -2056,8 +3213,224 @@ router.post('/admin/roles', requireOwner, (req: AuthenticatedRequest, res) => {
   res.status(201).json({ role });
 });
 
+function resolveCallerOwner(req: AuthenticatedRequest): boolean {
+  return Boolean(
+    req.user && (req.user.tier === 1 || String(req.user.email || '').toLowerCase() === 'alherbawy550@gmail.com')
+  );
+}
+
+function applyModeratorRoleToUser(params: {
+  db: ReturnType<typeof getDB>;
+  target: ServerUser;
+  caller: ServerUser;
+  callerIsOwner: boolean;
+  tier?: number;
+  customRoleId?: string;
+  action?: string;
+  isTeacher?: boolean;
+  isVerified?: boolean;
+}): { ok: true } | { ok: false; status: number; error: string } {
+  const { db, target, caller, callerIsOwner, tier, customRoleId, action, isTeacher, isVerified } = params;
+
+  const isRoleMutation = typeof tier === 'number' || customRoleId !== undefined || action === 'revoke_mod';
+  if (isRoleMutation) {
+    if (action === 'revoke_mod' || tier === 0) {
+      if (target.tier === 1 || String(target.email || '').toLowerCase() === 'alherbawy550@gmail.com') {
+        return { ok: false, status: 403, error: 'حماية إدارية: لا يمكن سحب صلاحيات المالك الرئيسي.' };
+      }
+      if (!callerIsOwner && target.tier > 0 && target.tier <= caller.tier) {
+        return { ok: false, status: 403, error: 'حماية إدارية: لا يمكنك سحب صلاحية مشرف في نفس درجتك أو أعلى.' };
+      }
+      target.tier = 0;
+      target.customRoleId = undefined;
+      target.roleName = 'طالب / عضو';
+    } else if (customRoleId && db.roles[customRoleId]) {
+      const role = db.roles[customRoleId];
+      if (!callerIsOwner && role.tier <= caller.tier) {
+        return { ok: false, status: 403, error: 'يمكنك ترقية المشرفين لدرجات أقل من درجتك الإدارية فقط.' };
+      }
+      target.customRoleId = customRoleId;
+      target.tier = Math.min(10, Math.max(2, role.tier));
+      target.roleName = role.name;
+    } else if (typeof tier === 'number') {
+      if (tier === 1 && target.tier !== 1) {
+        return { ok: false, status: 403, error: 'حماية إدارية: لا يمكن إنشاء حساب مالك رئيسي ثانٍ.' };
+      }
+      const nextTier = Math.min(10, Math.max(2, Math.trunc(tier)));
+      if (!callerIsOwner && nextTier <= caller.tier) {
+        return { ok: false, status: 403, error: 'يمكنك تعيين مشرفين في درجات أقل من درجتك الإدارية فقط.' };
+      }
+      target.customRoleId = undefined;
+      target.tier = nextTier;
+      const matched = Object.values(db.roles).find((r) => !r.isCustom && r.tier === nextTier);
+      target.roleName = matched ? matched.name : `مشرف درجة ${nextTier}`;
+    }
+
+    db.pendingRoleAssignments = db.pendingRoleAssignments || {};
+    const pendingEntry = {
+      tier: target.tier,
+      customRoleId: target.customRoleId,
+      roleName: target.roleName,
+      isTeacher: typeof isTeacher === 'boolean' ? isTeacher : target.isTeacher,
+      isVerified: typeof isVerified === 'boolean' ? isVerified : target.isVerified,
+      assignedBy: caller.aiId || caller.uid,
+      updatedAt: new Date().toISOString(),
+    };
+    if (target.email && !target.email.endsWith('@pending.almanara.local')) {
+      db.pendingRoleAssignments[target.email.toLowerCase()] = pendingEntry;
+    }
+    if (target.aiId) {
+      db.pendingRoleAssignments[target.aiId.toUpperCase()] = pendingEntry;
+    }
+  }
+
+  if (typeof isTeacher === 'boolean') target.isTeacher = isTeacher;
+  if (typeof isVerified === 'boolean') target.isVerified = isVerified;
+  return { ok: true };
+}
+
+// Promote existing or pre-provisioned platform user to Moderator by Email / AI ID / Username
+router.post('/admin/users/promote', requireAuth, (req: AuthenticatedRequest, res) => {
+  const callerIsOwner = resolveCallerOwner(req);
+  const canPromote = callerIsOwner || Boolean(isStaffModerator(req.user) && req.permissions?.canAddModerators);
+  if (!canPromote) {
+    res.status(403).json({ error: 'حماية إدارية: ترقية المشرفين مخصصة للمالك أو من لديه صلاحية تعيين المشرفين.' });
+    return;
+  }
+
+  const { identifier, displayName, tier, customRoleId, isTeacher, isVerified, ownerPin } = req.body || {};
+  const rawIdent = String(identifier || '').trim();
+  if (!rawIdent || rawIdent.length < 2) {
+    res.status(400).json({ error: 'يرجى إدخال البريد الإلكتروني أو معرّف AI ID للمستخدم المراد ترقيته.' });
+    return;
+  }
+
+  if (isOwnerSecondaryPinConfigured() && !verifyOwnerSecondaryPin(String(ownerPin || ''))) {
+    res.status(403).json({ error: 'يرجى إدخال رمز المصادقة الإضافية للمالك لتأكيد ترقية المشرف.' });
+    return;
+  }
+
+  const db = getDB();
+  const normLower = rawIdent.toLowerCase();
+  const normUpper = rawIdent.toUpperCase();
+  let target =
+    db.users[rawIdent] ||
+    (db.aiIdToUid[normUpper] ? db.users[db.aiIdToUid[normUpper]] : undefined) ||
+    Object.values(db.users).find(
+      (u) =>
+        (u.email || '').toLowerCase() === normLower ||
+        u.aiId.toUpperCase() === normUpper ||
+        u.username.toLowerCase() === normLower
+    );
+
+  if (target && (target.tier === 1 || String(target.email || '').toLowerCase() === 'alherbawy550@gmail.com')) {
+    res.status(403).json({ error: 'حماية إدارية: لا يمكن تعديل صلاحيات المالك الرئيسي.' });
+    return;
+  }
+
+  const desiredTier = customRoleId && db.roles[customRoleId] ? db.roles[customRoleId].tier : Math.min(10, Math.max(2, Number(tier) || 4));
+  let createdPreProvisioned = false;
+
+  if (!target) {
+    const looksLikeEmail = normLower.includes('@') && normLower.includes('.');
+    const looksLikeAiId = /^MNR-\d{4,10}$/i.test(rawIdent);
+    if (!looksLikeEmail && !looksLikeAiId) {
+      res.status(404).json({ error: 'لم يتم العثور على هذا المستخدم. أدخل بريداً إلكترونياً صحيحاً أو معرّف AI ID (مثال: MNR-123456).' });
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const cleanName = repairArabicMojibake(String(displayName || ''), '')
+      .trim()
+      .replace(/\s+/g, ' ')
+      .normalize('NFC')
+      .slice(0, 80);
+    const email = looksLikeEmail ? normLower : `${normLower}@aiid.almanara.local`;
+    const aiId = looksLikeAiId ? normUpper : generateAiId();
+    const uid = `usr_${crypto.randomBytes(8).toString('hex')}`;
+    const fallbackName = cleanName || (looksLikeEmail ? email.split('@')[0] : aiId);
+
+    target = {
+      uid,
+      email,
+      aiId,
+      username: generateUniqueUsername(fallbackName, db),
+      displayName: fallbackName,
+      bacTrack: 'جميع المسالك',
+      avatarUrl: '',
+      coverUrl: '/src/assets/images/digital_city_cover_1797110255819.jpg',
+      bio: 'مشرف في منصة المنارة الشاملة',
+      tier: 0,
+      isTeacher: false,
+      roleName: 'طالب / عضو',
+      isVerified: Boolean(isVerified ?? true),
+      isSuspended: false,
+      points: 100,
+      level: 2,
+      studyMinutes: 0,
+      quranHifzCount: 0,
+      privacyLevel: 'public',
+      badges: ['كادر الإشراف'],
+      ownedRewards: [],
+      storageUsedBytes: 0,
+      storageQuotaBytes: 500 * 1024 * 1024,
+      wirdReminderTime: '06:00',
+      createdAt: now,
+      updatedAt: now,
+    };
+    db.users[uid] = target;
+    db.aiIdToUid[aiId] = uid;
+    createdPreProvisioned = true;
+  }
+
+  const applied = applyModeratorRoleToUser({
+    db,
+    target,
+    caller: req.user!,
+    callerIsOwner,
+    tier: desiredTier,
+    customRoleId: customRoleId || undefined,
+    isTeacher: typeof isTeacher === 'boolean' ? isTeacher : target.isTeacher,
+    isVerified: typeof isVerified === 'boolean' ? isVerified : true,
+  });
+
+  if (!applied.ok) {
+    if (createdPreProvisioned) {
+      delete db.users[target.uid];
+      delete db.aiIdToUid[target.aiId];
+    }
+    res.status(applied.status).json({ error: applied.error });
+    return;
+  }
+
+  target.updatedAt = new Date().toISOString();
+  appendAuditLog({
+    actorUid: req.user!.uid,
+    actorAiId: req.user!.aiId,
+    actorName: req.user!.displayName,
+    action: 'ترقية / تعيين مشرف منصة',
+    targetType: 'user',
+    targetId: target.uid,
+    details: `${target.displayName} (${target.email || target.aiId}) -> ${target.roleName} (الدرجة ${target.tier})`,
+  });
+  saveDB(db);
+  res.json({
+    user: sanitizeUserForClient(target, callerIsOwner),
+    createdPreProvisioned,
+  });
+});
+
 // Manage user role, teacher flag, verification, or suspension (with strict OWNER protections)
-router.post('/admin/users/:uid/manage', requirePermission('canManageUsers'), (req: AuthenticatedRequest, res) => {
+router.post('/admin/users/:uid/manage', requireAuth, (req: AuthenticatedRequest, res) => {
+  const callerIsOwner = resolveCallerOwner(req);
+  const canManage =
+    callerIsOwner ||
+    Boolean(isStaffModerator(req.user) && (req.permissions?.canManageUsers || req.permissions?.canAddModerators));
+  if (!canManage) {
+    res.status(403).json({ error: 'ليس لديك الصلاحية الكافية لإدارة المستخدمين أو ترقية المشرفين.' });
+    return;
+  }
+
   const db = getDB();
   const target = db.users[req.params.uid];
   if (!target) {
@@ -2066,52 +3439,54 @@ router.post('/admin/users/:uid/manage', requirePermission('canManageUsers'), (re
   }
 
   // Protection #1: Nobody can modify/suspend/demote Tier 1 OWNER
-  if (target.tier === 1 && req.user!.uid !== target.uid) {
+  if ((target.tier === 1 || String(target.email || '').toLowerCase() === 'alherbawy550@gmail.com') && req.user!.uid !== target.uid) {
     res.status(403).json({ error: 'حماية إدارية: لا يمكن لأي مشرف المساس بحساب المالك الرئيسي.' });
     return;
   }
 
   const { action, tier, customRoleId, isTeacher, isVerified, isSuspended, ownerPin } = req.body || {};
 
-  // Protection #2: Only OWNER can assign/revoke moderators or create custom roles
-  if (typeof tier === 'number' || customRoleId !== undefined) {
-    if (req.user!.tier !== 1) {
-      res.status(403).json({ error: 'حماية إدارية: فقط المالك الرئيسي يمكنه تعيين أو تعديل درجات المشرفين.' });
-      return;
-    }
-    if (tier === 1 && target.tier !== 1) {
-      res.status(403).json({ error: 'حماية إدارية: لا يمكن إنشاء حساب مالك رئيسي ثانٍ.' });
+  // Protection #2: Role changes require OWNER or explicit canAddModerators permission
+  const isRoleMutation = typeof tier === 'number' || customRoleId !== undefined || action === 'revoke_mod';
+  if (isRoleMutation) {
+    if (!callerIsOwner && !req.permissions?.canAddModerators) {
+      res.status(403).json({ error: 'حماية إدارية: ترقية أو تعديل درجات المشرفين يتطلب صلاحية المالك أو تعيين المشرفين.' });
       return;
     }
     if (isOwnerSecondaryPinConfigured() && !verifyOwnerSecondaryPin(String(ownerPin || ''))) {
       res.status(403).json({ error: 'يرجى إدخال رمز المصادقة الإضافية للمالك لتأكيد تعديل الصلاحيات.' });
       return;
     }
-    if (customRoleId && db.roles[customRoleId]) {
-      target.customRoleId = customRoleId;
-      target.tier = db.roles[customRoleId].tier;
-      target.roleName = db.roles[customRoleId].name;
-    } else if (typeof tier === 'number') {
-      target.customRoleId = undefined;
-      target.tier = tier === 0 ? 0 : Math.min(10, Math.max(2, tier));
-      const matched = Object.values(db.roles).find((r) => !r.isCustom && r.tier === target.tier);
-      target.roleName = matched ? matched.name : 'طالب / عضو';
+    const applied = applyModeratorRoleToUser({
+      db,
+      target,
+      caller: req.user!,
+      callerIsOwner,
+      tier,
+      customRoleId,
+      action,
+      isTeacher,
+      isVerified,
+    });
+    if (!applied.ok) {
+      res.status(applied.status).json({ error: applied.error });
+      return;
     }
+  } else {
+    if (!callerIsOwner && !req.permissions?.canManageUsers) {
+      res.status(403).json({ error: 'ليس لديك صلاحية إدارة بيانات المستخدم.' });
+      return;
+    }
+    if (typeof isTeacher === 'boolean') target.isTeacher = isTeacher;
+    if (typeof isVerified === 'boolean') target.isVerified = isVerified;
   }
 
-  if (typeof isTeacher === 'boolean') target.isTeacher = isTeacher;
-  if (typeof isVerified === 'boolean') target.isVerified = isVerified;
   if (typeof isSuspended === 'boolean') {
-    if (target.tier === 1) {
+    if (target.tier === 1 || String(target.email || '').toLowerCase() === 'alherbawy550@gmail.com') {
       res.status(403).json({ error: 'لا يمكن إيقاف حساب المالك الرئيسي.' });
       return;
     }
     target.isSuspended = isSuspended;
-  }
-  if (action === 'revoke_mod' && req.user!.tier === 1 && target.tier !== 1) {
-    target.tier = 0;
-    target.customRoleId = undefined;
-    target.roleName = 'طالب / عضو';
   }
 
   target.updatedAt = new Date().toISOString();
@@ -2125,7 +3500,7 @@ router.post('/admin/users/:uid/manage', requirePermission('canManageUsers'), (re
     details: `${target.displayName} (${target.aiId}) -> ${target.roleName} | موقوف: ${target.isSuspended}`,
   });
   saveDB(db);
-  res.json({ user: sanitizeUserForClient(target, req.user!.tier === 1) });
+  res.json({ user: sanitizeUserForClient(target, callerIsOwner) });
 });
 
 // OWNER: Update Platform Config (Sections, Pages, Theme, AI limits, External Links, Announcements)
@@ -2258,9 +3633,145 @@ router.post('/admin/backup/restore', requireOwner, (req: AuthenticatedRequest, r
   res.json({ ok: true });
 });
 
+// ==================== LIVE BANNERS & GLOBAL NOTIFICATIONS ====================
+
+router.get('/banners', requireAuth, (_req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const nowMs = Date.now();
+  const active = (Array.isArray(db.banners) ? db.banners : [])
+    .filter((b: any) => {
+      if (b.isActive === false) return false;
+      if (b.expiresAt) {
+        const exp = new Date(b.expiresAt).getTime();
+        if (Number.isFinite(exp) && exp < nowMs) return false;
+      }
+      return true;
+    })
+    .sort((a: any, b: any) => {
+      if (Boolean(b.isPinned) !== Boolean(a.isPinned)) return b.isPinned ? 1 : -1;
+      return new Date(b.updatedAt || b.createdAt || 0).getTime() - new Date(a.updatedAt || a.createdAt || 0).getTime();
+    });
+  res.json({ banners: active });
+});
+
+router.get('/admin/banners', requireStaff, (_req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  res.json({ banners: Array.isArray(db.banners) ? db.banners : [] });
+});
+
+router.post('/admin/banners', requirePermission('canSendGlobalNotifications'), (req: AuthenticatedRequest, res) => {
+  const { id, title, body, variant, targetSection, audience, ctaLabel, ctaUrl, linkSection, isPinned, isActive, dismissible, expiresAt } = req.body || {};
+  const cleanTitle = String(title || '').trim().slice(0, 160);
+  const cleanBody = String(body || '').trim().slice(0, 600);
+  if (!cleanTitle || !cleanBody) {
+    res.status(400).json({ error: 'عنوان البانر ونصه مطلوبان.' });
+    return;
+  }
+  let safeCtaUrl = '';
+  if (ctaUrl && String(ctaUrl).trim()) {
+    const validated = validateSafeExternalUrl(String(ctaUrl).trim(), false);
+    if (!validated) {
+      res.status(400).json({ error: 'رابط الزر يجب أن يبدأ بـ https:// أو http://.' });
+      return;
+    }
+    safeCtaUrl = validated;
+  }
+  const db = getDB();
+  db.banners = Array.isArray(db.banners) ? db.banners : [];
+  const now = new Date().toISOString();
+  const safeVariant = ['info', 'success', 'warning', 'urgent'].includes(variant) ? variant : 'info';
+  const safeSection = ['all', 'quran', 'education', 'games', 'files'].includes(targetSection) ? targetSection : 'all';
+  const safeAudience = ['all', 'students', 'teachers', 'moderators'].includes(audience) ? audience : 'all';
+  const safeLinkSection = ['', 'quran', 'education', 'games', 'files', 'support', 'community'].includes(linkSection) ? linkSection : '';
+
+  const existing = id ? db.banners.find((b: any) => b.id === id) : null;
+  if (existing) {
+    existing.title = cleanTitle;
+    existing.body = cleanBody;
+    existing.variant = safeVariant;
+    existing.targetSection = safeSection;
+    existing.audience = safeAudience;
+    existing.ctaLabel = String(ctaLabel || '').trim().slice(0, 60);
+    existing.ctaUrl = safeCtaUrl;
+    existing.linkSection = safeLinkSection;
+    existing.isPinned = Boolean(isPinned);
+    existing.isActive = isActive !== false;
+    existing.dismissible = dismissible !== false;
+    existing.expiresAt = expiresAt ? String(expiresAt).slice(0, 64) : '';
+    existing.updatedAt = now;
+    appendAuditLog({
+      actorUid: req.user!.uid,
+      actorAiId: req.user!.aiId,
+      actorName: req.user!.displayName,
+      action: 'تحديث بانر إداري',
+      targetType: 'banner',
+      targetId: existing.id,
+      details: existing.title,
+    });
+    saveDB(db);
+    res.json({ banner: existing });
+    return;
+  }
+
+  const created = {
+    id: id && /^[a-zA-Z0-9_-]{3,80}$/.test(String(id)) ? String(id) : `ban_${Date.now()}`,
+    title: cleanTitle,
+    body: cleanBody,
+    variant: safeVariant,
+    targetSection: safeSection,
+    audience: safeAudience,
+    ctaLabel: String(ctaLabel || '').trim().slice(0, 60),
+    ctaUrl: safeCtaUrl,
+    linkSection: safeLinkSection,
+    isPinned: Boolean(isPinned),
+    isActive: isActive !== false,
+    dismissible: dismissible !== false,
+    expiresAt: expiresAt ? String(expiresAt).slice(0, 64) : '',
+    authorUid: req.user!.uid,
+    authorName: req.user!.displayName,
+    createdAt: now,
+    updatedAt: now,
+  };
+  db.banners.unshift(created);
+  appendAuditLog({
+    actorUid: req.user!.uid,
+    actorAiId: req.user!.aiId,
+    actorName: req.user!.displayName,
+    action: 'إنشاء بانر تفاعلي',
+    targetType: 'banner',
+    targetId: created.id,
+    details: created.title,
+  });
+  saveDB(db);
+  res.status(201).json({ banner: created });
+});
+
+router.delete('/admin/banners/:id', requirePermission('canSendGlobalNotifications'), (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  db.banners = Array.isArray(db.banners) ? db.banners : [];
+  const idx = db.banners.findIndex((b: any) => b.id === req.params.id);
+  if (idx < 0) {
+    res.status(404).json({ error: 'البانر غير موجود.' });
+    return;
+  }
+  const [removed] = db.banners.splice(idx, 1);
+  appendAuditLog({
+    actorUid: req.user!.uid,
+    actorAiId: req.user!.aiId,
+    actorName: req.user!.displayName,
+    action: 'حذف بانر إداري',
+    targetType: 'banner',
+    targetId: String(req.params.id),
+    details: removed?.title || '',
+  });
+  saveDB(db);
+  res.json({ deleted: true });
+});
+
 // ADMIN / OWNER: Global Notification Broadcast
 router.post('/admin/notifications/broadcast', requirePermission('canSendGlobalNotifications'), (req: AuthenticatedRequest, res) => {
-  const { title, body, targetTier } = req.body || {};
+  const { title, body, targetTier, audience, category, priority, linkSection, linkTargetId } = req.body || {};
+  const filterMode = targetTier || audience || 'all';
   if (!title || !body) {
     res.status(400).json({ error: 'عنوان الإشعار ومحتواه مطلوبان.' });
     return;
@@ -2269,15 +3780,24 @@ router.post('/admin/notifications/broadcast', requirePermission('canSendGlobalNo
   const usersList = Object.values(db.users);
   let sentCount = 0;
   const now = new Date().toISOString();
+  const safePriority = priority === 'urgent' || priority === 'important' ? priority : 'normal';
+  const safeLinkSection = ['all', 'quran', 'education', 'games', 'files', 'support', 'community'].includes(linkSection)
+    ? linkSection
+    : undefined;
   for (const u of usersList) {
-    if (targetTier === 'mods' && u.tier < 1) continue;
-    if (targetTier === 'teachers' && !u.isTeacher) continue;
+    if ((filterMode === 'mods' || filterMode === 'moderators') && u.tier < 1) continue;
+    if (filterMode === 'teachers' && !u.isTeacher) continue;
+    if (filterMode === 'students' && (u.tier >= 1 || u.isTeacher)) continue;
     db.notifications.unshift({
       id: `notif_${Date.now()}_${sentCount}`,
       recipientUid: u.uid,
-      title: String(title).slice(0, 120),
+      title: String(title).slice(0, 160),
       body: String(body).slice(0, 600),
-      category: 'broadcast',
+      category: String(category || 'broadcast').slice(0, 40),
+      priority: safePriority,
+      linkSection: safeLinkSection,
+      linkTargetId: linkTargetId ? String(linkTargetId).slice(0, 128) : undefined,
+      senderName: req.user!.displayName,
       isRead: false,
       createdAt: now,
     });
@@ -2292,7 +3812,7 @@ router.post('/admin/notifications/broadcast', requirePermission('canSendGlobalNo
     details: `${title} (إلى ${sentCount} مستخدم)`,
   });
   saveDB(db);
-  res.json({ sentCount });
+  res.json({ sentCount, deliveredCount: sentCount });
 });
 
 // ADMIN / OWNER: Content Moderation Queue & Deletion
@@ -2319,6 +3839,9 @@ router.delete('/admin/content/:kind/:id', requirePermission('canDeleteContent'),
   } else if (kind === 'exam') {
     const idx = db.exams.findIndex((e) => e.id === id);
     if (idx >= 0) { db.exams.splice(idx, 1); removed = true; }
+  } else if (kind === 'file') {
+    const idx = db.files.findIndex((f) => f.id === id);
+    if (idx >= 0) { db.files.splice(idx, 1); removed = true; }
   }
   if (!removed) {
     res.status(404).json({ error: 'العنصر غير موجود.' });

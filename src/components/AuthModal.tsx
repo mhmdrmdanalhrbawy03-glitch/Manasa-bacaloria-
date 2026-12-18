@@ -13,7 +13,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import { getGoogleAuthDiagnostics, signInWithGoogle } from '../firebase';
+import { getGoogleAuthDiagnostics, registerWithEmail, signInWithEmail, signInWithGoogle } from '../firebase';
 import { apiFetch, setSessionToken } from '../lib/api';
 import { BAC_TRACKS, type RolePermissions, type UserProfile } from '../types';
 
@@ -97,6 +97,48 @@ export function AuthPortalForm({ onAuthenticated, onDone, embedded = false }: Au
     setError('');
   };
 
+  const linkClientFirebaseAccount = async (
+    currentRes: any,
+    fbEmail: string,
+    fbPass: string,
+    displayName: string,
+    isNewSignup: boolean
+  ) => {
+    try {
+      let fbToken = '';
+      if (isNewSignup) {
+        try {
+          fbToken = await registerWithEmail(displayName, fbEmail, fbPass);
+        } catch (fbErr: any) {
+          if (String(fbErr?.code || '').includes('email-already-in-use')) {
+            fbToken = await signInWithEmail(fbEmail, fbPass);
+          }
+        }
+      } else {
+        try {
+          fbToken = await signInWithEmail(fbEmail, fbPass);
+        } catch {
+          try {
+            fbToken = await registerWithEmail(displayName, fbEmail, fbPass);
+          } catch {
+            // Firebase email provider disabled or password mismatch on linked Google account
+          }
+        }
+      }
+      if (fbToken && currentRes?.user?.uid) {
+        if (currentRes?.sessionToken) setSessionToken(currentRes.sessionToken);
+        const linked = await apiFetch('/api/platform/auth/link-firebase-uid', {
+          method: 'POST',
+          body: JSON.stringify({ firebaseIdToken: fbToken }),
+        }).catch(() => null);
+        if (linked?.user) return linked;
+      }
+    } catch {
+      // Non-fatal fallback: Express session remains active
+    }
+    return currentRes;
+  };
+
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -104,6 +146,20 @@ export function AuthPortalForm({ onAuthenticated, onDone, embedded = false }: Au
     setGoogleBlockedNotice(false);
     setSuccessInfo('');
     try {
+      const cleanEmail = email.trim().toLowerCase();
+      const cleanName = emailDisplayName.trim().replace(/\s+/g, ' ');
+      let preFirebaseToken = '';
+
+      if (emailAction === 'register' && cleanEmail !== 'alherbawy550@gmail.com') {
+        try {
+          preFirebaseToken = await registerWithEmail(cleanName, cleanEmail, password);
+        } catch (fbErr: any) {
+          if (String(fbErr?.code || '').includes('email-already-in-use')) {
+            preFirebaseToken = await signInWithEmail(cleanEmail, password).catch(() => '');
+          }
+        }
+      }
+
       const endpoint =
         emailAction === 'register'
           ? '/api/platform/auth/email-register'
@@ -112,18 +168,24 @@ export function AuthPortalForm({ onAuthenticated, onDone, embedded = false }: Au
       const payload =
         emailAction === 'register'
           ? {
-              displayName: emailDisplayName.trim().replace(/\s+/g, ' '),
+              displayName: cleanName,
               username: emailUsername.trim(),
-              email: email.trim(),
+              email: cleanEmail,
               password,
               bacTrack,
+              firebaseIdToken: preFirebaseToken || undefined,
             }
-          : { email: email.trim(), password };
+          : { email: cleanEmail, password };
 
-      const res = await apiFetch(endpoint, {
+      let res: any = await apiFetch(endpoint, {
         method: 'POST',
         body: JSON.stringify(payload),
       });
+
+      if (emailAction === 'login' && cleanEmail !== 'alherbawy550@gmail.com' && password.length >= 6) {
+        res = await linkClientFirebaseAccount(res, cleanEmail, password, res?.user?.displayName || cleanEmail.split('@')[0], false);
+      }
+
       finishAuth(res);
     } catch (err: any) {
       setError(err?.message || 'تعذر إتمام العملية، تأكد من البيانات المدخلة.');
@@ -139,10 +201,15 @@ export function AuthPortalForm({ onAuthenticated, onDone, embedded = false }: Au
     setGoogleBlockedNotice(false);
     setSuccessInfo('');
     try {
-      const res = await apiFetch('/api/platform/auth/ai-id-login', {
+      let res: any = await apiFetch('/api/platform/auth/ai-id-login', {
         method: 'POST',
         body: JSON.stringify({ aiId: aiId.trim(), pin: pin.trim() }),
       });
+      if (res?.user?.aiId) {
+        const aiEmail = `${String(res.user.aiId).toLowerCase()}@aiid.almanara.local`;
+        const aiPass = `Manara#${String(res.user.aiId).toUpperCase()}#${pin.trim()}`;
+        res = await linkClientFirebaseAccount(res, aiEmail, aiPass, res.user.displayName || res.user.aiId, false);
+      }
       finishAuth(res);
     } catch (err: any) {
       setError(err?.message || 'معرّف AI ID أو رمز PIN غير صحيح.');
@@ -158,7 +225,7 @@ export function AuthPortalForm({ onAuthenticated, onDone, embedded = false }: Au
     setGoogleBlockedNotice(false);
     setSuccessInfo('');
     try {
-      const res = await apiFetch('/api/platform/auth/ai-id-register', {
+      let res: any = await apiFetch('/api/platform/auth/ai-id-register', {
         method: 'POST',
         body: JSON.stringify({
           displayName: aiDisplayName.trim().replace(/\s+/g, ' '),
@@ -167,6 +234,11 @@ export function AuthPortalForm({ onAuthenticated, onDone, embedded = false }: Au
           bacTrack,
         }),
       });
+      if (res?.user?.aiId) {
+        const aiEmail = `${String(res.user.aiId).toLowerCase()}@aiid.almanara.local`;
+        const aiPass = `Manara#${String(res.user.aiId).toUpperCase()}#${pin.trim()}`;
+        res = await linkClientFirebaseAccount(res, aiEmail, aiPass, res.user.displayName || res.user.aiId, true);
+      }
       setSuccessInfo(`تم إصدار هويتك الرقمية بنجاح: ${res.user.aiId}`);
       setTimeout(() => finishAuth(res), 600);
     } catch (err: any) {
