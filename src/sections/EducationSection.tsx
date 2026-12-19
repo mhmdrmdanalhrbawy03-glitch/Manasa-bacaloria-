@@ -30,8 +30,11 @@ import {
   Layers,
   LayoutDashboard,
   LayoutGrid,
+  KeyRound,
   List,
   ListChecks,
+  Lock,
+  LockOpen,
   MessageSquare,
   Play,
   Plus,
@@ -40,6 +43,7 @@ import {
   Share2,
   Sparkles,
   Star,
+  Ticket,
   Timer,
   Trash2,
   TrendingUp,
@@ -89,6 +93,7 @@ import CourseShareModal from '../components/CourseShareModal';
 import ProtectedVideoPlayer, { type ProtectedVideoPlayerHandle } from '../components/ProtectedVideoPlayer';
 import { AnimatedProgressRing } from '../components/DynamicBackdrop';
 import { CourseCurriculumStudioDrawer, CreateCourseStudioModal } from '../components/TeacherCourseStudio';
+import { CourseCodesStudioModal, RedeemCodeModal } from '../components/CourseCodesStudioModal';
 import { BAC_TRACKS, type RolePermissions, type UserProfile } from '../types';
 
 function pickCourseFallbackCover(course: any): string {
@@ -245,6 +250,12 @@ export default function EducationSection({
   const [levelFilter, setLevelFilter] = useState('الكل');
   const [onlyMyCourses, setOnlyMyCourses] = useState(false);
   const [onlySavedCourses, setOnlySavedCourses] = useState(false);
+  const [pricingFilter, setPricingFilter] = useState<'all' | 'free' | 'paid' | 'unlocked'>('all');
+  const [unlockedCourseIds, setUnlockedCourseIds] = useState<string[]>([]);
+  const [unlockedAllCourses, setUnlockedAllCourses] = useState(false);
+  const [redeemTargetCourse, setRedeemTargetCourse] = useState<any | null>(null);
+  const [redeemModalOpen, setRedeemModalOpen] = useState(false);
+  const [codesStudioOpen, setCodesStudioOpen] = useState(false);
   const [courseSort, setCourseSort] = useState<'manual' | 'newest' | 'popular' | 'rating' | 'progress' | 'name'>('manual');
   const [courseListLayout, setCourseListLayout] = useState<'grid' | 'list'>('grid');
   const [savedCourseOrder, setSavedCourseOrder] = useState<string[]>(() => readSavedCourseOrder());
@@ -569,6 +580,12 @@ export default function EducationSection({
           return merged;
         });
       }
+      if (Array.isArray((res as any)?.unlockedCourseIds)) {
+        setUnlockedCourseIds((res as any).unlockedCourseIds.map(String).filter(Boolean));
+      }
+      if (typeof (res as any)?.unlockedAllCourses === 'boolean') {
+        setUnlockedAllCourses(Boolean((res as any).unlockedAllCourses));
+      }
 
       let deletedIds = new Set<string>();
       try {
@@ -599,7 +616,13 @@ export default function EducationSection({
 
       for (const c of cachedSnap.courses) acceptCourse(c, false);
       for (const c of fsCourses) acceptCourse(c, true);
-      for (const c of serverCourses) acceptCourse(c, true);
+      for (const c of serverCourses) {
+        if (c?.id && !deletedIds.has(c.id) && c.isPaid && c.hasAccess === false && !canManageContent) {
+          courseMap.set(c.id, c);
+        } else {
+          acceptCourse(c, true);
+        }
+      }
 
       const activeOrderIds = readSavedCourseOrder();
       const loadedCourses = sortCoursesStable(Array.from(courseMap.values()), activeOrderIds);
@@ -1027,6 +1050,12 @@ export default function EducationSection({
       if (bacTrackFilter !== 'الكل' && (c.bacTrack || 'جميع المسالك') !== bacTrackFilter) return false;
       if (levelFilter !== 'الكل' && (c.level || 'متوسط') !== levelFilter) return false;
       if (onlySavedCourses && !savedCourseIds.includes(c.id)) return false;
+      if (pricingFilter === 'free' && c.isPaid) return false;
+      if (pricingFilter === 'paid' && !c.isPaid) return false;
+      if (pricingFilter === 'unlocked') {
+        const isUnlocked = !c.isPaid || canManageContent || unlockedAllCourses || c.hasAccess || unlockedCourseIds.includes(c.id);
+        if (!isUnlocked) return false;
+      }
       if (onlyMyCourses && user) {
         const isEnrolled = Array.isArray(c.enrolledUids) && c.enrolledUids.includes(user.uid);
         const isAuthor = c.authorUid === user.uid;
@@ -1064,7 +1093,7 @@ export default function EducationSection({
       });
     }
     return sorted;
-  }, [courses, courseSearch, subjectFilter, selectedSubjectsFilter, stageFilter, bacTrackFilter, levelFilter, onlyMyCourses, onlySavedCourses, savedCourseIds, courseSort, savedCourseOrder, completedLessons, user]);
+  }, [courses, courseSearch, subjectFilter, selectedSubjectsFilter, stageFilter, bacTrackFilter, levelFilter, onlyMyCourses, onlySavedCourses, pricingFilter, unlockedCourseIds, unlockedAllCourses, canManageContent, savedCourseIds, courseSort, savedCourseOrder, completedLessons, user]);
 
   const displayedCatalogCourses = useMemo(() => {
     if (!isReorderingCourses) return visibleCourses;
@@ -3212,6 +3241,45 @@ export default function EducationSection({
                       </button>
                     )}
 
+                    <select
+                      value={pricingFilter}
+                      onChange={(e) => setPricingFilter(e.target.value as any)}
+                      aria-label="تصفية حسب السعر"
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#081428] border border-slate-200 dark:border-slate-700 text-xs font-bold text-[#0B1F3A] dark:text-slate-100"
+                    >
+                      <option value="all">الكل (مجاني ومدفوع)</option>
+                      <option value="free">الكورسات المجانية</option>
+                      <option value="paid">الكورسات المدفوعة</option>
+                      <option value="unlocked">المفتوحة لي</option>
+                    </select>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!user) {
+                          onRequireAuth();
+                          return;
+                        }
+                        setRedeemTargetCourse(null);
+                        setRedeemModalOpen(true);
+                      }}
+                      className="px-3 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap shrink-0 bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-xs inline-flex items-center gap-1.5 transition cursor-pointer"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" />
+                      تفعيل كود
+                    </button>
+
+                    {canManageContent && (
+                      <button
+                        type="button"
+                        onClick={() => setCodesStudioOpen(true)}
+                        className="px-3 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap shrink-0 bg-[#0B1F3A] dark:bg-sky-500 text-white dark:text-slate-950 shadow-xs inline-flex items-center gap-1.5 transition cursor-pointer"
+                      >
+                        <Ticket className="w-3.5 h-3.5" />
+                        أكواد الدفع
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => setOnlySavedCourses((v) => !v)}
@@ -3264,6 +3332,7 @@ export default function EducationSection({
                       levelFilter !== 'الكل' ||
                       onlyMyCourses ||
                       onlySavedCourses ||
+                      pricingFilter !== 'all' ||
                       courseSearch.trim().length > 0) && (
                       <button
                         type="button"
@@ -3275,6 +3344,7 @@ export default function EducationSection({
                           setLevelFilter('الكل');
                           setOnlyMyCourses(false);
                           setOnlySavedCourses(false);
+                          setPricingFilter('all');
                           setCourseSearch('');
                         }}
                         className="px-3 py-2 rounded-xl text-xs font-bold text-blue-700 dark:text-sky-400 hover:underline flex items-center gap-1 whitespace-nowrap"
@@ -3479,6 +3549,25 @@ export default function EducationSection({
                               className="h-full w-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                             />
                             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#071124]/90 via-[#071124]/20 to-transparent" />
+                            <div className="absolute top-3 right-3 flex items-center gap-1.5">
+                              {c.isPaid ? (
+                                !canManageContent && !unlockedAllCourses && !c.hasAccess && !unlockedCourseIds.includes(c.id) ? (
+                                  <span className="inline-flex items-center gap-1 rounded-md bg-amber-500 text-slate-950 px-2 py-0.5 text-[10px] font-extrabold shadow">
+                                    <Lock className="w-3 h-3" />
+                                    {Number(c.price) > 0 ? `${c.price} ${c.currency || 'ج.م'}` : 'مدفوع'}
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 rounded-md bg-emerald-600 text-white px-2 py-0.5 text-[10px] font-extrabold shadow">
+                                    <LockOpen className="w-3 h-3" />
+                                    مفعّل
+                                  </span>
+                                )
+                              ) : (
+                                <span className="inline-flex items-center rounded-md bg-emerald-600/95 text-white px-2 py-0.5 text-[10px] font-extrabold shadow">
+                                  مجاني
+                                </span>
+                              )}
+                            </div>
                             <div className="absolute bottom-3 inset-x-4 flex items-end justify-between gap-2 text-white">
                               <div className="min-w-0">
                                 <div className="text-[11px] font-bold text-sky-300 truncate">
@@ -3705,8 +3794,48 @@ export default function EducationSection({
                   <div className={playerTheaterMode ? 'lg:col-span-12 space-y-5' : 'lg:col-span-8 space-y-5'}>
                     {selectedLesson ? (
                       <>
-                        {/* Direct Full-Bleed Protected Video Player */}
-                        {selectedLesson.videoUrl ? (
+                        {/* Locked Paid Course Gate OR Direct Protected Video Player */}
+                        {selectedCourse?.isPaid &&
+                        !canManageContent &&
+                        !unlockedAllCourses &&
+                        !selectedCourse?.hasAccess &&
+                        !unlockedCourseIds.includes(selectedCourse?.id) &&
+                        !selectedLesson.isFreePreview ? (
+                          <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-amber-400/40 bg-gradient-to-br from-[#071429] via-[#0B1F3A] to-[#112547] text-white flex flex-col items-center justify-center p-6 text-center shadow-xl">
+                            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-500/20 border border-amber-400/40 text-amber-300 mb-3">
+                              <Lock className="w-7 h-7" />
+                            </div>
+                            <h4 className="text-base sm:text-lg font-extrabold text-white">
+                              هذا الدرس ضمن كورس مدفوع
+                            </h4>
+                            <p className="text-xs text-slate-300 mt-1.5 max-w-md leading-relaxed">
+                              {selectedCourse.paymentHint ||
+                                'أدخل كود التفعيل الخاص بهذا الكورس لفتح جميع الدروس والملفات والامتحانات المرفقة فوراً في حسابك.'}
+                            </p>
+                            <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (!user) {
+                                    onRequireAuth();
+                                    return;
+                                  }
+                                  setRedeemTargetCourse(selectedCourse);
+                                  setRedeemModalOpen(true);
+                                }}
+                                className="inline-flex items-center gap-2 rounded-xl bg-amber-500 hover:bg-amber-400 px-5 py-2.5 text-xs font-extrabold text-slate-950 shadow-lg transition cursor-pointer"
+                              >
+                                <KeyRound className="w-4 h-4" />
+                                إدخال كود التفعيل
+                                {Number(selectedCourse.price) > 0 && (
+                                  <span className="rounded bg-black/15 px-1.5 py-0.5 text-[10px]">
+                                    {selectedCourse.price} {selectedCourse.currency || 'ج.م'}
+                                  </span>
+                                )}
+                              </button>
+                            </div>
+                          </div>
+                        ) : selectedLesson.videoUrl ? (
                           <ProtectedVideoPlayer
                             src={resolvedLessonVideoSrc || resolveMediaUrl(selectedLesson.videoUrl)}
                             poster={resolveMediaUrl(selectedLesson.thumbnailUrl || selectedCourse.thumbnailUrl) || instructorLessonImg}
@@ -4396,6 +4525,18 @@ export default function EducationSection({
                                                 تمت المشاهدة
                                               </span>
                                             )}
+                                            {selectedCourse?.isPaid && !canManageContent && !unlockedAllCourses && !selectedCourse?.hasAccess && !unlockedCourseIds.includes(selectedCourse?.id) && (
+                                              ls.isFreePreview ? (
+                                                <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-extrabold shadow">
+                                                  معاينة مجانية
+                                                </span>
+                                              ) : (
+                                                <span className="absolute top-2.5 right-2.5 px-1.5 py-0.5 rounded-md bg-amber-500 text-slate-950 text-[10px] font-extrabold flex items-center gap-1 shadow">
+                                                  <Lock className="w-2.5 h-2.5" />
+                                                  مقفل
+                                                </span>
+                                              )
+                                            )}
                                             <div className="absolute bottom-2.5 inset-x-3 flex items-center justify-between gap-2 text-white">
                                               <div className="flex items-center gap-2 text-[11px] font-semibold tabular-nums text-slate-100">
                                                 <span>درس {lIdx + 1} · {ls.durationMin || 15} د</span>
@@ -4672,6 +4813,14 @@ export default function EducationSection({
                                                 title="تمت المشاهدة"
                                               >
                                                 <Check className="w-2.5 h-2.5 stroke-[3.5]" />
+                                              </span>
+                                            )}
+                                            {!isDone && selectedCourse?.isPaid && !canManageContent && !unlockedAllCourses && !selectedCourse?.hasAccess && !unlockedCourseIds.includes(selectedCourse?.id) && !ls.isFreePreview && (
+                                              <span
+                                                className="absolute top-0.5 right-0.5 flex h-4 w-4 items-center justify-center rounded-[4px] bg-amber-500 text-slate-950 shadow-xs"
+                                                title="درس مقفل — يتطلب كود تفعيل"
+                                              >
+                                                <Lock className="w-2.5 h-2.5" />
                                               </span>
                                             )}
                                           </div>
@@ -5398,6 +5547,33 @@ export default function EducationSection({
             upsertCourseInState(nextCourse, preferredLesson, options)
           }
           onPreviewCourse={(c) => handleOpenCourse(c)}
+          onNotify={(msg) => setStatusMsg(msg)}
+        />
+      )}
+
+      {/* Redeem Course Activation Code Modal */}
+      <RedeemCodeModal
+        open={redeemModalOpen}
+        onClose={() => {
+          setRedeemModalOpen(false);
+          setRedeemTargetCourse(null);
+        }}
+        targetCourse={redeemTargetCourse}
+        onUnlocked={(payload) => {
+          setUnlockedCourseIds(payload.unlockedCourseIds);
+          setUnlockedAllCourses(payload.unlockedAllCourses);
+          setStatusMsg(payload.message);
+          loadOverview();
+        }}
+      />
+
+      {/* Owner/Staff Course Payment Codes & Access Studio */}
+      {canManageContent && (
+        <CourseCodesStudioModal
+          open={codesStudioOpen}
+          onClose={() => setCodesStudioOpen(false)}
+          courses={courses}
+          initialCourseId={selectedCourse?.isPaid ? selectedCourse.id : undefined}
           onNotify={(msg) => setStatusMsg(msg)}
         />
       )}

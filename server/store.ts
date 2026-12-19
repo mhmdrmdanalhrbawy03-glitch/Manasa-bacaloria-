@@ -74,6 +74,8 @@ export interface ServerUser {
   badges: string[];
   ownedRewards: string[];
   completedLessons?: string[];
+  unlockedCourseIds?: string[];
+  unlockedAllCourses?: boolean;
   pinHash?: string;
   pinSalt?: string;
   passwordHash?: string;
@@ -243,10 +245,35 @@ export interface ServerDB {
   studySessions: any[];
   dailyChallenges: any[];
   certificates: any[];
+  courseCodes?: CourseAccessCode[];
   quranCustomContent: {
     customReciters: any[];
     customSurahNotes: any[];
   };
+}
+
+export interface CourseAccessCodeRedemption {
+  uid: string;
+  userName: string;
+  userAiId: string;
+  redeemedAt: string;
+}
+
+export interface CourseAccessCode {
+  id: string;
+  code: string;
+  scope: 'course' | 'all';
+  courseId?: string;
+  courseTitle?: string;
+  maxUses: number;
+  usesCount: number;
+  isActive: boolean;
+  note?: string;
+  expiresAt?: string;
+  createdByUid: string;
+  createdByName: string;
+  createdAt: string;
+  redemptions: CourseAccessCodeRedemption[];
 }
 
 export const FULL_PERMISSIONS: RolePermissions = {
@@ -605,6 +632,7 @@ function createInitialDB(): ServerDB {
     studySessions: [],
     dailyChallenges: [],
     certificates: [],
+    courseCodes: [],
     quranCustomContent: {
       customReciters: [],
       customSurahNotes: [],
@@ -691,6 +719,7 @@ export function getDB(): ServerDB {
       ...createInitialDB(),
       ...parsed,
       pendingRoleAssignments: parsed.pendingRoleAssignments || {},
+      courseCodes: Array.isArray(parsed.courseCodes) ? parsed.courseCodes : [],
       roles: { ...DEFAULT_ROLES, ...(parsed.roles || {}) },
     };
     const repaired = repairLoadedDbNames(cachedDB);

@@ -633,23 +633,112 @@ router.get('/search', requireAuth, (req: AuthenticatedRequest, res) => {
 
 // ==================== EDUCATION & SMART ACADEMY ====================
 
+const redeemFailTracker = new Map<string, { count: number; resetAt: number }>();
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function generateSecureAccessCode(prefix = 'MNR'): string {
+  const cleanPrefix =
+    String(prefix || 'MNR')
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '')
+      .slice(0, 8) || 'MNR';
+  const bytes = crypto.randomBytes(8);
+  let partA = '';
+  let partB = '';
+  for (let i = 0; i < 4; i++) partA += CODE_ALPHABET[bytes[i] % CODE_ALPHABET.length];
+  for (let i = 4; i < 8; i++) partB += CODE_ALPHABET[bytes[i] % CODE_ALPHABET.length];
+  return `${cleanPrefix}-${partA}-${partB}`;
+}
+
+function normalizeAccessCode(raw: unknown): string {
+  return String(raw || '')
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, '')
+    .slice(0, 48);
+}
+
+function userHasCourseAccess(userRec: any, course: any, isStaff: boolean): boolean {
+  if (!course || !course.isPaid) return true;
+  if (isStaff) return true;
+  if (!userRec) return false;
+  if (course.authorUid && course.authorUid === userRec.uid) return true;
+  if (userRec.unlockedAllCourses === true) return true;
+  const unlocked = Array.isArray(userRec.unlockedCourseIds) ? userRec.unlockedCourseIds : [];
+  return unlocked.includes(course.id);
+}
+
+function sanitizeCourseForViewer(course: any, userRec: any, isStaff: boolean): any {
+  const isPaid = Boolean(course?.isPaid);
+  const hasAccess = userHasCourseAccess(userRec, course, isStaff);
+  if (!isPaid || hasAccess) {
+    return {
+      ...course,
+      isPaid,
+      price: isPaid ? Math.max(0, Number(course?.price) || 0) : 0,
+      currency: String(course?.currency || 'ج.م').slice(0, 16),
+      paymentHint: String(course?.paymentHint || '').slice(0, 300),
+      hasAccess: true,
+    };
+  }
+  const safeUnits = Array.isArray(course?.units)
+    ? course.units.map((u: any) => ({
+        ...u,
+        lessons: Array.isArray(u?.lessons)
+          ? u.lessons.map((l: any) => {
+              if (l?.isFreePreview) {
+                return { ...l, isLocked: false };
+              }
+              return {
+                id: l.id,
+                title: l.title,
+                durationMin: l.durationMin,
+                thumbnailUrl: l.thumbnailUrl || '',
+                archived: Boolean(l.archived),
+                isFreePreview: false,
+                isLocked: true,
+                videoUrl: '',
+                images: [],
+                attachments: [],
+                summary: 'هذا الدرس جزء من كورس مدفوع. أدخل كود التفعيل لفتح الشرح والملفات والامتحانات المرفقة.',
+                mindMap: null,
+                flashcards: [],
+              };
+            })
+          : [],
+      }))
+    : [];
+  return {
+    ...course,
+    isPaid: true,
+    price: Math.max(0, Number(course?.price) || 0),
+    currency: String(course?.currency || 'ج.م').slice(0, 16),
+    paymentHint: String(course?.paymentHint || '').slice(0, 300),
+    hasAccess: false,
+    units: safeUnits,
+  };
+}
+
 router.get('/education/overview', requireAuth, (req: AuthenticatedRequest, res) => {
   const db = getDB();
   const uid = req.user!.uid;
   const isStaff = isStaffModerator(req.user);
+  const userRec = db.users[uid];
+  const sortedCourses = [...(db.courses || [])].sort((a: any, b: any) => {
+    const aHas = typeof a?.orderIndex === 'number' && Number.isFinite(a.orderIndex);
+    const bHas = typeof b?.orderIndex === 'number' && Number.isFinite(b.orderIndex);
+    if (aHas && bHas && a.orderIndex !== b.orderIndex) return a.orderIndex - b.orderIndex;
+    if (aHas && !bHas) return -1;
+    if (!aHas && bHas) return 1;
+    const aTs = new Date(a?.createdAt || 0).getTime();
+    const bTs = new Date(b?.createdAt || 0).getTime();
+    if (bTs !== aTs) return bTs - aTs;
+    return String(a?.id || '').localeCompare(String(b?.id || ''));
+  });
+
   res.json({
     subjects: db.subjects || [],
-    courses: [...(db.courses || [])].sort((a: any, b: any) => {
-      const aHas = typeof a?.orderIndex === 'number' && Number.isFinite(a.orderIndex);
-      const bHas = typeof b?.orderIndex === 'number' && Number.isFinite(b.orderIndex);
-      if (aHas && bHas && a.orderIndex !== b.orderIndex) return a.orderIndex - b.orderIndex;
-      if (aHas && !bHas) return -1;
-      if (!aHas && bHas) return 1;
-      const aTs = new Date(a?.createdAt || 0).getTime();
-      const bTs = new Date(b?.createdAt || 0).getTime();
-      if (bTs !== aTs) return bTs - aTs;
-      return String(a?.id || '').localeCompare(String(b?.id || ''));
-    }),
+    courses: sortedCourses.map((c: any) => sanitizeCourseForViewer(c, userRec, isStaff)),
     assignments: db.assignments,
     exams: (db.exams || []).map((e: any) => ({
       id: e.id,
@@ -664,10 +753,411 @@ router.get('/education/overview', requireAuth, (req: AuthenticatedRequest, res) 
     dailyChallenges: db.dailyChallenges,
     studySessions: db.studySessions.filter((s) => s.userId === uid),
     certificates: db.certificates.filter((c) => c.userId === uid),
-    completedLessons: Array.isArray(db.users[uid]?.completedLessons)
-      ? db.users[uid].completedLessons
+    completedLessons: Array.isArray(userRec?.completedLessons)
+      ? userRec.completedLessons
       : [],
+    unlockedCourseIds: Array.isArray(userRec?.unlockedCourseIds)
+      ? userRec.unlockedCourseIds
+      : [],
+    unlockedAllCourses: Boolean(userRec?.unlockedAllCourses),
   });
+});
+
+// ==================== COURSE ACCESS & PAYMENT CODES ====================
+
+router.get('/education/codes', requireStaff, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  db.courseCodes = Array.isArray(db.courseCodes) ? db.courseCodes : [];
+  const now = Date.now();
+  const codes = db.courseCodes.map((item) => {
+    const expired = Boolean(item.expiresAt && new Date(item.expiresAt).getTime() < now);
+    const exhausted = item.usesCount >= item.maxUses;
+    const status = !item.isActive ? 'revoked' : expired ? 'expired' : exhausted ? 'used' : 'active';
+    return { ...item, status };
+  });
+  const stats = {
+    total: codes.length,
+    active: codes.filter((c) => c.status === 'active').length,
+    used: codes.filter((c) => c.status === 'used').length,
+    expired: codes.filter((c) => c.status === 'expired').length,
+    revoked: codes.filter((c) => c.status === 'revoked').length,
+    totalRedemptions: codes.reduce((acc, c) => acc + (Number(c.usesCount) || 0), 0),
+  };
+  res.json({ codes, stats });
+});
+
+router.post('/education/codes', requireStaff, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  db.courseCodes = Array.isArray(db.courseCodes) ? db.courseCodes : [];
+  const {
+    scope = 'course',
+    courseId,
+    prefix = 'MNR',
+    customCode = '',
+    count = 1,
+    maxUses = 1,
+    expiresAt = '',
+    note = '',
+  } = req.body || {};
+
+  const safeScope: 'course' | 'all' = scope === 'all' ? 'all' : 'course';
+  let linkedCourse: any = null;
+  if (safeScope === 'course') {
+    linkedCourse = (db.courses || []).find((c: any) => c.id === String(courseId || '').trim());
+    if (!linkedCourse) {
+      res.status(400).json({ error: 'يرجى اختيار الكورس المرتبط بالكود.' });
+      return;
+    }
+  }
+
+  const safeMaxUses = Math.max(1, Math.min(5000, Math.trunc(Number(maxUses) || 1)));
+  let safeExpiresAt = '';
+  if (expiresAt) {
+    const parsed = new Date(String(expiresAt));
+    if (Number.isNaN(parsed.getTime())) {
+      res.status(400).json({ error: 'تاريخ انتهاء الصلاحية غير صالح.' });
+      return;
+    }
+    safeExpiresAt = parsed.toISOString();
+  }
+  const safeNote = String(note || '').trim().slice(0, 200);
+  const existingSet = new Set(db.courseCodes.map((c) => c.code.toUpperCase()));
+  const created: any[] = [];
+  const nowIso = new Date().toISOString();
+
+  const normalizedCustom = normalizeAccessCode(customCode);
+  if (normalizedCustom) {
+    if (normalizedCustom.length < 4 || !/^[A-Z0-9-]+$/.test(normalizedCustom)) {
+      res.status(400).json({ error: 'الكود المخصص يجب أن يتكون من 4 أحرف إنجليزية أو أرقام على الأقل (مسموح بالشرطة -).' });
+      return;
+    }
+    if (existingSet.has(normalizedCustom)) {
+      res.status(409).json({ error: 'هذا الكود موجود بالفعل. اختر كوداً مختلفاً.' });
+      return;
+    }
+    const rec = {
+      id: `code_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+      code: normalizedCustom,
+      scope: safeScope,
+      ...(safeScope === 'course' ? { courseId: linkedCourse.id, courseTitle: linkedCourse.title } : { courseTitle: 'باقة شاملة لجميع الكورسات' }),
+      maxUses: safeMaxUses,
+      usesCount: 0,
+      isActive: true,
+      note: safeNote,
+      ...(safeExpiresAt ? { expiresAt: safeExpiresAt } : {}),
+      createdByUid: req.user!.uid,
+      createdByName: req.user!.displayName,
+      createdAt: nowIso,
+      redemptions: [],
+    };
+    db.courseCodes.unshift(rec);
+    created.push(rec);
+  } else {
+    const safeCount = Math.max(1, Math.min(100, Math.trunc(Number(count) || 1)));
+    let guard = 0;
+    while (created.length < safeCount && guard < safeCount * 15) {
+      guard++;
+      const candidate = generateSecureAccessCode(prefix);
+      if (existingSet.has(candidate)) continue;
+      existingSet.add(candidate);
+      const rec = {
+        id: `code_${Date.now()}_${crypto.randomBytes(3).toString('hex')}_${created.length}`,
+        code: candidate,
+        scope: safeScope,
+        ...(safeScope === 'course' ? { courseId: linkedCourse.id, courseTitle: linkedCourse.title } : { courseTitle: 'باقة شاملة لجميع الكورسات' }),
+        maxUses: safeMaxUses,
+        usesCount: 0,
+        isActive: true,
+        note: safeNote,
+        ...(safeExpiresAt ? { expiresAt: safeExpiresAt } : {}),
+        createdByUid: req.user!.uid,
+        createdByName: req.user!.displayName,
+        createdAt: nowIso,
+        redemptions: [],
+      };
+      db.courseCodes.unshift(rec);
+      created.push(rec);
+    }
+  }
+
+  appendAuditLog({
+    actorUid: req.user!.uid,
+    actorAiId: req.user!.aiId,
+    actorName: req.user!.displayName,
+    action: 'إنشاء أكواد تفعيل كورسات',
+    targetType: 'course_code',
+    targetId: linkedCourse?.id || 'all_courses',
+    details: `العدد: ${created.length} · ${safeScope === 'all' ? 'باقة شاملة' : linkedCourse?.title}`,
+  });
+  saveDB(db);
+  res.status(201).json({ created, count: created.length });
+});
+
+router.patch('/education/codes/:id', requireStaff, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  db.courseCodes = Array.isArray(db.courseCodes) ? db.courseCodes : [];
+  const item = db.courseCodes.find((c) => c.id === req.params.id);
+  if (!item) {
+    res.status(404).json({ error: 'الكود غير موجود.' });
+    return;
+  }
+  const { isActive, maxUses, note, expiresAt } = req.body || {};
+  if (typeof isActive === 'boolean') item.isActive = isActive;
+  if (typeof maxUses === 'number' && Number.isFinite(maxUses) && maxUses >= 1) {
+    item.maxUses = Math.max(item.usesCount || 1, Math.min(5000, Math.trunc(maxUses)));
+  }
+  if (typeof note === 'string') item.note = note.trim().slice(0, 200);
+  if (expiresAt !== undefined) {
+    if (!expiresAt) {
+      delete item.expiresAt;
+    } else {
+      const parsed = new Date(String(expiresAt));
+      if (!Number.isNaN(parsed.getTime())) item.expiresAt = parsed.toISOString();
+    }
+  }
+  saveDB(db);
+  res.json({ code: item });
+});
+
+router.delete('/education/codes/:id', requireStaff, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  db.courseCodes = Array.isArray(db.courseCodes) ? db.courseCodes : [];
+  const idx = db.courseCodes.findIndex((c) => c.id === req.params.id);
+  if (idx < 0) {
+    res.status(404).json({ error: 'الكود غير موجود.' });
+    return;
+  }
+  const [removed] = db.courseCodes.splice(idx, 1);
+  appendAuditLog({
+    actorUid: req.user!.uid,
+    actorAiId: req.user!.aiId,
+    actorName: req.user!.displayName,
+    action: 'حذف كود تفعيل',
+    targetType: 'course_code',
+    targetId: removed.id,
+    details: removed.code,
+  });
+  saveDB(db);
+  res.json({ deleted: true });
+});
+
+router.post('/education/codes/redeem', requireAuth, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const uid = req.user!.uid;
+  const userRec = db.users[uid];
+  if (!userRec) {
+    res.status(404).json({ error: 'المستخدم غير موجود.' });
+    return;
+  }
+
+  // Brute-force protection: max 8 failed attempts per 10 minutes
+  const now = Date.now();
+  const tracker = redeemFailTracker.get(uid);
+  if (tracker && tracker.resetAt > now && tracker.count >= 8) {
+    const mins = Math.max(1, Math.ceil((tracker.resetAt - now) / 60000));
+    res.status(429).json({ error: `تم تجاوز عدد المحاولات المسموح. يرجى الانتظار ${mins} دقيقة ثم المحاولة مجدداً.` });
+    return;
+  }
+
+  const recordFailure = () => {
+    const cur = redeemFailTracker.get(uid);
+    if (!cur || cur.resetAt <= now) {
+      redeemFailTracker.set(uid, { count: 1, resetAt: now + 10 * 60 * 1000 });
+    } else {
+      cur.count += 1;
+    }
+  };
+
+  const rawCode = normalizeAccessCode(req.body?.code);
+  const targetCourseId = String(req.body?.courseId || '').trim();
+  if (!rawCode || rawCode.length < 4) {
+    recordFailure();
+    res.status(400).json({ error: 'يرجى إدخال كود تفعيل صحيح.' });
+    return;
+  }
+
+  db.courseCodes = Array.isArray(db.courseCodes) ? db.courseCodes : [];
+  const item = db.courseCodes.find((c) => c.code.toUpperCase() === rawCode);
+  if (!item) {
+    recordFailure();
+    res.status(404).json({ error: 'كود التفعيل غير صحيح. تأكد من كتابته بشكل سليم.' });
+    return;
+  }
+  if (!item.isActive) {
+    res.status(403).json({ error: 'هذا الكود تم إيقافه من قبل إدارة المنصة.' });
+    return;
+  }
+  if (item.expiresAt && new Date(item.expiresAt).getTime() < now) {
+    res.status(410).json({ error: 'انتهت صلاحية هذا الكود.' });
+    return;
+  }
+  if (targetCourseId && item.scope === 'course' && item.courseId && item.courseId !== targetCourseId) {
+    res.status(400).json({
+      error: `هذا الكود مخصص لكورس آخر: "${item.courseTitle || 'كورس محدد'}". يمكنك تفعيله من صفحة ذلك الكورس أو زر تفعيل كود.`,
+    });
+    return;
+  }
+  item.redemptions = Array.isArray(item.redemptions) ? item.redemptions : [];
+  if (item.redemptions.some((r) => r.uid === uid)) {
+    res.status(409).json({ error: 'لقد قمت باستخدام هذا الكود بالفعل على حسابك.' });
+    return;
+  }
+  if (item.usesCount >= item.maxUses) {
+    res.status(410).json({ error: 'هذا الكود تم استخدامه بالكامل ولا يمكن استعماله مرة أخرى.' });
+    return;
+  }
+
+  // Apply permanent unlock on server user account
+  userRec.unlockedCourseIds = Array.isArray(userRec.unlockedCourseIds) ? userRec.unlockedCourseIds : [];
+  let unlockedCourse: any = null;
+  if (item.scope === 'all') {
+    userRec.unlockedAllCourses = true;
+    for (const c of db.courses || []) {
+      if (c.isPaid) {
+        c.enrolledUids = Array.isArray(c.enrolledUids) ? c.enrolledUids : [];
+        if (!c.enrolledUids.includes(uid)) c.enrolledUids.push(uid);
+      }
+    }
+  } else if (item.courseId) {
+    if (!userRec.unlockedCourseIds.includes(item.courseId)) {
+      userRec.unlockedCourseIds.push(item.courseId);
+    }
+    const foundCourse = (db.courses || []).find((c: any) => c.id === item.courseId);
+    if (foundCourse) {
+      foundCourse.enrolledUids = Array.isArray(foundCourse.enrolledUids) ? foundCourse.enrolledUids : [];
+      if (!foundCourse.enrolledUids.includes(uid)) foundCourse.enrolledUids.push(uid);
+      unlockedCourse = sanitizeCourseForViewer(foundCourse, userRec, isStaffModerator(req.user));
+    }
+  }
+
+  userRec.updatedAt = new Date().toISOString();
+  item.usesCount += 1;
+  item.redemptions.unshift({
+    uid,
+    userName: req.user!.displayName,
+    userAiId: req.user!.aiId,
+    redeemedAt: new Date().toISOString(),
+  });
+  redeemFailTracker.delete(uid);
+
+  appendAuditLog({
+    actorUid: uid,
+    actorAiId: req.user!.aiId,
+    actorName: req.user!.displayName,
+    action: 'تفعيل كود كورس',
+    targetType: 'course_code',
+    targetId: item.id,
+    details: `${item.code} → ${item.scope === 'all' ? 'جميع الكورسات' : item.courseTitle || item.courseId}`,
+  });
+  saveDB(db);
+
+  res.json({
+    ok: true,
+    scope: item.scope,
+    courseId: item.courseId || '',
+    courseTitle: item.courseTitle || '',
+    course: unlockedCourse,
+    unlockedCourseIds: userRec.unlockedCourseIds,
+    unlockedAllCourses: Boolean(userRec.unlockedAllCourses),
+    message:
+      item.scope === 'all'
+        ? 'تم تفعيل الباقة الشاملة بنجاح! جميع الكورسات المدفوعة أصبحت مفتوحة في حسابك.'
+        : `تم فتح كورس "${item.courseTitle || 'الكورس'}" بنجاح وإضافته إلى حسابك بشكل دائم!`,
+  });
+});
+
+router.get('/education/courses/:id/access', requireStaff, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const course = db.courses.find((c: any) => c.id === req.params.id);
+  if (!course) {
+    res.status(404).json({ error: 'الكورس غير موجود.' });
+    return;
+  }
+  const members = Object.values(db.users || {})
+    .filter((u) => u.unlockedAllCourses || (Array.isArray(u.unlockedCourseIds) && u.unlockedCourseIds.includes(course.id)))
+    .map((u) => ({
+      uid: u.uid,
+      displayName: u.displayName,
+      aiId: u.aiId,
+      email: u.email,
+      allAccess: Boolean(u.unlockedAllCourses),
+    }));
+  res.json({ courseId: course.id, members });
+});
+
+router.post('/education/courses/:id/access/grant', requireStaff, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const course = db.courses.find((c: any) => c.id === req.params.id);
+  if (!course) {
+    res.status(404).json({ error: 'الكورس غير موجود.' });
+    return;
+  }
+  const identifier = String(req.body?.identifier || '').trim().toLowerCase();
+  if (!identifier) {
+    res.status(400).json({ error: 'يرجى إدخال البريد الإلكتروني أو المعرّف AI ID للطالب.' });
+    return;
+  }
+  const targetUser = Object.values(db.users || {}).find(
+    (u) =>
+      u.uid.toLowerCase() === identifier ||
+      u.aiId.toLowerCase() === identifier ||
+      u.email.toLowerCase() === identifier ||
+      u.username.toLowerCase() === identifier
+  );
+  if (!targetUser) {
+    res.status(404).json({ error: 'لم يتم العثور على طالب بهذا المعرّف أو البريد.' });
+    return;
+  }
+  targetUser.unlockedCourseIds = Array.isArray(targetUser.unlockedCourseIds) ? targetUser.unlockedCourseIds : [];
+  if (!targetUser.unlockedCourseIds.includes(course.id)) {
+    targetUser.unlockedCourseIds.push(course.id);
+  }
+  targetUser.updatedAt = new Date().toISOString();
+  course.enrolledUids = Array.isArray(course.enrolledUids) ? course.enrolledUids : [];
+  if (!course.enrolledUids.includes(targetUser.uid)) {
+    course.enrolledUids.push(targetUser.uid);
+  }
+  appendAuditLog({
+    actorUid: req.user!.uid,
+    actorAiId: req.user!.aiId,
+    actorName: req.user!.displayName,
+    action: 'تفعيل يدوي لكورس مدفوع',
+    targetType: 'course',
+    targetId: course.id,
+    details: `${targetUser.displayName} (${targetUser.aiId}) → ${course.title}`,
+  });
+  saveDB(db);
+  res.json({
+    ok: true,
+    member: {
+      uid: targetUser.uid,
+      displayName: targetUser.displayName,
+      aiId: targetUser.aiId,
+      email: targetUser.email,
+      allAccess: Boolean(targetUser.unlockedAllCourses),
+    },
+  });
+});
+
+router.post('/education/courses/:id/access/revoke', requireStaff, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const course = db.courses.find((c: any) => c.id === req.params.id);
+  if (!course) {
+    res.status(404).json({ error: 'الكورس غير موجود.' });
+    return;
+  }
+  const targetUid = String(req.body?.uid || '').trim();
+  const targetUser = db.users[targetUid];
+  if (!targetUser) {
+    res.status(404).json({ error: 'المستخدم غير موجود.' });
+    return;
+  }
+  targetUser.unlockedCourseIds = (Array.isArray(targetUser.unlockedCourseIds) ? targetUser.unlockedCourseIds : []).filter(
+    (id) => id !== course.id
+  );
+  targetUser.updatedAt = new Date().toISOString();
+  saveDB(db);
+  res.json({ ok: true });
 });
 
 // Permanent append-only watched lesson endpoint (cannot be unchecked)
@@ -769,6 +1259,10 @@ router.post('/education/courses', requireStaff, (req: AuthenticatedRequest, res)
     lessonThumbnailUrl,
     lessonImages,
     flashcards,
+    isPaid,
+    price,
+    currency,
+    paymentHint,
   } = req.body || {};
   const stage = String(rawStage || 'الثانية باكالوريا').trim();
   const grade = String(rawGrade || bacTrack || 'الثانية باكالوريا').trim();
@@ -830,6 +1324,10 @@ router.post('/education/courses', requireStaff, (req: AuthenticatedRequest, res)
     authorUid: req.user!.uid,
     authorName: req.user!.displayName,
     visibility: 'public',
+    isPaid: Boolean(isPaid),
+    price: isPaid ? Math.max(0, Math.min(100000, Number(price) || 0)) : 0,
+    currency: String(currency || 'ج.م').trim().slice(0, 16) || 'ج.م',
+    paymentHint: String(paymentHint || '').trim().slice(0, 300),
     enrolledUids: [req.user!.uid],
     ratingAvg: 5,
     ratingCount: 0,
@@ -930,7 +1428,7 @@ router.patch('/education/courses/:id', requireStaff, (req: AuthenticatedRequest,
     res.status(404).json({ error: 'الكورس غير موجود.' });
     return;
   }
-  const { title, stage, grade, bacTrack, subject, level, description, thumbnailUrl, visibility, orderIndex } = req.body || {};
+  const { title, stage, grade, bacTrack, subject, level, description, thumbnailUrl, visibility, orderIndex, isPaid, price, currency, paymentHint } = req.body || {};
   if (typeof title === 'string' && title.trim().length >= 2) course.title = title.trim().slice(0, 140);
   if (typeof stage === 'string' && stage.trim()) course.stage = stage.trim().slice(0, 64);
   if (typeof grade === 'string' && grade.trim()) course.grade = grade.trim().slice(0, 64);
@@ -938,6 +1436,15 @@ router.patch('/education/courses/:id', requireStaff, (req: AuthenticatedRequest,
   if (typeof subject === 'string' && subject.trim()) course.subject = subject.trim().slice(0, 64);
   if (['مبتدئ', 'متوسط', 'متقدم'].includes(level)) course.level = level;
   if (visibility === 'public' || visibility === 'private') course.visibility = visibility;
+  if (typeof isPaid === 'boolean') {
+    course.isPaid = isPaid;
+    if (!isPaid) course.price = 0;
+  }
+  if (price !== undefined && Number.isFinite(Number(price))) {
+    course.price = course.isPaid ? Math.max(0, Math.min(100000, Number(price))) : 0;
+  }
+  if (typeof currency === 'string' && currency.trim()) course.currency = currency.trim().slice(0, 16);
+  if (typeof paymentHint === 'string') course.paymentHint = paymentHint.trim().slice(0, 300);
   if (typeof orderIndex === 'number' && Number.isFinite(orderIndex) && orderIndex >= 0) {
     course.orderIndex = Math.trunc(orderIndex);
   }
@@ -1053,12 +1560,18 @@ router.post('/education/courses/:id/enroll', requireAuth, (req: AuthenticatedReq
     res.status(404).json({ error: 'الكورس غير موجود.' });
     return;
   }
+  const userRec = db.users[req.user!.uid];
+  const isStaff = isStaffModerator(req.user);
+  if (course.isPaid && !userHasCourseAccess(userRec, course, isStaff)) {
+    res.status(403).json({ error: 'هذا الكورس مدفوع. يرجى إدخال كود التفعيل لفتح الكورس والاشتراك فيه.' });
+    return;
+  }
   course.enrolledUids = Array.isArray(course.enrolledUids) ? course.enrolledUids : [];
   if (!course.enrolledUids.includes(req.user!.uid)) {
     course.enrolledUids.push(req.user!.uid);
     saveDB(db);
   }
-  res.json({ course });
+  res.json({ course: sanitizeCourseForViewer(course, userRec, isStaff) });
 });
 
 router.post('/education/courses/:id/lessons', requireStaff, (req: AuthenticatedRequest, res) => {
@@ -1068,7 +1581,7 @@ router.post('/education/courses/:id/lessons', requireStaff, (req: AuthenticatedR
     res.status(404).json({ error: 'الكورس غير موجود.' });
     return;
   }
-  const { unitId, newUnitTitle, title, summary, durationMin, videoUrl, thumbnailUrl, images, attachments } = req.body || {};
+  const { unitId, newUnitTitle, title, summary, durationMin, videoUrl, thumbnailUrl, images, attachments, isFreePreview } = req.body || {};
   if (!title || typeof title !== 'string') {
     res.status(400).json({ error: 'عنوان الدرس مطلوب.' });
     return;
@@ -1160,6 +1673,7 @@ router.post('/education/courses/:id/lessons', requireStaff, (req: AuthenticatedR
     },
     flashcards: [{ front: `ما الفكرة الرئيسية في ${cleanLessonTitle}؟`, back: String(summary || 'مراجعة نقاط الدرس الأساسية.').trim() }],
     attachments: safeAttachments,
+    isFreePreview: Boolean(isFreePreview),
     archived: false,
   };
   targetUnit.lessons = Array.isArray(targetUnit.lessons) ? targetUnit.lessons : [];
@@ -1222,11 +1736,12 @@ router.patch('/education/courses/:id/lessons/:lessonId', requireStaff, (req: Aut
     res.status(404).json({ error: 'الدرس غير موجود.' });
     return;
   }
-  const { title, summary, durationMin, videoUrl, thumbnailUrl, images, flashcards, archived, unitId: nextUnitId, attachments } = req.body || {};
+  const { title, summary, durationMin, videoUrl, thumbnailUrl, images, flashcards, archived, unitId: nextUnitId, attachments, isFreePreview } = req.body || {};
   if (typeof title === 'string' && title.trim()) targetLesson.title = title.trim().slice(0, 140);
   if (typeof summary === 'string') targetLesson.summary = summary.trim();
   if (durationMin !== undefined) targetLesson.durationMin = Math.max(1, Number(durationMin) || 15);
   if (typeof archived === 'boolean') targetLesson.archived = archived;
+  if (typeof isFreePreview === 'boolean') targetLesson.isFreePreview = isFreePreview;
   if (Array.isArray(flashcards)) {
     targetLesson.flashcards = flashcards
       .slice(0, 30)
@@ -2856,6 +3371,7 @@ router.post('/admin/bootstrap-sync', requireStaff, (req: AuthenticatedRequest, r
               thumbnailUrl: incomingLessonThumb || (prevLesson?.thumbnailUrl ? String(prevLesson.thumbnailUrl) : ''),
               images: incomingImages.length > 0 ? incomingImages : (Array.isArray(prevLesson?.images) ? prevLesson.images : []),
               attachments: incomingAtts.length > 0 ? incomingAtts : prevAtts,
+              isFreePreview: Boolean(l?.isFreePreview ?? prevLesson?.isFreePreview),
               durationMin: Math.max(1, Number(l?.durationMin) || 15),
             };
           }),
@@ -2873,6 +3389,10 @@ router.post('/admin/bootstrap-sync', requireStaff, (req: AuthenticatedRequest, r
           authorUid: String(c.authorUid || req.user!.uid).slice(0, 128),
           authorName: String(c.authorName || req.user!.displayName).slice(0, 80),
           visibility: c.visibility === 'private' ? 'private' : 'public',
+          isPaid: typeof existing?.isPaid === 'boolean' ? existing.isPaid : Boolean(c.isPaid),
+          price: typeof existing?.price === 'number' ? existing.price : Math.max(0, Number(c.price) || 0),
+          currency: String(existing?.currency || c.currency || 'ج.م').slice(0, 16),
+          paymentHint: String(existing?.paymentHint ?? c.paymentHint ?? '').slice(0, 300),
           enrolledUids: Array.isArray(c.enrolledUids) ? c.enrolledUids.slice(0, 200) : [req.user!.uid],
           ratingAvg: Number(c.ratingAvg || 5),
           ratingCount: Number(c.ratingCount || 0),

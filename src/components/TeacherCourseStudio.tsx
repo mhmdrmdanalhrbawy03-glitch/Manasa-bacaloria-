@@ -68,6 +68,10 @@ export function CreateCourseStudioModal({
     videoUrl: '',
     lessonThumbnailUrl: '',
     lessonImages: [] as string[],
+    isPaid: false,
+    price: 0,
+    currency: 'ج.م',
+    paymentHint: '',
   });
   const [form, setForm] = useState(createInitialForm);
   const [saving, setSaving] = useState(false);
@@ -197,6 +201,10 @@ export function CreateCourseStudioModal({
           authorUid: user?.uid || 'owner',
           authorName: user?.displayName || 'مشرف المنارة',
           visibility: 'public',
+          isPaid: Boolean(form.isPaid),
+          price: form.isPaid ? Math.max(0, Number(form.price) || 0) : 0,
+          currency: form.currency || 'ج.م',
+          paymentHint: form.paymentHint.trim(),
           enrolledUids: [],
           ratingAvg: 5,
           ratingCount: 0,
@@ -352,6 +360,77 @@ export function CreateCourseStudioModal({
                 placeholder="اكتب وصفاً واضحاً لمحتوى الكورس، الفئة المستهدفة، وأهم الأهداف التعليمية..."
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081428] dark:text-slate-100"
               />
+            </div>
+
+            {/* Pricing & Access Mode */}
+            <div className="rounded-xl border border-amber-300/60 dark:border-amber-500/35 bg-amber-50/45 dark:bg-amber-500/10 p-3.5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold text-[#0B1F3A] dark:text-amber-200">نوع الكورس والتسعير</span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, isPaid: false, price: 0 })}
+                    className={`rounded-lg px-3 py-1.5 text-[11px] font-extrabold transition cursor-pointer ${
+                      !form.isPaid
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'bg-white dark:bg-[#081428] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    مجاني للجميع
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, isPaid: true, price: form.price || 150 })}
+                    className={`rounded-lg px-3 py-1.5 text-[11px] font-extrabold transition cursor-pointer ${
+                      form.isPaid
+                        ? 'bg-amber-500 text-slate-950 shadow-xs'
+                        : 'bg-white dark:bg-[#081428] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    مدفوع (بكود تفعيل)
+                  </button>
+                </div>
+              </div>
+              {form.isPaid && (
+                <div className="grid sm:grid-cols-12 gap-2.5 pt-1">
+                  <div className="sm:col-span-3 space-y-1">
+                    <label className="text-[11px] font-bold text-slate-700 dark:text-slate-200">السعر</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100000}
+                      value={form.price}
+                      onChange={(e) => setForm({ ...form, price: Math.max(0, Number(e.target.value) || 0) })}
+                      className="w-full px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-500/40 bg-white dark:bg-[#081428] dark:text-white font-bold"
+                    />
+                  </div>
+                  <div className="sm:col-span-3 space-y-1">
+                    <label className="text-[11px] font-bold text-slate-700 dark:text-slate-200">العملة</label>
+                    <select
+                      value={form.currency}
+                      onChange={(e) => setForm({ ...form, currency: e.target.value })}
+                      className="w-full px-2.5 py-2 rounded-xl border border-amber-200 dark:border-amber-500/40 bg-white dark:bg-[#081428] dark:text-white font-bold"
+                    >
+                      <option value="ج.م">ج.م</option>
+                      <option value="درهم">درهم</option>
+                      <option value="ر.س">ر.س</option>
+                      <option value="د.ت">د.ت</option>
+                      <option value="$">$</option>
+                    </select>
+                  </div>
+                  <div className="sm:col-span-6 space-y-1">
+                    <label className="text-[11px] font-bold text-slate-700 dark:text-slate-200">طريقة الحصول على كود الدفع (تظهر للطلاب)</label>
+                    <input
+                      type="text"
+                      maxLength={300}
+                      value={form.paymentHint}
+                      onChange={(e) => setForm({ ...form, paymentHint: e.target.value })}
+                      placeholder="مثال: تواصل عبر الدعم الفني أو فودافون كاش لاستلام الكود"
+                      className="w-full px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-500/40 bg-white dark:bg-[#081428] dark:text-white"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-[#081428]/80 p-3 space-y-2">
@@ -659,6 +738,10 @@ export function CourseCurriculumStudioDrawer({
     visibility: 'public',
     description: '',
     thumbnailUrl: '',
+    isPaid: false,
+    price: 0,
+    currency: 'ج.م',
+    paymentHint: '',
   });
   const [lessonDraft, setLessonDraft] = useState({
     unitId: '',
@@ -670,6 +753,7 @@ export function CourseCurriculumStudioDrawer({
     summary: '',
     flashcards: [] as Array<{ front: string; back: string }>,
     attachments: [] as LessonAttachmentItem[],
+    isFreePreview: false,
   });
   const [newUnitTitle, setNewUnitTitle] = useState('');
   const [editingUnitId, setEditingUnitId] = useState<string | null>(null);
@@ -701,6 +785,10 @@ export function CourseCurriculumStudioDrawer({
       visibility: course.visibility === 'private' ? 'private' : 'public',
       description: course.description || '',
       thumbnailUrl: course.thumbnailUrl || '',
+      isPaid: Boolean(course.isPaid),
+      price: Math.max(0, Number(course.price) || 0),
+      currency: String(course.currency || 'ج.م'),
+      paymentHint: String(course.paymentHint || ''),
     });
     if (initialLessonId) {
       for (const u of course.units || []) {
@@ -717,6 +805,7 @@ export function CourseCurriculumStudioDrawer({
             summary: match.summary || '',
             flashcards: Array.isArray(match.flashcards) ? match.flashcards : [],
             attachments: Array.isArray(match.attachments) ? match.attachments : [],
+            isFreePreview: Boolean(match.isFreePreview),
           });
           return;
         }
@@ -734,6 +823,7 @@ export function CourseCurriculumStudioDrawer({
         summary: '',
         flashcards: [],
         attachments: [],
+        isFreePreview: false,
       });
       return;
     }
@@ -790,6 +880,7 @@ export function CourseCurriculumStudioDrawer({
       summary: lesson.summary || '',
       flashcards: Array.isArray(lesson.flashcards) ? lesson.flashcards : [],
       attachments: Array.isArray(lesson.attachments) ? lesson.attachments : [],
+      isFreePreview: Boolean(lesson.isFreePreview),
     });
   };
 
@@ -806,6 +897,7 @@ export function CourseCurriculumStudioDrawer({
       summary: '',
       flashcards: [],
       attachments: [],
+      isFreePreview: false,
     });
   };
 
@@ -1103,6 +1195,7 @@ export function CourseCurriculumStudioDrawer({
             summary: lessonDraft.summary || '',
             flashcards: lessonDraft.flashcards || [],
             attachments: lessonDraft.attachments || [],
+            isFreePreview: Boolean(lessonDraft.isFreePreview),
           };
           nextCourse = {
             ...course,
@@ -1147,6 +1240,7 @@ export function CourseCurriculumStudioDrawer({
             summary: lessonDraft.summary || '',
             flashcards: lessonDraft.flashcards || [],
             attachments: lessonDraft.attachments || [],
+            isFreePreview: Boolean(lessonDraft.isFreePreview),
           };
           const cleanedUnits = (course.units || []).map((u: any) => {
             const existing = (u.lessons || []).find((l: any) => l.id === selection.lessonId);
@@ -1602,6 +1696,92 @@ export function CourseCurriculumStudioDrawer({
                   />
                 </div>
 
+                {/* Course Pricing & Payment Mode */}
+                <div className="rounded-xl border border-amber-300/70 dark:border-amber-500/35 bg-amber-50/45 dark:bg-amber-500/10 p-3.5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-bold text-[#0B1F3A] dark:text-amber-200">
+                      نظام الاشتراك والتسعير (مجاني / مدفوع)
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setCourseDraft({ ...courseDraft, isPaid: false, price: 0 })}
+                        className={`rounded-lg px-3 py-1.5 text-[11px] font-extrabold transition cursor-pointer ${
+                          !courseDraft.isPaid
+                            ? 'bg-emerald-600 text-white shadow-xs'
+                            : 'bg-white dark:bg-[#081428] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
+                        مجاني للجميع
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCourseDraft({
+                            ...courseDraft,
+                            isPaid: true,
+                            price: courseDraft.price || 150,
+                          })
+                        }
+                        className={`rounded-lg px-3 py-1.5 text-[11px] font-extrabold transition cursor-pointer ${
+                          courseDraft.isPaid
+                            ? 'bg-amber-500 text-slate-950 shadow-xs'
+                            : 'bg-white dark:bg-[#081428] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
+                        مدفوع بكود تفعيل
+                      </button>
+                    </div>
+                  </div>
+                  {courseDraft.isPaid && (
+                    <div className="grid sm:grid-cols-12 gap-2.5 pt-1">
+                      <div className="sm:col-span-3 space-y-1">
+                        <label className="text-[11px] font-bold text-slate-700 dark:text-slate-200">السعر</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={100000}
+                          value={courseDraft.price}
+                          onChange={(e) =>
+                            setCourseDraft({
+                              ...courseDraft,
+                              price: Math.max(0, Number(e.target.value) || 0),
+                            })
+                          }
+                          className="w-full px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-500/40 bg-white dark:bg-[#081428] dark:text-white font-bold"
+                        />
+                      </div>
+                      <div className="sm:col-span-3 space-y-1">
+                        <label className="text-[11px] font-bold text-slate-700 dark:text-slate-200">العملة</label>
+                        <select
+                          value={courseDraft.currency}
+                          onChange={(e) => setCourseDraft({ ...courseDraft, currency: e.target.value })}
+                          className="w-full px-2.5 py-2 rounded-xl border border-amber-200 dark:border-amber-500/40 bg-white dark:bg-[#081428] dark:text-white font-bold"
+                        >
+                          <option value="ج.م">ج.م</option>
+                          <option value="درهم">درهم</option>
+                          <option value="ر.س">ر.س</option>
+                          <option value="د.ت">د.ت</option>
+                          <option value="$">$</option>
+                        </select>
+                      </div>
+                      <div className="sm:col-span-6 space-y-1">
+                        <label className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                          تعليمات الحصول على الكود (تظهر للطلاب)
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={300}
+                          value={courseDraft.paymentHint}
+                          onChange={(e) => setCourseDraft({ ...courseDraft, paymentHint: e.target.value })}
+                          placeholder="مثال: تواصل عبر الدعم الفني أو واتساب لاستلام كود التفعيل"
+                          className="w-full px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-500/40 bg-white dark:bg-[#081428] dark:text-white"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
                 <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-[#081428]/80 p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="font-bold text-slate-700 dark:text-slate-200">صورة غلاف الكورس</div>
@@ -1912,6 +2092,28 @@ export function CourseCurriculumStudioDrawer({
                     </div>
                   )}
                 </div>
+
+                {/* Free Preview Toggle for Paid Courses */}
+                {Boolean(course.isPaid || courseDraft.isPaid) && (
+                  <label className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 dark:border-emerald-500/35 bg-emerald-50/50 dark:bg-emerald-500/10 px-3.5 py-2.5 cursor-pointer">
+                    <div>
+                      <div className="font-bold text-emerald-800 dark:text-emerald-200">
+                        إتاحة هذا الدرس كـ «معاينة مجانية»
+                      </div>
+                      <div className="text-[11px] text-emerald-700/80 dark:text-emerald-300/80">
+                        يستطيع الطالب مشاهدة هذا الدرس قبل شراء الكورس أو إدخال كود التفعيل.
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(lessonDraft.isFreePreview)}
+                      onChange={(e) =>
+                        setLessonDraft((p) => ({ ...p, isFreePreview: e.target.checked }))
+                      }
+                      className="h-4 w-4 accent-emerald-600 rounded shrink-0"
+                    />
+                  </label>
+                )}
 
                 {/* Files & Exams Attachments Section */}
                 <div className="rounded-xl border border-emerald-300/60 dark:border-emerald-700/50 bg-emerald-50/40 dark:bg-[#081428]/85 p-3.5 space-y-3">

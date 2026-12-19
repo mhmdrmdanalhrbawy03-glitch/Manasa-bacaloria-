@@ -162,6 +162,10 @@
         "enrolledUids": { "type": "array" },
         "ratingAvg": { "type": "number" },
         "ratingCount": { "type": "integer" },
+        "isPaid": { "type": "boolean" },
+        "price": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 16 },
+        "paymentHint": { "type": "string", "maxLength": 300 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

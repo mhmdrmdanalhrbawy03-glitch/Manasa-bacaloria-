@@ -155,10 +155,21 @@ export default function ProtectedVideoPlayer({
     side: 'center',
     timer: null,
   });
-  const suppressNextClickRef = useRef(false);
+  const suppressClickUntilRef = useRef(0);
+  const activeSeekZoneRef = useRef<{ side: 'left' | 'right'; expiresAt: number }>({
+    side: 'right',
+    expiresAt: 0,
+  });
 
   const onEndedRef = useRef(onEnded);
   onEndedRef.current = onEnded;
+  const onSpeedChangeRef = useRef(onSpeedChange);
+  onSpeedChangeRef.current = onSpeedChange;
+  const speedRef = useRef(1);
+  const isScrubbingRef = useRef(false);
+  const speedMenuOpenRef = useRef(false);
+  const showShortcutsRef = useRef(false);
+  const toggleFullscreenRef = useRef<() => void>(() => {});
 
   const videoEl = () => videoRefExternal?.current || internalVideoRef.current;
   const embedInfo = getVideoEmbedInfo(src);
@@ -210,6 +221,10 @@ export default function ProtectedVideoPlayer({
   durationRef.current = duration;
   loopARef.current = loopA;
   loopBRef.current = loopB;
+  speedRef.current = speed;
+  isScrubbingRef.current = isScrubbing;
+  speedMenuOpenRef.current = speedMenuOpen;
+  showShortcutsRef.current = showShortcuts;
 
   const [wmPos, setWmPos] = useState({ top: 14, right: 12 });
   const [clockLabel, setClockLabel] = useState(() =>
@@ -250,12 +265,18 @@ export default function ProtectedVideoPlayer({
       window.clearTimeout(idleTimerRef.current);
       idleTimerRef.current = null;
     }
-    if (isPlayingRef.current && !speedMenuOpen && !showShortcuts && !isScrubbing && !isHolding2xRef.current) {
+    if (
+      isPlayingRef.current &&
+      !speedMenuOpenRef.current &&
+      !showShortcutsRef.current &&
+      !isScrubbingRef.current &&
+      !isHolding2xRef.current
+    ) {
       idleTimerRef.current = window.setTimeout(() => {
         setControlsVisible(false);
-      }, 2500);
+      }, 2600);
     }
-  }, [speedMenuOpen, showShortcuts, isScrubbing]);
+  }, []);
 
   useEffect(() => {
     if (!isPlaying || speedMenuOpen || showShortcuts || isScrubbing) {
@@ -325,7 +346,7 @@ export default function ProtectedVideoPlayer({
     noticeTimerRef.current = window.setTimeout(() => setSecurityNotice(''), 2400);
   }, []);
 
-  // Press-and-hold 2x speed (YouTube-style!)
+  // Press-and-hold 2x speed (YouTube-style, never interrupts or destroys playback!)
   const startHold2xTimer = useCallback(() => {
     if (!hasCustomControls) return;
     if (hold2xTimerRef.current) window.clearTimeout(hold2xTimerRef.current);
@@ -333,12 +354,12 @@ export default function ProtectedVideoPlayer({
       hold2xTimerRef.current = null;
       if (!isPlayingRef.current) return;
       isHolding2xRef.current = true;
-      suppressNextClickRef.current = true;
-      baseSpeedRef.current = speed;
+      suppressClickUntilRef.current = Date.now() + 60000;
+      baseSpeedRef.current = speedRef.current;
       setIsHolding2x(true);
       applyPlaybackRate(2);
-    }, 260);
-  }, [hasCustomControls, speed, applyPlaybackRate]);
+    }, 290);
+  }, [hasCustomControls, applyPlaybackRate]);
 
   const stopHold2x = useCallback(() => {
     if (hold2xTimerRef.current) {
@@ -349,9 +370,7 @@ export default function ProtectedVideoPlayer({
       isHolding2xRef.current = false;
       setIsHolding2x(false);
       applyPlaybackRate(baseSpeedRef.current);
-      window.setTimeout(() => {
-        suppressNextClickRef.current = false;
-      }, 60);
+      suppressClickUntilRef.current = Date.now() + 280;
       revealControls();
     }
   }, [applyPlaybackRate, revealControls]);
@@ -500,9 +519,11 @@ export default function ProtectedVideoPlayer({
       ytPlayerRef.current = null;
       hostEl.innerHTML = '';
     };
-  }, [isYouTube, embedInfo.videoId, src, storageKey, ytRetryNonce, stopHold2x]);
+    // Mount strictly once per video URL — never tear down player on scrub/speed/UI toggles
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isYouTube, embedInfo.videoId, src, storageKey, ytRetryNonce]);
 
-  // Smooth YouTube clock & A-B loop & end-screen shield
+  // Smooth YouTube clock & A-B loop (never prematurely stops the video!)
   useEffect(() => {
     if (!isYouTube) return;
     const timer = window.setInterval(() => {
@@ -526,16 +547,7 @@ export default function ProtectedVideoPlayer({
           setCurrentTime(loopARef.current);
           return;
         }
-        if (dur > 3 && t >= dur - 0.7 && isPlayingRef.current) {
-          p.pauseVideo?.();
-          p.seekTo?.(Math.max(0, dur - 0.75), true);
-          setIsPlaying(false);
-          setIsEnded(true);
-          stopHold2x();
-          onEndedRef.current?.();
-          return;
-        }
-        if (!isScrubbing) {
+        if (!isScrubbingRef.current) {
           setCurrentTime(t);
         }
         if (storageKey && t > 1) {
@@ -546,9 +558,9 @@ export default function ProtectedVideoPlayer({
           }
         }
       }
-    }, 120);
+    }, 150);
     return () => window.clearInterval(timer);
-  }, [isYouTube, storageKey, isScrubbing, stopHold2x]);
+  }, [isYouTube, storageKey]);
 
   // Restore saved timestamp & disable any HTML5 textTracks
   useEffect(() => {
@@ -593,7 +605,7 @@ export default function ProtectedVideoPlayer({
     if (!isHolding2xRef.current) {
       applyPlaybackRate(speed);
     }
-    onSpeedChange?.(speed);
+    onSpeedChangeRef.current?.(speed);
   }, [speed, applyPlaybackRate]);
 
   useEffect(() => {
@@ -692,25 +704,43 @@ export default function ProtectedVideoPlayer({
     [isYouTube, seekTo, showSkipFlash, revealControls]
   );
 
-  // Unified YouTube-style pointer tap / double-tap seek / press-and-hold 2x handler
+  // Unified YouTube-style tap / double-tap / rapid multi-tap ±10s seek handler
   const handleStageTap = useCallback(
     (clientX: number, rect: DOMRect) => {
-      if (suppressNextClickRef.current) return;
-      const relX = (clientX - rect.left) / Math.max(1, rect.width);
-      const side: 'left' | 'center' | 'right' = relX < 0.32 ? 'left' : relX > 0.68 ? 'right' : 'center';
       const now = Date.now();
+      if (now < suppressClickUntilRef.current) return;
+      const relX = (clientX - rect.left) / Math.max(1, rect.width);
+      const side: 'left' | 'center' | 'right' = relX < 0.35 ? 'left' : relX > 0.65 ? 'right' : 'center';
       const prev = clickTapRef.current;
 
-      if (prev.timer && now - prev.time < 250 && prev.side === side) {
+      // Rapid multi-tap continuation (YouTube style: +10s -> +20s -> +30s with zero pausing!)
+      if (
+        (side === 'left' || side === 'right') &&
+        activeSeekZoneRef.current.side === side &&
+        now < activeSeekZoneRef.current.expiresAt
+      ) {
+        if (prev.timer) {
+          window.clearTimeout(prev.timer);
+          clickTapRef.current.timer = null;
+        }
+        activeSeekZoneRef.current = { side, expiresAt: now + 850 };
+        seekBy(side === 'left' ? -10 : 10);
+        return;
+      }
+
+      // Second tap completes a double-tap
+      if (prev.timer && now - prev.time < 320 && prev.side === side) {
         window.clearTimeout(prev.timer);
         clickTapRef.current.timer = null;
         clickTapRef.current.time = 0;
         if (side === 'left') {
+          activeSeekZoneRef.current = { side: 'left', expiresAt: now + 850 };
           seekBy(-10);
         } else if (side === 'right') {
+          activeSeekZoneRef.current = { side: 'right', expiresAt: now + 850 };
           seekBy(10);
         } else {
-          toggleFullscreen();
+          toggleFullscreenRef.current();
         }
         return;
       }
@@ -725,7 +755,7 @@ export default function ProtectedVideoPlayer({
           if (!isHolding2xRef.current) {
             togglePlay(true);
           }
-        }, 220),
+        }, 250),
       };
     },
     [seekBy, togglePlay]
@@ -815,6 +845,7 @@ export default function ProtectedVideoPlayer({
       triggerNotice(theaterMode ? 'تم تصغير وضع العرض.' : 'تم تكبير وضع المسرح.');
     }
   };
+  toggleFullscreenRef.current = toggleFullscreen;
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const tag = (e.target as HTMLElement)?.tagName;
@@ -989,13 +1020,13 @@ export default function ProtectedVideoPlayer({
               className="absolute inset-0 z-10 cursor-pointer bg-transparent touch-manipulation"
             />
 
-            {/* Sleek Cinema Curtain when pre-play, paused, loading, or ended */}
-            {(!isPlaying || isEnded || !ytReady) && (
+            {/* YouTube-style overlay: opaque only before first play / loading / ended; translucent when paused so the video frame stays visible! */}
+            {(!hasStartedOnce || isEnded || !ytReady || ytInitFailed) ? (
               <div
                 dir="rtl"
                 onClick={(e) => {
                   if (ytReady && !ytInitFailed) {
-                    togglePlay(true);
+                    handleStageTap(e.clientX, e.currentTarget.getBoundingClientRect());
                   } else {
                     e.stopPropagation();
                   }
@@ -1063,15 +1094,32 @@ export default function ProtectedVideoPlayer({
                       <span className="text-xs text-slate-300 font-medium">
                         {isEnded
                           ? 'انتهى الدرس · اضغط للإعادة'
-                          : hasStartedOnce
-                            ? `متوقف عند ${formatClock(currentTime)} · اضغط مطولاً أثناء التشغيل لتسريع 2x`
-                            : 'اضغط للتشغيل · اضغط مطولاً لتسريع 2x'}
+                          : 'اضغط للتشغيل · ضغطتان للتقديم/التراجع · ضغط مطول لتسريع 2x'}
                       </span>
                     </>
                   )}
                 </div>
               </div>
-            )}
+            ) : !isPlaying ? (
+              <div
+                onClick={(e) => {
+                  handleStageTap(e.clientX, e.currentTarget.getBoundingClientRect());
+                }}
+                className="absolute inset-0 z-[15] flex items-center justify-center bg-black/20 cursor-pointer touch-manipulation"
+              >
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    togglePlay(true);
+                  }}
+                  aria-label="متابعة التشغيل"
+                  className="flex h-14 w-14 items-center justify-center rounded-full bg-white/95 text-slate-950 shadow-2xl transition-transform hover:scale-105 active:scale-95 cursor-pointer"
+                >
+                  <Play className="h-6 w-6 fill-current translate-x-[1px]" />
+                </button>
+              </div>
+            ) : null}
 
             {isPlaying && isBuffering && (
               <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
@@ -1163,8 +1211,8 @@ export default function ProtectedVideoPlayer({
 
             {!isPlaying && (
               <div
-                onClick={() => togglePlay(true)}
-                className="absolute inset-0 z-10 flex items-center justify-center bg-[#050C1A]/45 cursor-pointer"
+                onClick={(e) => handleStageTap(e.clientX, e.currentTarget.getBoundingClientRect())}
+                className="absolute inset-0 z-10 flex items-center justify-center bg-black/25 cursor-pointer touch-manipulation"
               >
                 <button
                   type="button"
@@ -1173,7 +1221,7 @@ export default function ProtectedVideoPlayer({
                     togglePlay(true);
                   }}
                   aria-label="تشغيل الفيديو"
-                  className="flex h-16 w-16 items-center justify-center rounded-full bg-white text-slate-950 shadow-2xl transition-transform hover:scale-105 active:scale-95 cursor-pointer"
+                  className="flex h-16 w-16 items-center justify-center rounded-full bg-white/95 text-slate-950 shadow-2xl transition-transform hover:scale-105 active:scale-95 cursor-pointer"
                 >
                   {isEnded ? (
                     <RotateCcw className="h-7 w-7" />
@@ -1221,21 +1269,27 @@ export default function ProtectedVideoPlayer({
           </div>
         )}
 
-        {/* Double-tap / Skip Feedback Indicator */}
+        {/* YouTube-style Double-Tap / Multi-Tap Curved Side Ripple Feedback */}
         {skipFeedback && (
           <div
             key={skipFeedback.nonce}
             dir="rtl"
-            className={`pointer-events-none absolute top-1/2 -translate-y-1/2 z-30 flex items-center gap-1.5 rounded-full bg-black/75 border border-white/15 px-4 py-2 text-xs font-extrabold text-white shadow-lg ${
-              skipFeedback.side === 'left' ? 'left-6' : 'right-6'
+            className={`pointer-events-none absolute inset-y-0 z-30 flex w-[38%] flex-col items-center justify-center gap-1.5 bg-white/15 transition-opacity ${
+              skipFeedback.side === 'left'
+                ? 'left-0 rounded-r-full'
+                : 'right-0 rounded-l-full'
             }`}
           >
-            {skipFeedback.side === 'left' ? (
-              <Rewind className="w-3.5 h-3.5 text-sky-300" />
-            ) : (
-              <FastForward className="w-3.5 h-3.5 text-sky-300" />
-            )}
-            <span className="tabular-nums">{skipFeedback.label}</span>
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-black/55 text-white shadow-lg">
+              {skipFeedback.side === 'left' ? (
+                <Rewind className="w-5 h-5 text-sky-300 fill-sky-300/40" />
+              ) : (
+                <FastForward className="w-5 h-5 text-sky-300 fill-sky-300/40" />
+              )}
+            </div>
+            <span className="rounded-full bg-black/65 px-3 py-0.5 text-xs font-extrabold text-white tabular-nums shadow">
+              {skipFeedback.label}
+            </span>
           </div>
         )}
 
