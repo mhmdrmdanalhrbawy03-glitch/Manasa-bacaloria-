@@ -2733,6 +2733,663 @@ router.post('/education/rate-lesson', requireAuth, communityWriteLimiter, (req: 
   res.json({ ok: true, course });
 });
 
+// ==================== LIVE CLASSES & ATTENDANCE ====================
+
+const ALLOWED_LIVE_PLATFORMS = ['Zoom', 'Google Meet', 'YouTube Live', 'Microsoft Teams', 'بث مباشر'];
+const ALLOWED_LIVE_STATUSES = ['scheduled', 'live', 'ended'];
+
+router.get('/education/live-classes', requireAuth, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const uid = req.user!.uid;
+  const isStaff = isStaffModerator(req.user);
+  db.liveClasses = Array.isArray(db.liveClasses) ? db.liveClasses : [];
+  db.attendance = Array.isArray(db.attendance) ? db.attendance : [];
+
+  const statusRank: Record<string, number> = { live: 0, scheduled: 1, ended: 2 };
+  const classes = [...db.liveClasses]
+    .sort((a: any, b: any) => {
+      const ra = statusRank[a.status] ?? 1;
+      const rb = statusRank[b.status] ?? 1;
+      if (ra !== rb) return ra - rb;
+      const ta = new Date(a.scheduledAt || a.createdAt || 0).getTime();
+      const tb = new Date(b.scheduledAt || b.createdAt || 0).getTime();
+      return a.status === 'ended' ? tb - ta : ta - tb;
+    })
+    .map((lc: any) => {
+      const records = db.attendance.filter((att: any) => att.liveClassId === lc.id);
+      const myAttended = records.some((att: any) => att.userId === uid);
+      return {
+        id: lc.id,
+        title: lc.title,
+        subject: lc.subject || 'عام',
+        courseId: lc.courseId || '',
+        courseTitle: lc.courseTitle || '',
+        bacTrack: lc.bacTrack || 'جميع المسالك',
+        teacherName: lc.teacherName || 'المعلم',
+        platform: lc.platform || 'Zoom',
+        meetingUrl: lc.meetingUrl || '',
+        recordingUrl: lc.recordingUrl || '',
+        scheduledAt: lc.scheduledAt,
+        durationMin: Number(lc.durationMin) || 60,
+        status: ALLOWED_LIVE_STATUSES.includes(lc.status) ? lc.status : 'scheduled',
+        notes: lc.notes || '',
+        createdByUid: lc.createdByUid,
+        createdAt: lc.createdAt,
+        updatedAt: lc.updatedAt,
+        attendeesCount: records.length,
+        myAttended,
+        ...(isStaff ? { attendees: records.slice(0, 200) } : {}),
+      };
+    });
+
+  const myAttendanceCount = db.attendance.filter((att: any) => att.userId === uid).length;
+  res.json({ liveClasses: classes, myAttendanceCount });
+});
+
+router.post('/education/live-classes', requireStaff, (req: AuthenticatedRequest, res) => {
+  const {
+    title,
+    subject,
+    courseId,
+    bacTrack,
+    teacherName,
+    platform,
+    meetingUrl,
+    recordingUrl,
+    scheduledAt,
+    durationMin,
+    status,
+    notes,
+    notifyStudents,
+  } = req.body || {};
+
+  const cleanTitle = String(title || '').trim().slice(0, 160);
+  if (cleanTitle.length < 2) {
+    res.status(400).json({ error: 'يرجى إدخال عنوان الحصة المباشرة.' });
+    return;
+  }
+
+  const rawMeetingUrl = String(meetingUrl || '').trim();
+  const safeMeetingUrl = rawMeetingUrl ? validateSafeExternalUrl(rawMeetingUrl, false) : '';
+  if (rawMeetingUrl && !safeMeetingUrl) {
+    res.status(400).json({ error: 'رابط الحصة المباشرة غير صالح أو غير آمن (استخدم رابط https صحيح).' });
+    return;
+  }
+
+  const rawRecordingUrl = String(recordingUrl || '').trim();
+  const safeRecordingUrl = rawRecordingUrl ? validateSafeExternalUrl(rawRecordingUrl, false) : '';
+  if (rawRecordingUrl && !safeRecordingUrl) {
+    res.status(400).json({ error: 'رابط تسجيل الحصة غير صالح أو غير آمن.' });
+    return;
+  }
+
+  const schedDate = new Date(scheduledAt || Date.now() + 60 * 60 * 1000);
+  if (!Number.isFinite(schedDate.getTime())) {
+    res.status(400).json({ error: 'موعد الحصة المباشرة غير صالح.' });
+    return;
+  }
+
+  const db = getDB();
+  db.liveClasses = Array.isArray(db.liveClasses) ? db.liveClasses : [];
+  const linkedCourse = courseId ? db.courses.find((c: any) => c.id === String(courseId)) : null;
+  const now = new Date().toISOString();
+  const nextStatus = ALLOWED_LIVE_STATUSES.includes(status) ? status : 'scheduled';
+  const entry = {
+    id: `live_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+    title: cleanTitle,
+    subject: String(subject || linkedCourse?.subject || 'عام').trim().slice(0, 80),
+    courseId: linkedCourse ? linkedCourse.id : '',
+    courseTitle: linkedCourse ? String(linkedCourse.title || '').slice(0, 140) : '',
+    bacTrack: String(bacTrack || linkedCourse?.bacTrack || 'جميع المسالك').trim().slice(0, 80),
+    teacherName: String(teacherName || req.user!.displayName || 'المعلم').trim().slice(0, 80),
+    platform: ALLOWED_LIVE_PLATFORMS.includes(platform) ? platform : 'Zoom',
+    meetingUrl: safeMeetingUrl || '',
+    recordingUrl: safeRecordingUrl || '',
+    scheduledAt: schedDate.toISOString(),
+    durationMin: Math.max(10, Math.min(360, Math.trunc(Number(durationMin) || 60))),
+    status: nextStatus,
+    notes: String(notes || '').trim().slice(0, 600),
+    createdByUid: req.user!.uid,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  db.liveClasses.unshift(entry);
+  if (db.liveClasses.length > 300) db.liveClasses = db.liveClasses.slice(0, 300);
+
+  if (notifyStudents) {
+    db.notifications = Array.isArray(db.notifications) ? db.notifications : [];
+    const recipients = Object.values(db.users)
+      .filter((u) => !u.isSuspended && u.uid !== req.user!.uid)
+      .slice(0, 150);
+    for (const u of recipients) {
+      db.notifications.unshift({
+        id: `notif_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+        recipientUid: u.uid,
+        title: nextStatus === 'live' ? `بث مباشر الآن: ${entry.title}` : `حصة مباشرة قادمة: ${entry.title}`,
+        body: `${entry.teacherName} · ${entry.subject} · ${entry.platform}`,
+        category: 'education',
+        priority: nextStatus === 'live' ? 'urgent' : 'important',
+        linkSection: 'education',
+        senderName: entry.teacherName,
+        isRead: false,
+        createdAt: now,
+      });
+    }
+    if (db.notifications.length > 3000) db.notifications = db.notifications.slice(0, 3000);
+  }
+
+  appendAuditLog({
+    actorUid: req.user!.uid,
+    actorAiId: req.user!.aiId,
+    actorName: req.user!.displayName,
+    action: 'جدولة حصة مباشرة',
+    targetType: 'live_class',
+    targetId: entry.id,
+    details: `${entry.title} (${entry.platform})`,
+  });
+
+  saveDB(db);
+  res.status(201).json({ liveClass: { ...entry, attendeesCount: 0, myAttended: false, attendees: [] } });
+});
+
+router.patch('/education/live-classes/:id', requireStaff, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  db.liveClasses = Array.isArray(db.liveClasses) ? db.liveClasses : [];
+  const lc = db.liveClasses.find((item: any) => item.id === req.params.id);
+  if (!lc) {
+    res.status(404).json({ error: 'الحصة المباشرة غير موجودة.' });
+    return;
+  }
+
+  const {
+    title,
+    subject,
+    bacTrack,
+    teacherName,
+    platform,
+    meetingUrl,
+    recordingUrl,
+    scheduledAt,
+    durationMin,
+    status,
+    notes,
+  } = req.body || {};
+
+  if (typeof title === 'string' && title.trim().length >= 2) lc.title = title.trim().slice(0, 160);
+  if (typeof subject === 'string' && subject.trim()) lc.subject = subject.trim().slice(0, 80);
+  if (typeof bacTrack === 'string' && bacTrack.trim()) lc.bacTrack = bacTrack.trim().slice(0, 80);
+  if (typeof teacherName === 'string' && teacherName.trim()) lc.teacherName = teacherName.trim().slice(0, 80);
+  if (ALLOWED_LIVE_PLATFORMS.includes(platform)) lc.platform = platform;
+  if (ALLOWED_LIVE_STATUSES.includes(status)) lc.status = status;
+  if (typeof notes === 'string') lc.notes = notes.trim().slice(0, 600);
+  if (durationMin !== undefined) lc.durationMin = Math.max(10, Math.min(360, Math.trunc(Number(durationMin) || 60)));
+
+  if (meetingUrl !== undefined) {
+    const raw = String(meetingUrl || '').trim();
+    const safe = raw ? validateSafeExternalUrl(raw, false) : '';
+    if (raw && !safe) {
+      res.status(400).json({ error: 'رابط الحصة المباشرة غير صالح.' });
+      return;
+    }
+    lc.meetingUrl = safe || '';
+  }
+
+  if (recordingUrl !== undefined) {
+    const raw = String(recordingUrl || '').trim();
+    const safe = raw ? validateSafeExternalUrl(raw, false) : '';
+    if (raw && !safe) {
+      res.status(400).json({ error: 'رابط التسجيل غير صالح.' });
+      return;
+    }
+    lc.recordingUrl = safe || '';
+  }
+
+  if (scheduledAt) {
+    const d = new Date(scheduledAt);
+    if (Number.isFinite(d.getTime())) lc.scheduledAt = d.toISOString();
+  }
+
+  lc.updatedAt = new Date().toISOString();
+  saveDB(db);
+  res.json({ liveClass: lc });
+});
+
+router.delete('/education/live-classes/:id', requireStaff, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  db.liveClasses = Array.isArray(db.liveClasses) ? db.liveClasses : [];
+  db.attendance = Array.isArray(db.attendance) ? db.attendance : [];
+  const idx = db.liveClasses.findIndex((item: any) => item.id === req.params.id);
+  if (idx < 0) {
+    res.status(404).json({ error: 'الحصة المباشرة غير موجودة.' });
+    return;
+  }
+  const [removed] = db.liveClasses.splice(idx, 1);
+  db.attendance = db.attendance.filter((a: any) => a.liveClassId !== removed.id);
+  saveDB(db);
+  res.json({ deleted: true, id: removed.id });
+});
+
+router.post('/education/live-classes/:id/attend', requireAuth, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  db.liveClasses = Array.isArray(db.liveClasses) ? db.liveClasses : [];
+  db.attendance = Array.isArray(db.attendance) ? db.attendance : [];
+  const lc = db.liveClasses.find((item: any) => item.id === req.params.id);
+  if (!lc) {
+    res.status(404).json({ error: 'الحصة المباشرة غير موجودة.' });
+    return;
+  }
+  const uid = req.user!.uid;
+  const existing = db.attendance.find((a: any) => a.liveClassId === lc.id && a.userId === uid);
+  let awardedPoints = 0;
+  let userPoints = db.users[uid]?.points ?? req.user!.points;
+  let userLevel = db.users[uid]?.level ?? req.user!.level;
+
+  if (!existing) {
+    const rec = {
+      id: `attd_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+      liveClassId: lc.id,
+      liveClassTitle: lc.title,
+      subject: lc.subject || 'عام',
+      userId: uid,
+      userName: req.user!.displayName,
+      userAiId: req.user!.aiId,
+      bacTrack: req.user!.bacTrack || 'الثانية باكالوريا',
+      attendedAt: new Date().toISOString(),
+    };
+    db.attendance.unshift(rec);
+    if (db.attendance.length > 5000) db.attendance = db.attendance.slice(0, 5000);
+    const u = db.users[uid];
+    if (u) {
+      u.points += 10;
+      u.level = Math.max(1, Math.floor(u.points / 150) + 1);
+      awardedPoints = 10;
+      userPoints = u.points;
+      userLevel = u.level;
+    }
+    saveDB(db);
+  }
+
+  const attendeesCount = db.attendance.filter((a: any) => a.liveClassId === lc.id).length;
+  res.json({
+    ok: true,
+    alreadyAttended: Boolean(existing),
+    awardedPoints,
+    points: userPoints,
+    level: userLevel,
+    attendeesCount,
+    meetingUrl: lc.meetingUrl || '',
+    recordingUrl: lc.recordingUrl || '',
+  });
+});
+
+// ==================== LESSON Q&A («اسأل المعلم») ====================
+
+router.get('/education/lessons/:lessonId/questions', requireAuth, (req: AuthenticatedRequest, res) => {
+  const lessonId = String(req.params.lessonId || '').trim();
+  const courseId = String(req.query.courseId || '').trim();
+  const db = getDB();
+  const isStaff = isStaffModerator(req.user);
+  const u = db.users[req.user!.uid];
+
+  if (courseId) {
+    const course = db.courses.find((c: any) => c.id === courseId);
+    if (course && !userHasCourseAccess(u, course, isStaff)) {
+      res.status(403).json({ error: 'اشترك في الكورس أولاً للاطلاع على أسئلة الدرس.' });
+      return;
+    }
+  }
+
+  db.lessonQuestions = Array.isArray(db.lessonQuestions) ? db.lessonQuestions : [];
+  const items = db.lessonQuestions
+    .filter((q) => q.lessonId === lessonId && (!courseId || q.courseId === courseId))
+    .sort((a, b) => {
+      const aResolved = a.isResolved ? 1 : 0;
+      const bResolved = b.isResolved ? 1 : 0;
+      if (aResolved !== bResolved) return aResolved - bResolved;
+      const upDiff = (b.upvotes?.length || 0) - (a.upvotes?.length || 0);
+      if (upDiff !== 0) return upDiff;
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+
+  res.json({ questions: items });
+});
+
+router.post('/education/lessons/:lessonId/questions', requireAuth, communityWriteLimiter, (req: AuthenticatedRequest, res) => {
+  const lessonId = String(req.params.lessonId || '').trim().slice(0, 128);
+  const courseId = String(req.body?.courseId || '').trim().slice(0, 128);
+  const text = String(req.body?.text || '').trim().slice(0, 1500);
+  const rawTs = req.body?.timestampSec;
+  const timestampSec =
+    rawTs !== undefined && rawTs !== null && Number.isFinite(Number(rawTs)) && Number(rawTs) >= 0
+      ? Math.min(86400, Math.floor(Number(rawTs)))
+      : undefined;
+
+  if (!lessonId || !courseId || text.length < 3) {
+    res.status(400).json({ error: 'اكتب سؤالك بوضوح (3 أحرف على الأقل).' });
+    return;
+  }
+
+  const db = getDB();
+  const course = db.courses.find((c: any) => c.id === courseId);
+  if (!course) {
+    res.status(404).json({ error: 'الكورس غير موجود.' });
+    return;
+  }
+  const isStaff = isStaffModerator(req.user);
+  const u = db.users[req.user!.uid];
+  if (!userHasCourseAccess(u, course, isStaff)) {
+    res.status(403).json({ error: 'يجب الاشتراك في الكورس لطرح أسئلة على هذا الدرس.' });
+    return;
+  }
+
+  let lessonTitle = String(req.body?.lessonTitle || 'درس').slice(0, 140);
+  for (const unit of course.units || []) {
+    const found = (unit.lessons || []).find((l: any) => l.id === lessonId);
+    if (found) {
+      lessonTitle = String(found.title || lessonTitle).slice(0, 140);
+      break;
+    }
+  }
+
+  db.lessonQuestions = Array.isArray(db.lessonQuestions) ? db.lessonQuestions : [];
+  const now = new Date().toISOString();
+  const question = {
+    id: `lqa_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+    courseId,
+    lessonId,
+    lessonTitle,
+    authorUid: req.user!.uid,
+    authorName: req.user!.displayName,
+    authorAiId: req.user!.aiId,
+    text,
+    ...(timestampSec !== undefined ? { timestampSec } : {}),
+    upvotes: [],
+    isResolved: false,
+    replies: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  db.lessonQuestions.unshift(question);
+  if (db.lessonQuestions.length > 3000) db.lessonQuestions = db.lessonQuestions.slice(0, 3000);
+
+  if (course.authorUid && course.authorUid !== req.user!.uid) {
+    db.notifications = Array.isArray(db.notifications) ? db.notifications : [];
+    db.notifications.unshift({
+      id: `notif_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+      recipientUid: course.authorUid,
+      title: `سؤال جديد في درس: ${lessonTitle}`,
+      body: `${req.user!.displayName}: ${text.slice(0, 140)}`,
+      category: 'education',
+      priority: 'normal',
+      linkSection: 'education',
+      linkTargetId: courseId,
+      senderName: req.user!.displayName,
+      isRead: false,
+      createdAt: now,
+    });
+  }
+
+  saveDB(db);
+  res.status(201).json({ question });
+});
+
+router.post('/education/lessons/:lessonId/questions/:qId/reply', requireAuth, communityWriteLimiter, (req: AuthenticatedRequest, res) => {
+  const { qId } = req.params;
+  const text = String(req.body?.text || '').trim().slice(0, 1500);
+  if (text.length < 2) {
+    res.status(400).json({ error: 'نص الرد مطلوب.' });
+    return;
+  }
+  const db = getDB();
+  db.lessonQuestions = Array.isArray(db.lessonQuestions) ? db.lessonQuestions : [];
+  const q = db.lessonQuestions.find((item) => item.id === qId);
+  if (!q) {
+    res.status(404).json({ error: 'السؤال غير موجود.' });
+    return;
+  }
+  const course = db.courses.find((c: any) => c.id === q.courseId);
+  const isStaff = isStaffModerator(req.user) || Boolean(req.user!.isTeacher) || Boolean(course && course.authorUid === req.user!.uid);
+  const u = db.users[req.user!.uid];
+  if (course && !userHasCourseAccess(u, course, isStaff)) {
+    res.status(403).json({ error: 'لا تملك صلاحية الرد على هذا الدرس.' });
+    return;
+  }
+  if (q.replies.length >= 100) {
+    res.status(400).json({ error: 'وصل السؤال للحد الأقصى للردود.' });
+    return;
+  }
+
+  const now = new Date().toISOString();
+  const reply = {
+    id: `lqar_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+    authorUid: req.user!.uid,
+    authorName: req.user!.displayName,
+    authorAiId: req.user!.aiId,
+    authorRoleName: isStaff ? (req.user!.roleName || 'المعلم / الإدارة') : undefined,
+    isTeacherReply: isStaff,
+    text,
+    createdAt: now,
+  };
+  q.replies.push(reply);
+  if (isStaff && req.body?.markResolved !== false) {
+    q.isResolved = true;
+  }
+  q.updatedAt = now;
+
+  if (q.authorUid !== req.user!.uid) {
+    db.notifications = Array.isArray(db.notifications) ? db.notifications : [];
+    db.notifications.unshift({
+      id: `notif_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+      recipientUid: q.authorUid,
+      title: isStaff ? `رد المعلم على سؤالك في: ${q.lessonTitle}` : `رد جديد على سؤالك في: ${q.lessonTitle}`,
+      body: `${req.user!.displayName}: ${text.slice(0, 140)}`,
+      category: 'education',
+      priority: isStaff ? 'important' : 'normal',
+      linkSection: 'education',
+      linkTargetId: q.courseId,
+      senderName: req.user!.displayName,
+      isRead: false,
+      createdAt: now,
+    });
+  }
+
+  saveDB(db);
+  res.status(201).json({ question: q });
+});
+
+router.post('/education/lessons/:lessonId/questions/:qId/upvote', requireAuth, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  db.lessonQuestions = Array.isArray(db.lessonQuestions) ? db.lessonQuestions : [];
+  const q = db.lessonQuestions.find((item) => item.id === req.params.qId);
+  if (!q) {
+    res.status(404).json({ error: 'السؤال غير موجود.' });
+    return;
+  }
+  q.upvotes = Array.isArray(q.upvotes) ? q.upvotes : [];
+  const idx = q.upvotes.indexOf(req.user!.uid);
+  if (idx >= 0) q.upvotes.splice(idx, 1);
+  else q.upvotes.push(req.user!.uid);
+  saveDB(db);
+  res.json({ question: q });
+});
+
+router.patch('/education/lessons/:lessonId/questions/:qId/resolve', requireAuth, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  db.lessonQuestions = Array.isArray(db.lessonQuestions) ? db.lessonQuestions : [];
+  const q = db.lessonQuestions.find((item) => item.id === req.params.qId);
+  if (!q) {
+    res.status(404).json({ error: 'السؤال غير موجود.' });
+    return;
+  }
+  const isStaff = isStaffModerator(req.user) || Boolean(req.user!.isTeacher);
+  if (q.authorUid !== req.user!.uid && !isStaff) {
+    res.status(403).json({ error: 'يمكن لصاحب السؤال أو المعلم فقط تغيير حالة الإجابة.' });
+    return;
+  }
+  q.isResolved = typeof req.body?.isResolved === 'boolean' ? req.body.isResolved : !q.isResolved;
+  q.updatedAt = new Date().toISOString();
+  saveDB(db);
+  res.json({ question: q });
+});
+
+router.delete('/education/lessons/:lessonId/questions/:qId', requireAuth, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  db.lessonQuestions = Array.isArray(db.lessonQuestions) ? db.lessonQuestions : [];
+  const idx = db.lessonQuestions.findIndex((item) => item.id === req.params.qId);
+  if (idx < 0) {
+    res.status(404).json({ error: 'السؤال غير موجود.' });
+    return;
+  }
+  const target = db.lessonQuestions[idx];
+  const isStaff = isStaffModerator(req.user);
+  if (target.authorUid !== req.user!.uid && !isStaff) {
+    res.status(403).json({ error: 'يمكن لصاحب السؤال أو الإدارة فقط حذفه.' });
+    return;
+  }
+  db.lessonQuestions.splice(idx, 1);
+  saveDB(db);
+  res.json({ deleted: true, id: target.id });
+});
+
+// ==================== HONOR ROLL, STUDENT TRACKING & PARENT REPORT ====================
+
+function buildStudentMetrics(db: ReturnType<typeof getDB>, u: ServerUser) {
+  const watchedLessons = Array.isArray(u.completedLessons) ? u.completedLessons.length : 0;
+  const attendanceRecords = (Array.isArray(db.attendance) ? db.attendance : []).filter((a: any) => a.userId === u.uid);
+  const attempts = (Array.isArray(db.examAttempts) ? db.examAttempts : []).filter((a: any) => a.userId === u.uid);
+  const gradedAttempts = attempts.filter((a: any) => Number(a.maxScore) > 0);
+  const examAvgPct =
+    gradedAttempts.length > 0
+      ? Math.round(
+          gradedAttempts.reduce((acc: number, a: any) => acc + (Number(a.score) / Math.max(1, Number(a.maxScore))) * 100, 0) /
+            gradedAttempts.length
+        )
+      : null;
+  const submissions = (Array.isArray(db.submissions) ? db.submissions : []).filter((s: any) => s.studentUid === u.uid);
+  const gradedSubmissions = submissions.filter((s: any) => s.status === 'graded').length;
+  const certsCount = (Array.isArray(db.certificates) ? db.certificates : []).filter((c: any) => c.userId === u.uid).length;
+  const unlockedCount = Array.isArray(u.unlockedCourseIds) ? u.unlockedCourseIds.length : 0;
+
+  return {
+    uid: u.uid,
+    displayName: u.displayName,
+    aiId: u.aiId,
+    bacTrack: u.bacTrack || 'الثانية باكالوريا',
+    avatarUrl: u.avatarUrl || '',
+    points: Number(u.points) || 0,
+    level: Number(u.level) || 1,
+    studyMinutes: Number(u.studyMinutes) || 0,
+    watchedLessons,
+    attendanceCount: attendanceRecords.length,
+    examsCount: attempts.length,
+    examAvgPct,
+    submissionsCount: submissions.length,
+    gradedSubmissions,
+    certificatesCount: certsCount,
+    unlockedCoursesCount: unlockedCount,
+    unlockedAllCourses: getUserActiveAllPass(u),
+    badges: Array.isArray(u.badges) ? u.badges.slice(0, 6) : [],
+    updatedAt: u.updatedAt,
+  };
+}
+
+router.get('/education/honor-roll', requireAuth, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const uid = req.user!.uid;
+  const rankedUsers = Object.values(db.users)
+    .filter((u) => !u.isSuspended)
+    .sort((a, b) => (Number(b.points) || 0) - (Number(a.points) || 0));
+
+  const myRank = rankedUsers.findIndex((u) => u.uid === uid) + 1;
+  const topStudents = rankedUsers.slice(0, 12).map((u, idx) => ({
+    rank: idx + 1,
+    uid: u.uid,
+    displayName: u.privacyLevel === 'private' && u.uid !== uid && !isStaffModerator(req.user)
+      ? 'طالب متميز'
+      : u.displayName,
+    aiId: u.aiId,
+    bacTrack: u.bacTrack || 'الثانية باكالوريا',
+    avatarUrl: u.privacyLevel === 'private' && u.uid !== uid ? '' : (u.avatarUrl || ''),
+    points: Number(u.points) || 0,
+    level: Number(u.level) || 1,
+    watchedLessons: Array.isArray(u.completedLessons) ? u.completedLessons.length : 0,
+    badges: Array.isArray(u.badges) ? u.badges.slice(0, 3) : [],
+  }));
+
+  const meUser = db.users[uid];
+  const myReport = meUser ? { ...buildStudentMetrics(db, meUser), rank: myRank || 1, totalStudents: rankedUsers.length } : null;
+  res.json({ topStudents, myReport, totalStudents: rankedUsers.length });
+});
+
+router.get('/education/students/tracking', requireStaff, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const students = Object.values(db.users)
+    .sort((a, b) => (Number(b.points) || 0) - (Number(a.points) || 0))
+    .slice(0, 300)
+    .map((u) => ({
+      ...buildStudentMetrics(db, u),
+      tier: u.tier,
+      isTeacher: Boolean(u.isTeacher),
+      isSuspended: Boolean(u.isSuspended),
+    }));
+
+  const activeStudents = students.filter((s) => !s.isSuspended);
+  const avgAttendance =
+    activeStudents.length > 0
+      ? Number((activeStudents.reduce((acc, s) => acc + s.attendanceCount, 0) / activeStudents.length).toFixed(1))
+      : 0;
+  const studentsWithExams = activeStudents.filter((s) => s.examAvgPct !== null);
+  const avgExamScore =
+    studentsWithExams.length > 0
+      ? Math.round(studentsWithExams.reduce((acc, s) => acc + (s.examAvgPct || 0), 0) / studentsWithExams.length)
+      : null;
+
+  res.json({
+    students,
+    summary: {
+      totalStudents: activeStudents.length,
+      avgAttendance,
+      avgExamScore,
+      totalWatchedLessons: activeStudents.reduce((acc, s) => acc + s.watchedLessons, 0),
+    },
+  });
+});
+
+router.post('/education/students/:uid/notify', requireStaff, communityWriteLimiter, (req: AuthenticatedRequest, res) => {
+  const targetUid = String(req.params.uid || '').trim();
+  const title = String(req.body?.title || 'رسالة متابعة من المعلم').trim().slice(0, 140);
+  const body = String(req.body?.body || '').trim().slice(0, 600);
+  const priority = ['normal', 'important', 'urgent'].includes(req.body?.priority) ? req.body.priority : 'important';
+  if (!body) {
+    res.status(400).json({ error: 'يرجى كتابة نص الرسالة أو التنبيه.' });
+    return;
+  }
+  const db = getDB();
+  const target = db.users[targetUid];
+  if (!target) {
+    res.status(404).json({ error: 'الطالب غير موجود.' });
+    return;
+  }
+  db.notifications = Array.isArray(db.notifications) ? db.notifications : [];
+  db.notifications.unshift({
+    id: `notif_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+    recipientUid: targetUid,
+    title,
+    body,
+    category: 'education',
+    priority,
+    linkSection: 'education',
+    senderName: req.user!.displayName,
+    isRead: false,
+    createdAt: new Date().toISOString(),
+  });
+  if (db.notifications.length > 3000) db.notifications = db.notifications.slice(0, 3000);
+  saveDB(db);
+  res.json({ ok: true });
+});
+
 // ==================== EXAMS, QUESTION BANK & APPEALS ====================
 
 router.get('/exams', requireAuth, (req: AuthenticatedRequest, res) => {
@@ -5093,6 +5750,7 @@ router.post('/admin/backup/restore', requireOwner, (req: AuthenticatedRequest, r
     'liveClasses',
     'attendance',
     'lessonRatings',
+    'lessonQuestions',
     'studySessions',
     'dailyChallenges',
     'certificates',

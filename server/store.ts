@@ -244,6 +244,7 @@ export interface ServerDB {
   liveClasses: any[];
   attendance: any[];
   lessonRatings: any[];
+  lessonQuestions?: LessonQuestionItem[];
   studySessions: any[];
   dailyChallenges: any[];
   certificates: any[];
@@ -254,6 +255,34 @@ export interface ServerDB {
     customReciters: any[];
     customSurahNotes: any[];
   };
+}
+
+export interface LessonQuestionReply {
+  id: string;
+  authorUid: string;
+  authorName: string;
+  authorAiId: string;
+  authorRoleName?: string;
+  isTeacherReply: boolean;
+  text: string;
+  createdAt: string;
+}
+
+export interface LessonQuestionItem {
+  id: string;
+  courseId: string;
+  lessonId: string;
+  lessonTitle: string;
+  authorUid: string;
+  authorName: string;
+  authorAiId: string;
+  text: string;
+  timestampSec?: number;
+  upvotes: string[];
+  isResolved: boolean;
+  replies: LessonQuestionReply[];
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface CourseAccessCodeRedemption {
@@ -722,6 +751,7 @@ function createInitialDB(): ServerDB {
     liveClasses: [],
     attendance: [],
     lessonRatings: [],
+    lessonQuestions: [],
     studySessions: [],
     dailyChallenges: [],
     certificates: [],
@@ -826,6 +856,9 @@ export function getDB(): ServerDB {
             }
           : createDefaultPaymentSettings(),
       paymentRequests: Array.isArray(parsed.paymentRequests) ? parsed.paymentRequests : [],
+      liveClasses: Array.isArray(parsed.liveClasses) ? parsed.liveClasses : [],
+      attendance: Array.isArray(parsed.attendance) ? parsed.attendance : [],
+      lessonQuestions: Array.isArray(parsed.lessonQuestions) ? parsed.lessonQuestions : [],
       roles: { ...DEFAULT_ROLES, ...(parsed.roles || {}) },
     };
     const repaired = repairLoadedDbNames(cachedDB);

@@ -39,6 +39,7 @@ import {
   MessageSquare,
   Play,
   Plus,
+  Radio,
   RotateCcw,
   Search,
   Share2,
@@ -48,6 +49,7 @@ import {
   Timer,
   Trash2,
   TrendingUp,
+  Trophy,
   Users,
   X,
   ZoomIn,
@@ -95,6 +97,12 @@ import ProtectedVideoPlayer, { type ProtectedVideoPlayerHandle } from '../compon
 import { AnimatedProgressRing } from '../components/DynamicBackdrop';
 import { CourseCurriculumStudioDrawer, CreateCourseStudioModal } from '../components/TeacherCourseStudio';
 import { CourseCodesStudioModal, RedeemCodeModal } from '../components/CourseCodesStudioModal';
+import {
+  LessonQAPanel,
+  LiveClassDashboardBanner,
+  LiveClassesPanel,
+  StudentTrackingAndHonorPanel,
+} from '../components/TeacherPlatformSuite';
 import { BAC_TRACKS, type RolePermissions, type UserProfile } from '../types';
 
 function pickCourseFallbackCover(course: any): string {
@@ -133,9 +141,9 @@ interface EducationSectionProps {
   onConsumeDeepLink?: () => void;
 }
 
-type EduTab = 'dashboard' | 'courses' | 'libraries' | 'assignments' | 'academy';
+type EduTab = 'dashboard' | 'courses' | 'live' | 'libraries' | 'assignments' | 'students' | 'academy';
 type CourseViewMode = 'catalog' | 'player';
-type LessonDetailTab = 'summary' | 'notes' | 'flashcards' | 'rate';
+type LessonDetailTab = 'summary' | 'qa' | 'notes' | 'flashcards' | 'rate';
 
 function resolveMediaUrl(raw?: string): string {
   const val = String(raw || '').trim();
@@ -240,6 +248,7 @@ export default function EducationSection({
   const [studySessions, setStudySessions] = useState<any[]>([]);
   const [certificates, setCertificates] = useState<any[]>([]);
   const [collapsedUnits, setCollapsedUnits] = useState<Record<string, boolean>>({});
+  const [liveCreateNonce, setLiveCreateNonce] = useState(0);
 
   // Course Catalog & Player Navigation
   const [courseViewMode, setCourseViewMode] = useState<CourseViewMode>('catalog');
@@ -2000,8 +2009,10 @@ export default function EducationSection({
               {[
                 { id: 'dashboard', label: 'الرئيسية', icon: LayoutDashboard },
                 { id: 'courses', label: 'الكورسات والمناهج', icon: BookOpen },
+                { id: 'live', label: 'الحصص المباشرة', icon: Radio },
                 { id: 'libraries', label: 'المكتبة المرجعية', icon: BookMarked },
                 { id: 'assignments', label: 'الواجبات والتصحيح', icon: FileText },
+                { id: 'students', label: canManageContent || user?.isTeacher ? 'الأوائل ومتابعة الطلاب' : 'لوحة الأوائل والتقرير', icon: Trophy },
                 { id: 'academy', label: 'الأكاديمية والتركيز', icon: TrendingUp },
               ].map((t) => {
                 const Icon = t.icon;
@@ -2247,6 +2258,55 @@ export default function EducationSection({
                 </span>
               </button>
             </div>
+
+            {/* Quick Access Bar for Teacher-Platform Sections */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveTab('live')}
+                className="px-4 py-2 rounded-xl bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-800 hover:border-rose-400 dark:hover:border-rose-500 text-xs font-extrabold text-[#0B1F3A] dark:text-white flex items-center gap-2 whitespace-nowrap transition"
+              >
+                <Radio className="w-3.5 h-3.5 text-rose-500" />
+                الحصص المباشرة والحضور
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('students')}
+                className="px-4 py-2 rounded-xl bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-800 hover:border-amber-400 dark:hover:border-amber-500 text-xs font-extrabold text-[#0B1F3A] dark:text-white flex items-center gap-2 whitespace-nowrap transition"
+              >
+                <Trophy className="w-3.5 h-3.5 text-amber-500" />
+                {canManageContent || user?.isTeacher ? 'أوائل المنصة ومتابعة الطلاب' : 'لوحة الأوائل وتقرير ولي الأمر'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('assignments')}
+                className="px-4 py-2 rounded-xl bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-800 hover:border-[#2563EB] dark:hover:border-sky-400 text-xs font-extrabold text-[#0B1F3A] dark:text-white flex items-center gap-2 whitespace-nowrap transition"
+              >
+                <FileText className="w-3.5 h-3.5 text-[#2563EB] dark:text-sky-400" />
+                الواجبات والتصحيح
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('libraries')}
+                className="px-4 py-2 rounded-xl bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-800 hover:border-emerald-400 dark:hover:border-emerald-500 text-xs font-extrabold text-[#0B1F3A] dark:text-white flex items-center gap-2 whitespace-nowrap transition"
+              >
+                <BookMarked className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                المكتبة المرجعية
+              </button>
+            </div>
+
+            {/* Live Class Upcoming / Active Broadcast Strip */}
+            <LiveClassDashboardBanner
+              user={user}
+              canManage={Boolean(canManageContent || user?.isTeacher)}
+              onOpenLiveTab={() => setActiveTab('live')}
+              onScheduleClick={() => {
+                setActiveTab('live');
+                setLiveCreateNonce((n) => n + 1);
+              }}
+              onNotify={(msg) => setStatusMsg(msg)}
+              onPointsUpdated={(points, level) => onUserStatsUpdate({ points, level })}
+            />
 
             {/* 3. Asymmetric 8/4 Dashboard Body matching Reference Mockup */}
             <div className="grid lg:grid-cols-12 gap-6 items-start">
@@ -2829,6 +2889,25 @@ export default function EducationSection({
                       className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-[#0B1F3A] dark:text-slate-100 text-xs font-bold whitespace-nowrap hover:bg-slate-50 dark:hover:bg-slate-800"
                     >
                       مراجعة التسليمات ({teacherAnalytics.pendingSubmissions})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab('live');
+                        setLiveCreateNonce((n) => n + 1);
+                      }}
+                      className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
+                    >
+                      <Radio className="w-3.5 h-3.5" />
+                      جدولة حصة مباشرة
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('students')}
+                      className="px-3.5 py-2 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
+                    >
+                      <Users className="w-3.5 h-3.5" />
+                      متابعة الطلاب وتقارير أولياء الأمور
                     </button>
                   </div>
                 </div>
@@ -4270,6 +4349,7 @@ export default function EducationSection({
                           <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 dark:border-slate-800 px-5">
                             {[
                               { id: 'summary', label: 'الملخص وأدوات AI' },
+                              { id: 'qa', label: 'اسأل المعلم' },
                               { id: 'notes', label: `الملاحظات (${(lessonNotes[selectedLesson.id] || []).length})` },
                               { id: 'flashcards', label: 'بطاقات المراجعة' },
                               { id: 'rate', label: 'تقييم الكورس' },
@@ -4469,6 +4549,29 @@ export default function EducationSection({
                                 إرسال التقييم
                               </button>
                             </div>
+                          )}
+
+                          {lessonDetailTab === 'qa' && (
+                            <LessonQAPanel
+                              courseId={selectedCourse.id}
+                              lessonId={selectedLesson.id}
+                              lessonTitle={selectedLesson.title || 'درس'}
+                              user={user}
+                              canModerate={Boolean(canManageContent || user?.isTeacher || selectedCourse.authorUid === user?.uid)}
+                              getCurrentVideoTimeSec={() =>
+                                playerControlRef.current
+                                  ? playerControlRef.current.getCurrentTime()
+                                  : videoRef.current
+                                    ? videoRef.current.currentTime
+                                    : 0
+                              }
+                              onSeekTo={(sec) => {
+                                playerControlRef.current?.seekTo(sec);
+                                if (videoRef.current) videoRef.current.currentTime = sec;
+                              }}
+                              onRequireAuth={onRequireAuth}
+                              onNotify={(msg) => setStatusMsg(msg)}
+                            />
                           )}
                           </div>
                         </div>
@@ -5628,6 +5731,29 @@ export default function EducationSection({
               </div>
             </div>
           </div>
+        )}
+
+        {/* TAB: LIVE CLASSES & ATTENDANCE */}
+        {activeTab === 'live' && (
+          <LiveClassesPanel
+            user={user}
+            canManage={Boolean(canManageContent || user?.isTeacher)}
+            courses={courses}
+            subjectNames={allSubjectNames}
+            openCreateNonce={liveCreateNonce}
+            onRequireAuth={onRequireAuth}
+            onNotify={(msg) => setStatusMsg(msg)}
+            onPointsUpdated={(points, level) => onUserStatsUpdate({ points, level })}
+          />
+        )}
+
+        {/* TAB: HONOR ROLL, PARENT REPORT & STUDENT TRACKING */}
+        {activeTab === 'students' && (
+          <StudentTrackingAndHonorPanel
+            user={user}
+            canManage={Boolean(canManageContent || user?.isTeacher)}
+            onNotify={(msg) => setStatusMsg(msg)}
+          />
         )}
 
       </div>
