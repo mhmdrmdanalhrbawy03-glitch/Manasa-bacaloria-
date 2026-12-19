@@ -16,8 +16,10 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronUp,
+  ClipboardCheck,
   Clock,
   Copy,
+  Download,
   Edit3,
   FileText,
   Film,
@@ -454,11 +456,35 @@ export default function EducationSection({
     }
   };
 
-  const toggleLessonComplete = (lessonId: string) => {
+  const markLessonWatched = (lessonId: string) => {
+    if (!lessonId) return;
     setCompletedLessons((prev) => {
-      const exists = prev.includes(lessonId);
-      const next = exists ? prev.filter((id) => id !== lessonId) : [...prev, lessonId];
-      localStorage.setItem('manara_completed_lessons', JSON.stringify(next));
+      if (prev.includes(lessonId)) return prev;
+      const next = [...prev, lessonId];
+      try {
+        localStorage.setItem('manara_completed_lessons', JSON.stringify(next));
+        if (user?.uid) {
+          localStorage.setItem(`manara_completed_lessons_${user.uid}`, JSON.stringify(next));
+        }
+      } catch {
+        // ignore quota errors
+      }
+      if (user?.uid) {
+        apiFetch(`/api/platform/education/lessons/${encodeURIComponent(lessonId)}/watched`, {
+          method: 'POST',
+        }).catch(() => {});
+        if (hasVerifiedFirebaseAuth()) {
+          syncUserStudyStateToFirestore(user.uid, {
+            completedLessons: next,
+            bookmarkedCourses: [],
+            lessonNotes,
+            customLibrary: customLibItems,
+            dailyStreak,
+            lastLessonTitle,
+          }).catch(() => {});
+        }
+      }
+      setStatusMsg('تم تسجيل «تمت المشاهدة» في حسابك بشكل دائم.');
       return next;
     });
   };
@@ -526,6 +552,23 @@ export default function EducationSection({
       const serverAssignments: any[] = Array.isArray((res as any)?.assignments) ? (res as any).assignments : [];
       const serverSubmissions: any[] = Array.isArray((res as any)?.submissions) ? (res as any).submissions : [];
       const serverExams: any[] = Array.isArray((res as any)?.exams) ? (res as any).exams : [];
+      const serverCompletedLessons: string[] = Array.isArray((res as any)?.completedLessons)
+        ? (res as any).completedLessons.map(String).filter(Boolean)
+        : [];
+      if (serverCompletedLessons.length > 0) {
+        setCompletedLessons((prev) => {
+          const merged = Array.from(new Set([...prev, ...serverCompletedLessons]));
+          try {
+            localStorage.setItem('manara_completed_lessons', JSON.stringify(merged));
+            if (user?.uid) {
+              localStorage.setItem(`manara_completed_lessons_${user.uid}`, JSON.stringify(merged));
+            }
+          } catch {
+            // ignore
+          }
+          return merged;
+        });
+      }
 
       let deletedIds = new Set<string>();
       try {
@@ -3674,13 +3717,13 @@ export default function EducationSection({
                             notes={lessonNotes[selectedLesson.id] || []}
                             theaterExpanded={playerTheaterMode}
                             onTheaterChange={setPlayerTheaterMode}
+                            isWatched={completedLessons.includes(selectedLesson.id)}
+                            onMarkWatched={() => markLessonWatched(selectedLesson.id)}
                             videoRefExternal={videoRef}
                             playerRef={playerControlRef}
                             onSpeedChange={(sp) => setVideoSpeed(sp)}
                             onEnded={() => {
-                              if (!completedLessons.includes(selectedLesson.id)) {
-                                toggleLessonComplete(selectedLesson.id);
-                              }
+                              markLessonWatched(selectedLesson.id);
                             }}
                             onQuickAddNote={(sec, clock) => {
                               setNoteInput((prev) => (prev ? prev : `ملاحظة عند ${clock}: `));
@@ -3765,18 +3808,37 @@ export default function EducationSection({
                             </div>
 
                             <div className="flex flex-wrap items-center gap-2 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => toggleLessonComplete(selectedLesson.id)}
-                                className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 whitespace-nowrap border transition ${
-                                  completedLessons.includes(selectedLesson.id)
-                                    ? 'bg-emerald-600 text-white border-emerald-600'
-                                    : 'bg-slate-50 dark:bg-[#081428] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-500'
-                                }`}
-                              >
-                                <CheckCircle2 className="w-4 h-4" />
-                                {completedLessons.includes(selectedLesson.id) ? 'مكتمل' : 'تحديد كمكتمل'}
-                              </button>
+                              {(() => {
+                                const isLessonWatched = completedLessons.includes(selectedLesson.id);
+                                return (
+                                  <button
+                                    type="button"
+                                    disabled={isLessonWatched}
+                                    onClick={() => markLessonWatched(selectedLesson.id)}
+                                    title={
+                                      isLessonWatched
+                                        ? 'تمت المشاهدة — محفوظة بشكل دائم في حسابك ولا يمكن إلغاؤها'
+                                        : 'اضغط لتسجيل تمت المشاهدة وحفظها في حسابك بشكل دائم'
+                                    }
+                                    className={`px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-2 whitespace-nowrap border transition ${
+                                      isLessonWatched
+                                        ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm cursor-default'
+                                        : 'bg-slate-50 dark:bg-[#081428] text-[#0B1F3A] dark:text-slate-100 border-slate-200 dark:border-slate-700 hover:border-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 cursor-pointer'
+                                    }`}
+                                  >
+                                    <span
+                                      className={`flex h-4 w-4 items-center justify-center rounded-[5px] border shrink-0 ${
+                                        isLessonWatched
+                                          ? 'bg-white text-emerald-700 border-white'
+                                          : 'border-emerald-500/70 bg-emerald-500/10'
+                                      }`}
+                                    >
+                                      {isLessonWatched && <Check className="w-3 h-3 stroke-[3.5]" />}
+                                    </span>
+                                    <span>تمت المشاهدة</span>
+                                  </button>
+                                );
+                              })()}
                               <button
                                 type="button"
                                 onClick={async () => {
@@ -3843,6 +3905,76 @@ export default function EducationSection({
                             </div>
                           )}
 
+                          {/* Attached Files & Linked Exams for This Lesson */}
+                          {Array.isArray(selectedLesson.attachments) && selectedLesson.attachments.length > 0 && (
+                            <div className="space-y-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
+                              <div className="text-xs font-extrabold text-[#0B1F3A] dark:text-emerald-300 flex items-center gap-1.5">
+                                <FileText className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                                ملفات وامتحانات الدرس المرفقة ({selectedLesson.attachments.length})
+                              </div>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                {selectedLesson.attachments.map((att: any, idx: number) => {
+                                  const isExam = att?.kind === 'exam';
+                                  const safeFileUrl = !isExam ? resolveMediaUrl(att?.url) : '';
+                                  return (
+                                    <div
+                                      key={`${att?.kind || 'file'}_${att?.examId || att?.fileId || idx}`}
+                                      className={`rounded-xl border p-3 flex items-center justify-between gap-2.5 ${
+                                        isExam
+                                          ? 'border-indigo-200 dark:border-indigo-800/70 bg-indigo-50/50 dark:bg-indigo-950/30'
+                                          : 'border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/50 dark:bg-emerald-950/25'
+                                      }`}
+                                    >
+                                      <div className="flex items-center gap-2.5 min-w-0">
+                                        <span
+                                          className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                                            isExam
+                                              ? 'bg-indigo-600 text-white'
+                                              : 'bg-emerald-600 text-white'
+                                          }`}
+                                        >
+                                          {isExam ? <ClipboardCheck className="w-4 h-4" /> : <FileText className="w-4 h-4" />}
+                                        </span>
+                                        <div className="min-w-0">
+                                          <div dir="auto" className="text-xs font-extrabold text-[#0B1F3A] dark:text-white truncate bidi-safe">
+                                            {att?.title || (isExam ? 'امتحان تقييمي' : 'ملف مرفق')}
+                                          </div>
+                                          <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                            {isExam
+                                              ? `امتحان مرتبط بالدرس${att?.durationMinutes ? ` · ${att.durationMinutes} د` : ''}`
+                                              : `ملف للتحميل والمراجعة${att?.sizeBytes ? ` · ${Math.max(1, Math.round(att.sizeBytes / 1024))} KB` : ''}`}
+                                          </div>
+                                        </div>
+                                      </div>
+
+                                      {isExam ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => onOpenExamSection()}
+                                          className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold whitespace-nowrap shrink-0 transition"
+                                        >
+                                          بدء الامتحان
+                                        </button>
+                                      ) : safeFileUrl ? (
+                                        <a
+                                          href={safeFileUrl}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition"
+                                        >
+                                          <Download className="w-3.5 h-3.5" />
+                                          فتح / تحميل
+                                        </a>
+                                      ) : (
+                                        <span className="text-[11px] text-slate-400 shrink-0">غير متاح</span>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
                           {/* Prev / Continue Footer */}
                           <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
                             <button
@@ -3861,9 +3993,7 @@ export default function EducationSection({
                             <button
                               type="button"
                               onClick={() => {
-                                if (!completedLessons.includes(selectedLesson.id)) {
-                                  toggleLessonComplete(selectedLesson.id);
-                                }
+                                markLessonWatched(selectedLesson.id);
                                 const next = activeCourseStats.lessons[activeLessonIdx + 1];
                                 if (next) setSelectedLesson(next);
                                 else setStatusMsg('أنهيت جميع دروس هذا الكورس! يمكنك الآن إصدار شهادة الإتمام.');
@@ -4261,9 +4391,9 @@ export default function EducationSection({
                                             />
                                             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#071124]/85 via-[#071124]/15 to-transparent" />
                                             {isDone && (
-                                              <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-lg bg-emerald-600/95 text-white text-[10px] font-bold flex items-center gap-1 shadow-xs">
-                                                <CheckCircle2 className="w-3 h-3" />
-                                                مكتمل
+                                              <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-extrabold flex items-center gap-1 shadow-xs border border-emerald-400">
+                                                <Check className="w-3 h-3 stroke-[3]" />
+                                                تمت المشاهدة
                                               </span>
                                             )}
                                             <div className="absolute bottom-2.5 inset-x-3 flex items-center justify-between gap-2 text-white">
@@ -4537,8 +4667,11 @@ export default function EducationSection({
                                               className="w-full h-full object-cover"
                                             />
                                             {isDone && (
-                                              <span className="absolute top-0.5 right-0.5 rounded bg-emerald-600 p-0.5 text-white">
-                                                <CheckCircle2 className="w-2.5 h-2.5" />
+                                              <span
+                                                className="absolute top-0.5 right-0.5 flex h-4 w-4 items-center justify-center rounded-[4px] bg-emerald-600 text-white border border-emerald-400 shadow-xs"
+                                                title="تمت المشاهدة"
+                                              >
+                                                <Check className="w-2.5 h-2.5 stroke-[3.5]" />
                                               </span>
                                             )}
                                           </div>
@@ -5252,6 +5385,7 @@ export default function EducationSection({
         <CourseCurriculumStudioDrawer
           course={courses.find((c) => c.id === studioCourseId) || null}
           allSubjectNames={allSubjectNames}
+          availableExams={exams}
           canSyncFirestore={hasVerifiedFirebaseAuth()}
           initialLessonId={studioTargetLessonId}
           initialUnitId={studioTargetUnitId}

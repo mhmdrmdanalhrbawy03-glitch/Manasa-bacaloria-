@@ -45,6 +45,8 @@ interface ProtectedVideoPlayerProps {
   notes?: VideoTimelineNote[];
   theaterExpanded?: boolean;
   onTheaterChange?: (expanded: boolean) => void;
+  isWatched?: boolean;
+  onMarkWatched?: () => void;
   onQuickAddNote?: (currentSeconds: number, formattedTime: string) => void;
   onSpeedChange?: (speed: number) => void;
   onEnded?: () => void;
@@ -116,6 +118,8 @@ export default function ProtectedVideoPlayer({
   notes = [],
   theaterExpanded,
   onTheaterChange,
+  isWatched,
+  onMarkWatched,
   onQuickAddNote,
   onSpeedChange,
   onEnded,
@@ -1260,10 +1264,38 @@ export default function ProtectedVideoPlayer({
             </span>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             <span className="hidden sm:inline font-code-ltr text-[10px] text-white/60 ml-1">
               {viewerAiId}
             </span>
+            {onMarkWatched && (
+              <button
+                type="button"
+                disabled={Boolean(isWatched)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (!isWatched) onMarkWatched();
+                }}
+                title={isWatched ? 'تمت المشاهدة — محفوظة في حسابك بشكل دائم' : 'تسجيل تمت المشاهدة بشكل دائم'}
+                aria-label="تمت المشاهدة"
+                className={`inline-flex h-7 items-center gap-1.5 rounded-lg border px-2 text-[11px] font-extrabold whitespace-nowrap transition shrink-0 ${
+                  isWatched
+                    ? 'bg-emerald-600 border-emerald-400 text-white shadow-sm cursor-default'
+                    : 'bg-black/45 border-white/20 text-white/95 hover:bg-emerald-600 hover:border-emerald-400 cursor-pointer'
+                }`}
+              >
+                <span
+                  className={`flex h-3.5 w-3.5 items-center justify-center rounded-[4px] border shrink-0 ${
+                    isWatched
+                      ? 'bg-white text-emerald-700 border-white'
+                      : 'border-white/70 bg-transparent'
+                  }`}
+                >
+                  {isWatched && <Check className="w-2.5 h-2.5 stroke-[3.5]" />}
+                </span>
+                <span className="hidden @[400px]:inline">تمت المشاهدة</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setTheaterMode(!theaterMode)}

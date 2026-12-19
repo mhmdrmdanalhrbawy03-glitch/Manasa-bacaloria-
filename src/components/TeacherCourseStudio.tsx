@@ -4,12 +4,16 @@ import {
   ArrowUp,
   BookOpen,
   Check,
+  ClipboardCheck,
   Edit3,
+  ExternalLink,
   Eye,
+  FileText,
   Film,
   GraduationCap,
   Image as ImageIcon,
   Layers,
+  Link2,
   Plus,
   Save,
   Settings2,
@@ -598,9 +602,22 @@ export function CreateCourseStudioModal({
   );
 }
 
+interface LessonAttachmentItem {
+  kind: 'file' | 'exam';
+  title: string;
+  url?: string;
+  mimeType?: string;
+  fileId?: string;
+  sizeBytes?: number;
+  examId?: string;
+  subject?: string;
+  durationMinutes?: number;
+}
+
 interface CourseCurriculumStudioDrawerProps {
   course: any | null;
   allSubjectNames: string[];
+  availableExams?: any[];
   canSyncFirestore: boolean;
   initialUnitId?: string | null;
   initialLessonId?: string | null;
@@ -622,6 +639,7 @@ type StudioSelection =
 export function CourseCurriculumStudioDrawer({
   course,
   allSubjectNames,
+  availableExams = [],
   canSyncFirestore,
   initialUnitId,
   initialLessonId,
@@ -651,6 +669,7 @@ export function CourseCurriculumStudioDrawer({
     images: [] as string[],
     summary: '',
     flashcards: [] as Array<{ front: string; back: string }>,
+    attachments: [] as LessonAttachmentItem[],
   });
   const [newUnitTitle, setNewUnitTitle] = useState('');
   const [editingUnitId, setEditingUnitId] = useState<string | null>(null);
@@ -658,6 +677,10 @@ export function CourseCurriculumStudioDrawer({
   const [saving, setSaving] = useState(false);
   const [processingImages, setProcessingImages] = useState(false);
   const [uploadingVideo, setUploadingVideo] = useState(false);
+  const [uploadingAttachment, setUploadingAttachment] = useState(false);
+  const [linkAttTitle, setLinkAttTitle] = useState('');
+  const [linkAttUrl, setLinkAttUrl] = useState('');
+  const [selectedExamIdToLink, setSelectedExamIdToLink] = useState('');
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [flashFront, setFlashFront] = useState('');
   const [flashBack, setFlashBack] = useState('');
@@ -693,6 +716,7 @@ export function CourseCurriculumStudioDrawer({
             images: Array.isArray(match.images) ? match.images : [],
             summary: match.summary || '',
             flashcards: Array.isArray(match.flashcards) ? match.flashcards : [],
+            attachments: Array.isArray(match.attachments) ? match.attachments : [],
           });
           return;
         }
@@ -709,6 +733,7 @@ export function CourseCurriculumStudioDrawer({
         images: [],
         summary: '',
         flashcards: [],
+        attachments: [],
       });
       return;
     }
@@ -764,6 +789,7 @@ export function CourseCurriculumStudioDrawer({
       images: Array.isArray(lesson.images) ? lesson.images : [],
       summary: lesson.summary || '',
       flashcards: Array.isArray(lesson.flashcards) ? lesson.flashcards : [],
+      attachments: Array.isArray(lesson.attachments) ? lesson.attachments : [],
     });
   };
 
@@ -779,6 +805,7 @@ export function CourseCurriculumStudioDrawer({
       images: [],
       summary: '',
       flashcards: [],
+      attachments: [],
     });
   };
 
@@ -1075,7 +1102,7 @@ export function CourseCurriculumStudioDrawer({
             images: lessonDraft.images || [],
             summary: lessonDraft.summary || '',
             flashcards: lessonDraft.flashcards || [],
-            attachments: [],
+            attachments: lessonDraft.attachments || [],
           };
           nextCourse = {
             ...course,
@@ -1119,6 +1146,7 @@ export function CourseCurriculumStudioDrawer({
             images: lessonDraft.images || [],
             summary: lessonDraft.summary || '',
             flashcards: lessonDraft.flashcards || [],
+            attachments: lessonDraft.attachments || [],
           };
           const cleanedUnits = (course.units || []).map((u: any) => {
             const existing = (u.lessons || []).find((l: any) => l.id === selection.lessonId);
@@ -1885,10 +1913,221 @@ export function CourseCurriculumStudioDrawer({
                   )}
                 </div>
 
+                {/* Files & Exams Attachments Section */}
+                <div className="rounded-xl border border-emerald-300/60 dark:border-emerald-700/50 bg-emerald-50/40 dark:bg-[#081428]/85 p-3.5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-[#0B1F3A] dark:text-emerald-300 flex items-center gap-1.5">
+                      <FileText className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                      ملفات وامتحانات مرفقة مع الدرس ({lessonDraft.attachments.length}/20)
+                    </span>
+                    <label className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap">
+                      <Upload className="w-3.5 h-3.5" />
+                      {uploadingAttachment ? 'جاري رفع الملف...' : '+ رفع ملف (PDF / ملخص)'}
+                      <input
+                        type="file"
+                        disabled={uploadingAttachment}
+                        accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.zip,.rar,.png,.jpg,.jpeg,.webp"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = '';
+                          if (!f) return;
+                          setUploadingAttachment(true);
+                          setFeedback(null);
+                          try {
+                            const res = await uploadMediaSmart({
+                              file: f,
+                              title: f.name.replace(/\.[^.]+$/, ''),
+                              category: 'ملخصات ودروس',
+                              stage: course.stage || 'الثانية باكالوريا',
+                              bacTrack: course.bacTrack || 'جميع المسالك',
+                              thumbnailUrl: lessonDraft.thumbnailUrl || course.thumbnailUrl,
+                              folderId: 'folder_root',
+                              visibility: 'public',
+                            });
+                            const fileUrl = res.file?.downloadUrl || `/api/files/${res.file?.id}/content`;
+                            setLessonDraft((p) => ({
+                              ...p,
+                              attachments: [
+                                ...p.attachments,
+                                {
+                                  kind: 'file' as const,
+                                  fileId: res.file?.id,
+                                  title: res.file?.title || f.name,
+                                  url: fileUrl,
+                                  mimeType: f.type || 'application/octet-stream',
+                                  sizeBytes: f.size || 0,
+                                },
+                              ].slice(0, 20),
+                            }));
+                            setFeedback({ type: 'ok', text: `تم رفع الملف "${f.name}" وإرفاقه — اضغط حفظ التعديلات للتأكيد.` });
+                          } catch (err: any) {
+                            setFeedback({ type: 'err', text: err?.message || 'تعذر رفع الملف المرفق.' });
+                          } finally {
+                            setUploadingAttachment(false);
+                          }
+                        }}
+                      />
+                    </label>
+                  </div>
+
+                  {/* Quick External File Link */}
+                  <div className="grid sm:grid-cols-12 gap-2">
+                    <input
+                      type="text"
+                      value={linkAttTitle}
+                      onChange={(e) => setLinkAttTitle(e.target.value)}
+                      placeholder="اسم الملف أو الملخص (مثال: سلسلة تمارين 1)"
+                      className="sm:col-span-5 px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1E3A] dark:text-slate-100"
+                    />
+                    <input
+                      type="url"
+                      dir="ltr"
+                      value={linkAttUrl}
+                      onChange={(e) => setLinkAttUrl(e.target.value)}
+                      placeholder="https://drive.google.com/..."
+                      className="sm:col-span-5 px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1E3A] dark:text-slate-100 text-left"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const safe = sanitizeHttpUrl(linkAttUrl, true);
+                        if (!safe) {
+                          setFeedback({ type: 'err', text: 'يرجى إدخال رابط ملف صالح يبدأ بـ https:// أو http://.' });
+                          return;
+                        }
+                        setLessonDraft((p) => ({
+                          ...p,
+                          attachments: [
+                            ...p.attachments,
+                            {
+                              kind: 'file' as const,
+                              title: linkAttTitle.trim() || 'ملف مرفق',
+                              url: safe,
+                              mimeType: 'application/octet-stream',
+                            },
+                          ].slice(0, 20),
+                        }));
+                        setLinkAttTitle('');
+                        setLinkAttUrl('');
+                      }}
+                      className="sm:col-span-2 py-2 px-3 rounded-lg bg-[#0B1F3A] dark:bg-blue-600 text-white font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap"
+                    >
+                      <Link2 className="w-3.5 h-3.5" />
+                      إضافة رابط
+                    </button>
+                  </div>
+
+                  {/* Attach Platform Exam */}
+                  {availableExams.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <select
+                        value={selectedExamIdToLink}
+                        onChange={(e) => setSelectedExamIdToLink(e.target.value)}
+                        className="flex-1 min-w-[200px] px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1E3A] dark:text-slate-100"
+                      >
+                        <option value="">اختر امتحاناً لربطه بهذا الدرس...</option>
+                        {availableExams.map((ex) => (
+                          <option key={ex.id} value={ex.id}>
+                            {ex.title} {ex.subject ? `— ${ex.subject}` : ''}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const ex = availableExams.find((item) => item.id === selectedExamIdToLink);
+                          if (!ex) return;
+                          if (lessonDraft.attachments.some((a) => a.kind === 'exam' && a.examId === ex.id)) {
+                            setFeedback({ type: 'err', text: 'هذا الامتحان مرفق بالفعل بهذا الدرس.' });
+                            return;
+                          }
+                          setLessonDraft((p) => ({
+                            ...p,
+                            attachments: [
+                              ...p.attachments,
+                              {
+                                kind: 'exam' as const,
+                                examId: ex.id,
+                                title: ex.title || 'امتحان تقييمي',
+                                subject: ex.subject || '',
+                                durationMinutes: Number(ex.durationMinutes) || 0,
+                              },
+                            ].slice(0, 20),
+                          }));
+                          setSelectedExamIdToLink('');
+                        }}
+                        className="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold inline-flex items-center gap-1 whitespace-nowrap"
+                      >
+                        <ClipboardCheck className="w-3.5 h-3.5" />
+                        + ربط امتحان
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Current Attached Items List */}
+                  {lessonDraft.attachments.length > 0 && (
+                    <div className="space-y-1.5 pt-1">
+                      {lessonDraft.attachments.map((att, idx) => (
+                        <div
+                          key={`${att.kind}_${att.examId || att.fileId || idx}`}
+                          className="p-2 rounded-lg bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            {att.kind === 'exam' ? (
+                              <span className="w-7 h-7 rounded-lg bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 flex items-center justify-center shrink-0">
+                                <ClipboardCheck className="w-3.5 h-3.5" />
+                              </span>
+                            ) : (
+                              <span className="w-7 h-7 rounded-lg bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                                <FileText className="w-3.5 h-3.5" />
+                              </span>
+                            )}
+                            <div className="min-w-0">
+                              <div className="font-bold text-[#0B1F3A] dark:text-white truncate">{att.title}</div>
+                              <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                                {att.kind === 'exam'
+                                  ? `امتحان تقييمي${att.durationMinutes ? ` · ${att.durationMinutes} دقيقة` : ''}`
+                                  : `ملف مرفق${att.sizeBytes ? ` · ${Math.max(1, Math.round(att.sizeBytes / 1024))} KB` : ''}`}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {att.kind === 'file' && att.url && (
+                              <a
+                                href={att.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="p-1.5 rounded-lg text-blue-600 dark:text-sky-400 hover:bg-blue-50 dark:hover:bg-slate-800"
+                                title="فتح الملف"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                              </a>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setLessonDraft((p) => ({
+                                  ...p,
+                                  attachments: p.attachments.filter((_, i) => i !== idx),
+                                }))
+                              }
+                              className="p-1.5 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                              title="إزالة المرفق"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
                 <div className="flex items-center justify-end pt-2">
                   <button
                     type="submit"
-                    disabled={saving || uploadingVideo || processingImages}
+                    disabled={saving || uploadingVideo || uploadingAttachment || processingImages}
                     className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold flex items-center gap-2 disabled:opacity-50"
                   >
                     <Save className="w-4 h-4" />

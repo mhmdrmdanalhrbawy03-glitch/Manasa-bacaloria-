@@ -73,6 +73,7 @@ export interface ServerUser {
   privacyLevel: 'public' | 'friends' | 'private';
   badges: string[];
   ownedRewards: string[];
+  completedLessons?: string[];
   pinHash?: string;
   pinSalt?: string;
   passwordHash?: string;

@@ -664,7 +664,33 @@ router.get('/education/overview', requireAuth, (req: AuthenticatedRequest, res) 
     dailyChallenges: db.dailyChallenges,
     studySessions: db.studySessions.filter((s) => s.userId === uid),
     certificates: db.certificates.filter((c) => c.userId === uid),
+    completedLessons: Array.isArray(db.users[uid]?.completedLessons)
+      ? db.users[uid].completedLessons
+      : [],
   });
+});
+
+// Permanent append-only watched lesson endpoint (cannot be unchecked)
+router.post('/education/lessons/:lessonId/watched', requireAuth, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const uid = req.user!.uid;
+  const lessonId = String(req.params.lessonId || '').trim().slice(0, 140);
+  if (!lessonId) {
+    res.status(400).json({ error: 'معرّف الدرس غير صالح.' });
+    return;
+  }
+  const userRec = db.users[uid];
+  if (!userRec) {
+    res.status(404).json({ error: 'المستخدم غير موجود.' });
+    return;
+  }
+  const current = Array.isArray(userRec.completedLessons) ? userRec.completedLessons : [];
+  if (!current.includes(lessonId)) {
+    userRec.completedLessons = Array.from(new Set([...current, lessonId])).slice(-1000);
+    userRec.updatedAt = new Date().toISOString();
+    saveDB(db);
+  }
+  res.json({ completedLessons: userRec.completedLessons || [] });
 });
 
 router.post('/education/subjects', requireStaff, (req: AuthenticatedRequest, res) => {
@@ -1077,14 +1103,29 @@ router.post('/education/courses/:id/lessons', requireStaff, (req: AuthenticatedR
 
   const safeAttachments = Array.isArray(attachments)
     ? attachments
-        .slice(0, 10)
+        .slice(0, 20)
         .map((att: any) => {
+          const kind = att?.kind === 'exam' ? 'exam' : 'file';
+          if (kind === 'exam') {
+            const examId = String(att?.examId || '').trim().slice(0, 128);
+            if (!examId) return null;
+            return {
+              kind: 'exam',
+              examId,
+              title: String(att?.title || 'امتحان مرفق').trim().slice(0, 140),
+              subject: String(att?.subject || '').trim().slice(0, 80),
+              durationMinutes: Math.max(0, Number(att?.durationMinutes) || 0),
+            };
+          }
           const safeUrl = validateSafeExternalUrl(att?.url, true);
           if (!safeUrl) return null;
           return {
-            title: String(att?.title || 'ملف مرفق').trim().slice(0, 120),
+            kind: 'file',
+            fileId: att?.fileId ? String(att.fileId).trim().slice(0, 128) : undefined,
+            title: String(att?.title || 'ملف مرفق').trim().slice(0, 140),
             url: safeUrl,
-            mimeType: String(att?.mimeType || 'application/pdf').slice(0, 80),
+            mimeType: String(att?.mimeType || 'application/octet-stream').slice(0, 100),
+            sizeBytes: Number.isFinite(Number(att?.sizeBytes)) ? Math.max(0, Number(att.sizeBytes)) : 0,
           };
         })
         .filter(Boolean)
@@ -1197,14 +1238,29 @@ router.patch('/education/courses/:id/lessons/:lessonId', requireStaff, (req: Aut
   }
   if (Array.isArray(attachments)) {
     targetLesson.attachments = attachments
-      .slice(0, 10)
+      .slice(0, 20)
       .map((att: any) => {
+        const kind = att?.kind === 'exam' ? 'exam' : 'file';
+        if (kind === 'exam') {
+          const examId = String(att?.examId || '').trim().slice(0, 128);
+          if (!examId) return null;
+          return {
+            kind: 'exam',
+            examId,
+            title: String(att?.title || 'امتحان مرفق').trim().slice(0, 140),
+            subject: String(att?.subject || '').trim().slice(0, 80),
+            durationMinutes: Math.max(0, Number(att?.durationMinutes) || 0),
+          };
+        }
         const safeUrl = validateSafeExternalUrl(att?.url, true);
         if (!safeUrl) return null;
         return {
-          title: String(att?.title || 'ملف مرفق').trim().slice(0, 120),
+          kind: 'file',
+          fileId: att?.fileId ? String(att.fileId).trim().slice(0, 128) : undefined,
+          title: String(att?.title || 'ملف مرفق').trim().slice(0, 140),
           url: safeUrl,
-          mimeType: String(att?.mimeType || 'application/pdf').slice(0, 80),
+          mimeType: String(att?.mimeType || 'application/octet-stream').slice(0, 100),
+          sizeBytes: Number.isFinite(Number(att?.sizeBytes)) ? Math.max(0, Number(att.sizeBytes)) : 0,
         };
       })
       .filter(Boolean);
@@ -2790,6 +2846,8 @@ router.post('/admin/bootstrap-sync', requireStaff, (req: AuthenticatedRequest, r
             const incomingImages = Array.isArray(l?.images)
               ? l.images.map((img: unknown) => validateSafeThumbnailUrl(img)).filter(Boolean)
               : [];
+            const incomingAtts = Array.isArray(l?.attachments) ? l.attachments.slice(0, 20) : [];
+            const prevAtts = Array.isArray(prevLesson?.attachments) ? prevLesson.attachments : [];
             return {
               ...l,
               id: String(l?.id || `lesson_${Date.now()}`),
@@ -2797,6 +2855,7 @@ router.post('/admin/bootstrap-sync', requireStaff, (req: AuthenticatedRequest, r
               videoUrl: l?.videoUrl ? validateSafeExternalUrl(l.videoUrl, true) || '' : '',
               thumbnailUrl: incomingLessonThumb || (prevLesson?.thumbnailUrl ? String(prevLesson.thumbnailUrl) : ''),
               images: incomingImages.length > 0 ? incomingImages : (Array.isArray(prevLesson?.images) ? prevLesson.images : []),
+              attachments: incomingAtts.length > 0 ? incomingAtts : prevAtts,
               durationMin: Math.max(1, Number(l?.durationMin) || 15),
             };
           }),

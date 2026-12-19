@@ -838,10 +838,17 @@ export function mergeCourseRecord<T extends Partial<Course>>(
             : Array.isArray(secL?.images)
               ? secL.images
               : [];
+        const lAtts =
+          Array.isArray(l?.attachments) && l.attachments.length > 0
+            ? l.attachments
+            : Array.isArray(secL?.attachments)
+              ? secL.attachments
+              : [];
         return {
           ...l,
           thumbnailUrl: lThumb,
           images: lImgs,
+          attachments: lAtts,
         };
       }),
     };
