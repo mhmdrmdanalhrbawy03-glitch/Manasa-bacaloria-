@@ -70,6 +70,8 @@ export function CreateCourseStudioModal({
     lessonImages: [] as string[],
     isPaid: false,
     price: 0,
+    originalPrice: 0,
+    accessDurationDays: 0,
     currency: 'ج.م',
     paymentHint: '',
   });
@@ -203,6 +205,8 @@ export function CreateCourseStudioModal({
           visibility: 'public',
           isPaid: Boolean(form.isPaid),
           price: form.isPaid ? Math.max(0, Number(form.price) || 0) : 0,
+          originalPrice: form.isPaid ? Math.max(0, Number(form.originalPrice) || 0) : 0,
+          accessDurationDays: form.isPaid ? Math.max(0, Math.trunc(Number(form.accessDurationDays) || 0)) : 0,
           currency: form.currency || 'ج.م',
           paymentHint: form.paymentHint.trim(),
           enrolledUids: [],
@@ -369,7 +373,7 @@ export function CreateCourseStudioModal({
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
-                    onClick={() => setForm({ ...form, isPaid: false, price: 0 })}
+                    onClick={() => setForm({ ...form, isPaid: false, price: 0, originalPrice: 0, accessDurationDays: 0 })}
                     className={`rounded-lg px-3 py-1.5 text-[11px] font-extrabold transition cursor-pointer ${
                       !form.isPaid
                         ? 'bg-emerald-600 text-white shadow-xs'
@@ -387,14 +391,14 @@ export function CreateCourseStudioModal({
                         : 'bg-white dark:bg-[#081428] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
                     }`}
                   >
-                    مدفوع (بكود تفعيل)
+                    مدفوع (بكود أو طلب دفع)
                   </button>
                 </div>
               </div>
               {form.isPaid && (
                 <div className="grid sm:grid-cols-12 gap-2.5 pt-1">
                   <div className="sm:col-span-3 space-y-1">
-                    <label className="text-[11px] font-bold text-slate-700 dark:text-slate-200">السعر</label>
+                    <label className="text-[11px] font-bold text-slate-700 dark:text-slate-200">السعر الحالي</label>
                     <input
                       type="number"
                       min={0}
@@ -402,6 +406,18 @@ export function CreateCourseStudioModal({
                       value={form.price}
                       onChange={(e) => setForm({ ...form, price: Math.max(0, Number(e.target.value) || 0) })}
                       className="w-full px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-500/40 bg-white dark:bg-[#081428] dark:text-white font-bold"
+                    />
+                  </div>
+                  <div className="sm:col-span-3 space-y-1">
+                    <label className="text-[11px] font-bold text-slate-700 dark:text-slate-200">قبل الخصم (اختياري)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100000}
+                      value={form.originalPrice}
+                      onChange={(e) => setForm({ ...form, originalPrice: Math.max(0, Number(e.target.value) || 0) })}
+                      placeholder="0"
+                      className="w-full px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-500/40 bg-white dark:bg-[#081428] dark:text-white"
                     />
                   </div>
                   <div className="sm:col-span-3 space-y-1">
@@ -418,14 +434,28 @@ export function CreateCourseStudioModal({
                       <option value="$">$</option>
                     </select>
                   </div>
-                  <div className="sm:col-span-6 space-y-1">
-                    <label className="text-[11px] font-bold text-slate-700 dark:text-slate-200">طريقة الحصول على كود الدفع (تظهر للطلاب)</label>
+                  <div className="sm:col-span-3 space-y-1">
+                    <label className="text-[11px] font-bold text-slate-700 dark:text-slate-200">مدة الوصول</label>
+                    <select
+                      value={form.accessDurationDays}
+                      onChange={(e) => setForm({ ...form, accessDurationDays: Number(e.target.value) })}
+                      className="w-full px-2 py-2 rounded-xl border border-amber-200 dark:border-amber-500/40 bg-white dark:bg-[#081428] dark:text-white font-bold"
+                    >
+                      <option value={0}>مدى الحياة</option>
+                      <option value={30}>30 يوماً</option>
+                      <option value={90}>90 يوماً</option>
+                      <option value={180}>180 يوماً</option>
+                      <option value={365}>سنة كاملة</option>
+                    </select>
+                  </div>
+                  <div className="sm:col-span-12 space-y-1">
+                    <label className="text-[11px] font-bold text-slate-700 dark:text-slate-200">ملاحظة الدفع للطلاب (اختياري)</label>
                     <input
                       type="text"
                       maxLength={300}
                       value={form.paymentHint}
                       onChange={(e) => setForm({ ...form, paymentHint: e.target.value })}
-                      placeholder="مثال: تواصل عبر الدعم الفني أو فودافون كاش لاستلام الكود"
+                      placeholder="مثال: يمكنك الدفع عبر التحويل اليدوي أو إدخال كود التفعيل"
                       className="w-full px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-500/40 bg-white dark:bg-[#081428] dark:text-white"
                     />
                   </div>
@@ -740,6 +770,8 @@ export function CourseCurriculumStudioDrawer({
     thumbnailUrl: '',
     isPaid: false,
     price: 0,
+    originalPrice: 0,
+    accessDurationDays: 0,
     currency: 'ج.م',
     paymentHint: '',
   });
@@ -787,6 +819,8 @@ export function CourseCurriculumStudioDrawer({
       thumbnailUrl: course.thumbnailUrl || '',
       isPaid: Boolean(course.isPaid),
       price: Math.max(0, Number(course.price) || 0),
+      originalPrice: Math.max(0, Number(course.originalPrice) || 0),
+      accessDurationDays: Math.max(0, Math.trunc(Number(course.accessDurationDays) || 0)),
       currency: String(course.currency || 'ج.م'),
       paymentHint: String(course.paymentHint || ''),
     });
@@ -1705,7 +1739,7 @@ export function CourseCurriculumStudioDrawer({
                     <div className="grid grid-cols-2 gap-1.5">
                       <button
                         type="button"
-                        onClick={() => setCourseDraft({ ...courseDraft, isPaid: false, price: 0 })}
+                        onClick={() => setCourseDraft({ ...courseDraft, isPaid: false, price: 0, originalPrice: 0, accessDurationDays: 0 })}
                         className={`rounded-lg px-3 py-1.5 text-[11px] font-extrabold transition cursor-pointer ${
                           !courseDraft.isPaid
                             ? 'bg-emerald-600 text-white shadow-xs'
@@ -1729,14 +1763,14 @@ export function CourseCurriculumStudioDrawer({
                             : 'bg-white dark:bg-[#081428] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
                         }`}
                       >
-                        مدفوع بكود تفعيل
+                        مدفوع (كود أو طلب دفع)
                       </button>
                     </div>
                   </div>
                   {courseDraft.isPaid && (
                     <div className="grid sm:grid-cols-12 gap-2.5 pt-1">
                       <div className="sm:col-span-3 space-y-1">
-                        <label className="text-[11px] font-bold text-slate-700 dark:text-slate-200">السعر</label>
+                        <label className="text-[11px] font-bold text-slate-700 dark:text-slate-200">السعر الحالي</label>
                         <input
                           type="number"
                           min={0}
@@ -1749,6 +1783,22 @@ export function CourseCurriculumStudioDrawer({
                             })
                           }
                           className="w-full px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-500/40 bg-white dark:bg-[#081428] dark:text-white font-bold"
+                        />
+                      </div>
+                      <div className="sm:col-span-3 space-y-1">
+                        <label className="text-[11px] font-bold text-slate-700 dark:text-slate-200">قبل الخصم (اختياري)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={100000}
+                          value={courseDraft.originalPrice}
+                          onChange={(e) =>
+                            setCourseDraft({
+                              ...courseDraft,
+                              originalPrice: Math.max(0, Number(e.target.value) || 0),
+                            })
+                          }
+                          className="w-full px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-500/40 bg-white dark:bg-[#081428] dark:text-white"
                         />
                       </div>
                       <div className="sm:col-span-3 space-y-1">
@@ -1765,16 +1815,30 @@ export function CourseCurriculumStudioDrawer({
                           <option value="$">$</option>
                         </select>
                       </div>
-                      <div className="sm:col-span-6 space-y-1">
+                      <div className="sm:col-span-3 space-y-1">
+                        <label className="text-[11px] font-bold text-slate-700 dark:text-slate-200">مدة الوصول</label>
+                        <select
+                          value={courseDraft.accessDurationDays}
+                          onChange={(e) => setCourseDraft({ ...courseDraft, accessDurationDays: Number(e.target.value) })}
+                          className="w-full px-2 py-2 rounded-xl border border-amber-200 dark:border-amber-500/40 bg-white dark:bg-[#081428] dark:text-white font-bold"
+                        >
+                          <option value={0}>مدى الحياة</option>
+                          <option value={30}>30 يوماً</option>
+                          <option value={90}>90 يوماً</option>
+                          <option value={180}>180 يوماً</option>
+                          <option value={365}>سنة كاملة</option>
+                        </select>
+                      </div>
+                      <div className="sm:col-span-12 space-y-1">
                         <label className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                          تعليمات الحصول على الكود (تظهر للطلاب)
+                          تعليمات الاشتراك (تظهر للطلاب)
                         </label>
                         <input
                           type="text"
                           maxLength={300}
                           value={courseDraft.paymentHint}
                           onChange={(e) => setCourseDraft({ ...courseDraft, paymentHint: e.target.value })}
-                          placeholder="مثال: تواصل عبر الدعم الفني أو واتساب لاستلام كود التفعيل"
+                          placeholder="مثال: حوّل عبر فودافون كاش أو أدخل كود التفعيل"
                           className="w-full px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-500/40 bg-white dark:bg-[#081428] dark:text-white"
                         />
                       </div>

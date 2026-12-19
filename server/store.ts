@@ -76,6 +76,8 @@ export interface ServerUser {
   completedLessons?: string[];
   unlockedCourseIds?: string[];
   unlockedAllCourses?: boolean;
+  unlockedCourseExpiries?: Record<string, string>;
+  unlockedAllExpiresAt?: string;
   pinHash?: string;
   pinSalt?: string;
   passwordHash?: string;
@@ -246,6 +248,8 @@ export interface ServerDB {
   dailyChallenges: any[];
   certificates: any[];
   courseCodes?: CourseAccessCode[];
+  paymentSettings?: PaymentSettings;
+  paymentRequests?: PaymentRequest[];
   quranCustomContent: {
     customReciters: any[];
     customSurahNotes: any[];
@@ -257,6 +261,9 @@ export interface CourseAccessCodeRedemption {
   userName: string;
   userAiId: string;
   redeemedAt: string;
+  durationDays?: number;
+  amountSnapshot?: number;
+  currencySnapshot?: string;
 }
 
 export interface CourseAccessCode {
@@ -270,10 +277,96 @@ export interface CourseAccessCode {
   isActive: boolean;
   note?: string;
   expiresAt?: string;
+  durationDays?: number; // 0 or undefined = lifetime access
   createdByUid: string;
   createdByName: string;
   createdAt: string;
   redemptions: CourseAccessCodeRedemption[];
+}
+
+export interface PaymentMethodItem {
+  id: string;
+  label: string;
+  type: 'wallet' | 'instapay' | 'bank' | 'cash' | 'other';
+  accountValue: string;
+  accountHolder?: string;
+  instructions?: string;
+  enabled: boolean;
+}
+
+export interface PaymentSettings {
+  methods: PaymentMethodItem[];
+  generalNote: string;
+  supportContact: string;
+  requireReceiptImage: boolean;
+  allowManualRequests: boolean;
+  defaultCurrency: string;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export interface PaymentRequest {
+  id: string;
+  studentUid: string;
+  studentName: string;
+  studentAiId: string;
+  studentEmail: string;
+  courseId: string;
+  courseTitle: string;
+  amount: number; // Server-computed authoritative price
+  currency: string;
+  durationDays: number; // 0 = lifetime
+  methodId: string;
+  methodLabel: string;
+  senderInfo: string; // phone / handle / transfer reference
+  receiptImageUrl?: string; // validated base64 data:image/(jpeg|png|webp)
+  studentNote?: string;
+  status: 'pending' | 'approved' | 'rejected';
+  reviewNote?: string;
+  reviewedByUid?: string;
+  reviewedByName?: string;
+  reviewedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function createDefaultPaymentSettings(): PaymentSettings {
+  return {
+    methods: [
+      {
+        id: 'method_wallet',
+        label: 'محفظة إلكترونية (فودافون كاش / أورنج / اتصالات)',
+        type: 'wallet',
+        accountValue: '',
+        accountHolder: '',
+        instructions: 'حوّل المبلغ المطلوب ثم اكتب رقم المحفظة المُرسِل وأرفق صورة إيصال التحويل.',
+        enabled: true,
+      },
+      {
+        id: 'method_instapay',
+        label: 'إنستا باي (InstaPay)',
+        type: 'instapay',
+        accountValue: '',
+        accountHolder: '',
+        instructions: 'قم بالتحويل إلى عنوان InstaPay ثم أدخل اسم الحساب أو رقم المرجع مع صورة الإيصال.',
+        enabled: true,
+      },
+      {
+        id: 'method_bank',
+        label: 'تحويل بنكي / فوري',
+        type: 'bank',
+        accountValue: '',
+        accountHolder: '',
+        instructions: 'أرسل التحويل وأرفق رقم العملية وصورة الإيصال ليتم تفعيل اشتراكك فور المراجعة.',
+        enabled: false,
+      },
+    ],
+    generalNote: 'يتم مراجعة طلبات الدفع وتفعيل الكورسات في أسرع وقت وإرسال إشعار فوري لحسابك عند الموافقة.',
+    supportContact: '',
+    requireReceiptImage: false,
+    allowManualRequests: true,
+    defaultCurrency: 'ج.م',
+  };
 }
 
 export const FULL_PERMISSIONS: RolePermissions = {
@@ -633,6 +726,8 @@ function createInitialDB(): ServerDB {
     dailyChallenges: [],
     certificates: [],
     courseCodes: [],
+    paymentSettings: createDefaultPaymentSettings(),
+    paymentRequests: [],
     quranCustomContent: {
       customReciters: [],
       customSurahNotes: [],
@@ -720,6 +815,17 @@ export function getDB(): ServerDB {
       ...parsed,
       pendingRoleAssignments: parsed.pendingRoleAssignments || {},
       courseCodes: Array.isArray(parsed.courseCodes) ? parsed.courseCodes : [],
+      paymentSettings:
+        parsed.paymentSettings && typeof parsed.paymentSettings === 'object'
+          ? {
+              ...createDefaultPaymentSettings(),
+              ...parsed.paymentSettings,
+              methods: Array.isArray(parsed.paymentSettings.methods)
+                ? parsed.paymentSettings.methods
+                : createDefaultPaymentSettings().methods,
+            }
+          : createDefaultPaymentSettings(),
+      paymentRequests: Array.isArray(parsed.paymentRequests) ? parsed.paymentRequests : [],
       roles: { ...DEFAULT_ROLES, ...(parsed.roles || {}) },
     };
     const repaired = repairLoadedDbNames(cachedDB);

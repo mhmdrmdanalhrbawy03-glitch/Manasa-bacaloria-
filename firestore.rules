@@ -220,7 +220,7 @@ service cloud.firestore {
           'id', 'title', 'subject', 'stage', 'grade', 'bacTrack', 'level',
           'thumbnailUrl', 'description', 'units', 'visibility',
           'authorUid', 'authorName', 'enrolledUids', 'ratingAvg', 'ratingCount',
-          'isPaid', 'price', 'currency', 'paymentHint',
+          'isPaid', 'price', 'originalPrice', 'accessDurationDays', 'currency', 'paymentHint',
           'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
@@ -241,6 +241,8 @@ service cloud.firestore {
         && (!('ratingCount' in data) || (data.ratingCount is int && data.ratingCount >= 0))
         && (!('isPaid' in data) || data.isPaid is bool)
         && (!('price' in data) || (data.price is number && data.price >= 0 && data.price <= 100000))
+        && (!('originalPrice' in data) || (data.originalPrice is number && data.originalPrice >= 0 && data.originalPrice <= 100000))
+        && (!('accessDurationDays' in data) || (data.accessDurationDays is int && data.accessDurationDays >= 0 && data.accessDurationDays <= 3650))
         && (!('currency' in data) || (data.currency is string && data.currency.size() <= 16))
         && (!('paymentHint' in data) || (data.paymentHint is string && data.paymentHint.size() <= 300))
         && data.createdAt is timestamp

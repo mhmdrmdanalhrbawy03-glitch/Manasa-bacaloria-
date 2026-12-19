@@ -164,6 +164,8 @@
         "ratingCount": { "type": "integer" },
         "isPaid": { "type": "boolean" },
         "price": { "type": "number" },
+        "originalPrice": { "type": "number" },
+        "accessDurationDays": { "type": "integer" },
         "currency": { "type": "string", "maxLength": 16 },
         "paymentHint": { "type": "string", "maxLength": 300 },
         "createdAt": { "type": "string", "format": "date-time" },
