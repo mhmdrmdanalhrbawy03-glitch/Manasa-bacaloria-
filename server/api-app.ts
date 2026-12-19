@@ -88,7 +88,7 @@ export function createApiApp(): Express {
       let sameOrigin = false;
       if (origin && host) {
         try {
-          sameOrigin = new URL(origin).host === host;
+          sameOrigin = new URL(origin).host.toLowerCase() === host.toLowerCase();
         } catch {
           sameOrigin = false;
         }
@@ -154,7 +154,10 @@ export function createApiApp(): Express {
     console.error('Unhandled API Error:', err?.message || err);
     if (res.headersSent) return;
     const status = typeof err?.status === 'number' && err.status >= 400 && err.status < 600 ? err.status : 500;
-    res.status(status).json({ error: err?.message || 'حدث خطأ غير متوقع في الخادم.' });
+    const clientMsg = status >= 400 && status < 500 && typeof err?.message === 'string' && err.message.length < 300
+      ? err.message
+      : 'حدث خطأ غير متوقع في الخادم.';
+    res.status(status).json({ error: clientMsg });
   });
 
   return app;

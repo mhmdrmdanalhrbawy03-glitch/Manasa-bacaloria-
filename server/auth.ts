@@ -64,12 +64,18 @@ export interface AuthenticatedRequest extends Request {
 }
 
 export function hashSecret(secret: string, existingSalt?: string): { hash: string; salt: string } {
+  const safeSecret = String(secret || '').slice(0, 256);
+  if (!safeSecret) {
+    throw new Error('Empty secret is not allowed');
+  }
   const salt = existingSalt || crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(secret, salt, 64).toString('hex');
+  const derived = crypto.scryptSync(safeSecret, salt, 64).toString('hex');
   return { hash: derived, salt };
 }
 
 export function verifySecret(secret: string, expectedHash: string, salt: string): boolean {
+  if (typeof secret !== 'string' || secret.length === 0 || secret.length > 256) return false;
+  if (!expectedHash || !salt) return false;
   const derived = crypto.scryptSync(secret, salt, 64).toString('hex');
   const a = Buffer.from(derived, 'hex');
   const b = Buffer.from(expectedHash, 'hex');
@@ -125,9 +131,20 @@ export function verifySessionToken(token: string): SessionClaims | null {
     const b = Buffer.from(expectedSig);
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
     const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-    if (!parsed.uid || typeof parsed.exp !== 'number' || parsed.exp < Date.now()) return null;
+    const uid = typeof parsed?.uid === 'string' ? parsed.uid.trim() : '';
+    if (
+      !uid ||
+      !/^[a-zA-Z0-9_-]{1,128}$/.test(uid) ||
+      uid === '__proto__' ||
+      uid === 'constructor' ||
+      uid === 'prototype' ||
+      typeof parsed?.exp !== 'number' ||
+      parsed.exp < Date.now()
+    ) {
+      return null;
+    }
     return {
-      uid: String(parsed.uid),
+      uid,
       email: parsed.email ? String(parsed.email) : undefined,
       displayName: parsed.displayName ? repairArabicMojibake(String(parsed.displayName)) : undefined,
       username: parsed.username ? repairArabicMojibake(String(parsed.username)) : undefined,
@@ -175,6 +192,15 @@ export function createRateLimiter(bucketPrefix: string, maxRequests: number, win
     const ip = req.ip || req.socket?.remoteAddress || 'unknown';
     const key = `${bucketPrefix}:${ip}`;
     const now = Date.now();
+    if (rateBuckets.size > 2000) {
+      for (const [k, v] of rateBuckets) {
+        if (v.resetAt <= now) rateBuckets.delete(k);
+      }
+      if (rateBuckets.size > 5000) {
+        const firstKey = rateBuckets.keys().next().value;
+        if (firstKey) rateBuckets.delete(firstKey);
+      }
+    }
     const cur = rateBuckets.get(key);
     if (!cur || cur.resetAt <= now) {
       rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
@@ -200,7 +226,11 @@ function readSessionCookie(req: Request): string {
     if (idx > 0) {
       const k = part.slice(0, idx).trim();
       if (k === 'manara_session') {
-        return decodeURIComponent(part.slice(idx + 1).trim());
+        try {
+          return decodeURIComponent(part.slice(idx + 1).trim());
+        } catch {
+          return '';
+        }
       }
     }
   }
@@ -662,9 +692,12 @@ export function ensureFirebaseUserInDB(info: {
 export async function authenticateRequest(req: AuthenticatedRequest): Promise<ServerUser | null> {
   const authHeader = req.headers.authorization || '';
   const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-  const queryToken = typeof req.query?.access_token === 'string' ? req.query.access_token.trim() : '';
+  // Allow query access_token strictly on GET file/media content endpoints to avoid leaking tokens in logs/referers on API mutations
+  const isFileContentGet =
+    req.method === 'GET' && /^\/api\/files\/[a-zA-Z0-9_-]+\/content$/.test(req.originalUrl.split('?')[0] || '');
+  const queryToken = isFileContentGet && typeof req.query?.access_token === 'string' ? req.query.access_token.trim() : '';
   const token = bearer || readSessionCookie(req) || queryToken;
-  if (!token) return null;
+  if (!token || token.length > 4096) return null;
 
   // 1. Try custom signed session token (from AI ID / Email / synced session)
   const session = verifySessionToken(token);

@@ -888,11 +888,11 @@ export default function StudyChatRoom({
                             </button>
                           )}
 
-                          {m.attachmentTitle && (
+                          {m.attachmentTitle && m.attachmentFileId && (
                             <a
-                              href={`/api/files/${m.attachmentFileId}/content`}
+                              href={`/api/files/${encodeURIComponent(String(m.attachmentFileId))}/content`}
                               target="_blank"
-                              rel="noreferrer"
+                              rel="noopener noreferrer"
                               className={`mt-2 flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold underline ${
                                 mine ? 'bg-white/15 text-white' : 'bg-[#EAF2FF] dark:bg-sky-500/15 text-blue-700 dark:text-sky-300'
                               }`}

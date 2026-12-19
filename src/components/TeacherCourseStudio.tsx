@@ -2359,9 +2359,9 @@ export function CourseCurriculumStudioDrawer({
                             </div>
                           </div>
                           <div className="flex items-center gap-1 shrink-0">
-                            {att.kind === 'file' && att.url && (
+                            {att.kind === 'file' && sanitizeHttpUrl(att.url, true) && (
                               <a
-                                href={att.url}
+                                href={sanitizeHttpUrl(att.url, true)}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="p-1.5 rounded-lg text-blue-600 dark:text-sky-400 hover:bg-blue-50 dark:hover:bg-slate-800"

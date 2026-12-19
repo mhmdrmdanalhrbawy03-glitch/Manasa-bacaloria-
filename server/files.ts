@@ -58,6 +58,20 @@ const BLOCKED_ACTIVE_MIME_TYPES = new Set([
   'application/xml',
 ]);
 
+const BLOCKED_EXTENSIONS = new Set([
+  'html', 'htm', 'xhtml', 'svg', 'svgz', 'js', 'mjs', 'cjs', 'jsx', 'ts', 'tsx',
+  'xml', 'xsl', 'xslt', 'swf', 'php', 'phtml', 'sh', 'bash', 'exe', 'dll', 'msi',
+  'bat', 'cmd', 'ps1', 'vbs', 'jar', 'jsp', 'asp', 'aspx', 'htaccess',
+]);
+
+function sanitizeDownloadFileName(raw: string, fallback: string): string {
+  const cleaned = String(raw || fallback || 'file.bin')
+    .replace(/[\r\n\0"\\/:*?<>|]/g, '_')
+    .trim()
+    .slice(0, 180);
+  return cleaned || 'file.bin';
+}
+
 const SAFE_TEXT_MIME_TYPES = new Set([
   'text/plain',
   'text/markdown',
@@ -267,7 +281,12 @@ router.post('/upload', requireStaff, uploadRateLimiter, (req: AuthenticatedReque
       res.status(400).json({ error: 'صيغة الملف غير مسموح بها أمنياً.' });
       return;
     }
-    const ext = String(fileName || 'file.bin').split('.').pop()?.replace(/[^a-zA-Z0-9]/g, '').slice(0, 10) || 'bin';
+    const safeOriginalName = sanitizeDownloadFileName(String(fileName || 'file.bin'), 'file.bin');
+    const ext = safeOriginalName.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 10) || 'bin';
+    if (BLOCKED_EXTENSIONS.has(ext)) {
+      res.status(400).json({ error: 'امتداد هذا الملف غير مسموح به أمنياً.' });
+      return;
+    }
     storedName = `${id}.${ext}`;
     const buffer = Buffer.from(String(base64Data || ''), 'base64');
     actualBytes = buffer.byteLength;
@@ -336,6 +355,11 @@ router.post('/:id/favorite', requireAuth, (req: AuthenticatedRequest, res) => {
     return;
   }
   const uid = req.user!.uid;
+  const isMod = isStaffModerator(req.user);
+  if (file.visibility === 'private' && file.ownerUid !== uid && !isMod) {
+    res.status(403).json({ error: 'لا تملك صلاحية الوصول لهذا الملف الخاص.' });
+    return;
+  }
   file.favoritedBy = file.favoritedBy || [];
   const idx = file.favoritedBy.indexOf(uid);
   if (idx >= 0) file.favoritedBy.splice(idx, 1);
@@ -385,10 +409,13 @@ router.get('/:id/content', requireAuth, (req: AuthenticatedRequest, res) => {
       file.downloadsCount = (file.downloadsCount || 0) + 1;
       saveDB(db);
     }
+    const safeName = sanitizeDownloadFileName(file.fileName || file.storedName, file.storedName);
     if (forceAttachment) {
-      res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(file.fileName || file.storedName)}`);
+      res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(safeName)}`);
     } else {
       res.setHeader('Content-Disposition', 'inline');
+      // Sandbox inline files so embedded active content cannot execute scripts in the app origin
+      res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox");
     }
     res.setHeader('Content-Type', isSafeInlineMime(file.mimeType) ? file.mimeType : 'application/octet-stream');
     res.setHeader('X-Content-Type-Options', 'nosniff');

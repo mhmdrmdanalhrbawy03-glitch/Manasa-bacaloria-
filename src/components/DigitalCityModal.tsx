@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { resolveAssetUrl } from '../lib/assets';
-import { sanitizeMediaSrc } from '../lib/urlSafety';
+import { sanitizeHttpUrl, sanitizeMediaSrc } from '../lib/urlSafety';
 import type { UserProfile } from '../types';
 
 interface DigitalCityModalProps {
@@ -460,19 +460,31 @@ export default function DigitalCityModal({
                       </p>
                     ) : (
                       <div className="grid sm:grid-cols-2 gap-3 text-xs">
-                        {(cityData.files || []).map((f: any) => (
-                          <a
-                            key={f.id}
-                            href={String(f.downloadUrl || '').startsWith('data:') ? f.downloadUrl : `${f.downloadUrl}?download=1`}
-                            download={f.fileName || f.title}
-                            className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-[#F8FAFC] dark:bg-[#081326] px-4 py-3 hover:border-[#2563EB] dark:hover:border-sky-400 transition-colors"
-                          >
-                            <span className="font-bold truncate">{f.title}</span>
-                            <span className="text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
-                              {Math.max(1, Math.round((f.sizeBytes || 1024) / 1024))} KB
-                            </span>
-                          </a>
-                        ))}
+                        {(cityData.files || []).map((f: any) => {
+                          const safeHref = String(f.downloadUrl || '').startsWith('data:')
+                            ? sanitizeMediaSrc(f.downloadUrl)
+                            : (() => {
+                                const cleaned = sanitizeHttpUrl(f.downloadUrl, true);
+                                if (!cleaned) return '';
+                                return cleaned.includes('?') ? `${cleaned}&download=1` : `${cleaned}?download=1`;
+                              })();
+                          return (
+                            <a
+                              key={f.id}
+                              href={safeHref || '#'}
+                              download={f.fileName || f.title}
+                              onClick={(e) => {
+                                if (!safeHref) e.preventDefault();
+                              }}
+                              className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-[#F8FAFC] dark:bg-[#081326] px-4 py-3 hover:border-[#2563EB] dark:hover:border-sky-400 transition-colors"
+                            >
+                              <span className="font-bold truncate">{f.title}</span>
+                              <span className="text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+                                {Math.max(1, Math.round((f.sizeBytes || 1024) / 1024))} KB
+                              </span>
+                            </a>
+                          );
+                        })}
                       </div>
                     )}
                   </div>

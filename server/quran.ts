@@ -3,9 +3,12 @@ import path from 'node:path';
 import { Router } from 'express';
 import { GoogleGenAI } from '@google/genai';
 import { QURAN_CACHE_DIR, getDB, safeResolveInDir } from './store.ts';
-import { requireAuth, type AuthenticatedRequest } from './auth.ts';
+import { createRateLimiter, requireAuth, type AuthenticatedRequest } from './auth.ts';
+import { validateSafeExternalUrl } from './security.ts';
 
 const router = Router();
+const quranAiLimiter = createRateLimiter('quran_ai', 20, 60 * 1000);
+const ALLOWED_QURAN_AUDIO_MIMES = new Set(['audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/webm', 'audio/ogg']);
 router.use(requireAuth);
 
 function getQuranAiClient(): GoogleGenAI {
@@ -183,8 +186,9 @@ router.get('/surah/:id', async (req, res) => {
       };
     });
 
-    const fullSurahAudioUrl = reciter.surahServerBase
-      ? `${reciter.surahServerBase}/${pad3(surahNum)}.mp3`
+    const rawBase = reciter.surahServerBase ? validateSafeExternalUrl(reciter.surahServerBase, false) : null;
+    const fullSurahAudioUrl = rawBase
+      ? `${rawBase.replace(/\/$/, '')}/${pad3(surahNum)}.mp3`
       : `https://server8.mp3quran.net/afs/${pad3(surahNum)}.mp3`;
 
     const customNotes = (db.quranCustomContent.customSurahNotes || []).filter((n: any) => n.surah === surahNum);
@@ -211,7 +215,7 @@ router.get('/surah/:id', async (req, res) => {
 router.get('/tafsir/:surah/:ayah', async (req, res) => {
   const surah = Number(req.params.surah);
   const ayah = Number(req.params.ayah);
-  if (!Number.isInteger(surah) || surah < 1 || surah > 114 || !Number.isInteger(ayah) || ayah < 1) {
+  if (!Number.isInteger(surah) || surah < 1 || surah > 114 || !Number.isInteger(ayah) || ayah < 1 || ayah > 286) {
     res.status(400).json({ error: 'إحداثيات الآية غير صالحة.' });
     return;
   }
@@ -256,7 +260,7 @@ router.get('/tafsir/:surah/:ayah', async (req, res) => {
 
 // Search inside the Quran (full or partial Ayah text)
 router.get('/search', async (req, res) => {
-  const q = String(req.query.q || '').trim();
+  const q = String(req.query.q || '').trim().slice(0, 120);
   if (q.length < 2) {
     res.status(400).json({ error: 'أدخل كلمتين أو حرفين على الأقل للبحث في المصحف.' });
     return;
@@ -286,10 +290,14 @@ router.get('/search', async (req, res) => {
 });
 
 // Deep Ayah Analysis: Word Meanings, Asbab al-Nuzul (with sources), I'rab via Gemini Scholar
-router.post('/ayah-analysis', requireAuth, async (req: AuthenticatedRequest, res) => {
+router.post('/ayah-analysis', requireAuth, quranAiLimiter, async (req: AuthenticatedRequest, res) => {
   const { surahName, surahNumber, ayahNumber, ayahText, mode } = req.body || {};
-  if (!ayahText || !mode) {
-    res.status(400).json({ error: 'بيانات الآية مطلوبة.' });
+  const sNum = Number(surahNumber);
+  const aNum = Number(ayahNumber);
+  const cleanText = String(ayahText || '').trim().slice(0, 2500);
+  const cleanSurahName = String(surahName || '').trim().slice(0, 60);
+  if (!cleanText || !mode || !Number.isInteger(sNum) || sNum < 1 || sNum > 114 || !Number.isInteger(aNum) || aNum < 1 || aNum > 286) {
+    res.status(400).json({ error: 'بيانات الآية غير صالحة.' });
     return;
   }
 
@@ -300,8 +308,9 @@ router.post('/ayah-analysis', requireAuth, async (req: AuthenticatedRequest, res
     tadabbur: `قدّم وقفات تدبرية موضوعية وعملية مستفادة من هذه الآية مع ربطها بحياة المسلم اليومية.`,
   };
 
-  const taskInstruction = modePromptMap[mode] || modePromptMap.tadabbur;
-  const cacheKey = `ayah_ai_${mode}_${surahNumber}_${ayahNumber}`;
+  const safeMode = Object.prototype.hasOwnProperty.call(modePromptMap, String(mode)) ? String(mode) : 'tadabbur';
+  const taskInstruction = modePromptMap[safeMode];
+  const cacheKey = `ayah_ai_${safeMode}_${sNum}_${aNum}`;
   const cached = memoryCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     res.json({ analysis: cached.data, cached: true });
@@ -311,7 +320,7 @@ router.post('/ayah-analysis', requireAuth, async (req: AuthenticatedRequest, res
   try {
     const response = await getQuranAiClient().models.generateContent({
       model: 'gemini-4-hydrogen',
-      contents: `السورة: ${surahName} (${surahNumber}) — الآية رقم (${ayahNumber}):\n"${ayahText}"\n\nالمطلوب: ${taskInstruction}`,
+      contents: `السورة: ${cleanSurahName} (${sNum}) — الآية رقم (${aNum}):\n"${cleanText}"\n\nالمطلوب: ${taskInstruction}`,
       config: {
         systemInstruction: 'أنت عالم متخصص في علوم القرآن الكريم واللغة العربية. التزم بالدقة التامة والأمانة العلمية وذكر المصادر المعتمدة دون اختلاق روايات.',
       },
@@ -325,10 +334,20 @@ router.post('/ayah-analysis', requireAuth, async (req: AuthenticatedRequest, res
 });
 
 // Audio Recitation Verse Recognition (features #47: التعرف على موضع الآية من التلاوة)
-router.post('/recognize', requireAuth, async (req: AuthenticatedRequest, res) => {
+router.post('/recognize', requireAuth, quranAiLimiter, async (req: AuthenticatedRequest, res) => {
   const { audioBase64, mimeType } = req.body || {};
-  if (!audioBase64) {
+  const rawAudio = typeof audioBase64 === 'string' ? audioBase64.replace(/^data:[^;]+;base64,/, '').trim() : '';
+  if (!rawAudio) {
     res.status(400).json({ error: 'الملف الصوتي للتلاوة مطلوب.' });
+    return;
+  }
+  if (rawAudio.length > 10_000_000) {
+    res.status(413).json({ error: 'حجم التسجيل الصوتي كبير جداً.' });
+    return;
+  }
+  const cleanMime = String(mimeType || 'audio/webm').toLowerCase().trim().split(';')[0];
+  if (!ALLOWED_QURAN_AUDIO_MIMES.has(cleanMime)) {
+    res.status(400).json({ error: 'صيغة الصوت غير مدعومة.' });
     return;
   }
   try {
@@ -336,7 +355,7 @@ router.post('/recognize', requireAuth, async (req: AuthenticatedRequest, res) =>
       model: 'gemini-3.5-transcribe',
       contents: {
         parts: [
-          { inlineData: { mimeType: mimeType || 'audio/webm', data: audioBase64 } },
+          { inlineData: { mimeType: cleanMime, data: rawAudio } },
           { text: 'فرّغ النص العربي المتلو من القرآن الكريم بدقة دون إضافة كلمات خارج التلاوة.' },
         ],
       },

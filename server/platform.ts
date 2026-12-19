@@ -40,7 +40,84 @@ import { repairArabicMojibake } from './textSanitize.ts';
 
 const router = Router();
 const authRateLimiter = createRateLimiter('auth', 15, 5 * 60 * 1000);
+const ownerPinRateLimiter = createRateLimiter('owner_pin', 5, 15 * 60 * 1000);
 const reportsRateLimiter = createRateLimiter('reports', 15, 5 * 60 * 1000);
+const redeemIpRateLimiter = createRateLimiter('code_redeem_ip', 25, 10 * 60 * 1000);
+const gamesScoreLimiter = createRateLimiter('games_score', 20, 60 * 1000);
+const studySessionLimiter = createRateLimiter('study_sessions', 12, 5 * 60 * 1000);
+const communityWriteLimiter = createRateLimiter('community_write', 30, 60 * 1000);
+const ROOM_ID_RE = /^[a-zA-Z0-9_-]{2,80}$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const isSafeRoomId = (raw: unknown): raw is string =>
+  typeof raw === 'string' && ROOM_ID_RE.test(raw) && raw !== '__proto__' && raw !== 'constructor' && raw !== 'prototype';
+
+function sanitizeRolePermissions(raw: unknown): typeof EMPTY_PERMISSIONS {
+  const out: typeof EMPTY_PERMISSIONS = { ...EMPTY_PERMISSIONS };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  const src = raw as Record<string, unknown>;
+  for (const key of Object.keys(EMPTY_PERMISSIONS) as Array<keyof typeof EMPTY_PERMISSIONS>) {
+    if (Object.prototype.hasOwnProperty.call(src, key)) {
+      out[key] = Boolean(src[key]);
+    }
+  }
+  return out;
+}
+
+function sanitizePlatformConfigPatch(current: any, rawPatch: any): any {
+  const allowedKeys = new Set([
+    'sections',
+    'customPages',
+    'externalLinks',
+    'theme',
+    'aiSettings',
+    'announcements',
+    'events',
+    'maintenanceMode',
+    'registrationOpen',
+  ]);
+  const next: any = { ...current };
+  for (const key of Object.keys(rawPatch)) {
+    if (!allowedKeys.has(key)) continue;
+    const val = rawPatch[key];
+    if (key === 'externalLinks') {
+      next.externalLinks = Array.isArray(val)
+        ? val.slice(0, 50).filter((lnk: any) => lnk && typeof lnk === 'object' && Boolean(validateSafeExternalUrl(lnk.url, false)))
+        : current.externalLinks;
+    } else if (key === 'aiSettings' && val && typeof val === 'object' && !Array.isArray(val)) {
+      const limit = Number(val.dailyLimitPerUser);
+      next.aiSettings = {
+        enabled: val.enabled !== undefined ? Boolean(val.enabled) : current.aiSettings.enabled,
+        dailyLimitPerUser: Number.isFinite(limit)
+          ? Math.max(1, Math.min(500, Math.trunc(limit)))
+          : current.aiSettings.dailyLimitPerUser,
+        allowInExams: val.allowInExams !== undefined ? Boolean(val.allowInExams) : current.aiSettings.allowInExams,
+        allowVoiceTTS: val.allowVoiceTTS !== undefined ? Boolean(val.allowVoiceTTS) : current.aiSettings.allowVoiceTTS,
+        allowTranscription: val.allowTranscription !== undefined ? Boolean(val.allowTranscription) : current.aiSettings.allowTranscription,
+        systemDirective: typeof val.systemDirective === 'string'
+          ? val.systemDirective.slice(0, 2000)
+          : current.aiSettings.systemDirective,
+      };
+    } else if (key === 'theme' && val && typeof val === 'object' && !Array.isArray(val)) {
+      const themeKeys = ['platformName', 'fontFamily', 'quranBg', 'quranGold', 'eduBlue', 'eduBg', 'gamesAccent', 'filesDark'];
+      const cleanTheme: any = { ...current.theme };
+      for (const tk of themeKeys) {
+        if (typeof val[tk] === 'string') {
+          if (tk === 'fontFamily') {
+            cleanTheme.fontFamily = val[tk] === 'Amiri' ? 'Amiri' : 'Cairo';
+          } else {
+            cleanTheme[tk] = val[tk].slice(0, 80);
+          }
+        }
+      }
+      next.theme = cleanTheme;
+    } else if (key === 'maintenanceMode' || key === 'registrationOpen') {
+      next[key] = Boolean(val);
+    } else if (Array.isArray(val)) {
+      next[key] = val.slice(0, 50);
+    }
+  }
+  return next;
+}
 
 // ==================== AUTH & AI ID & PROFILE ====================
 
@@ -82,8 +159,8 @@ router.post('/auth/email-register', authRateLimiter, async (req, res) => {
   const cleanPass = String(password || '');
   const cleanTrack = String(bacTrack || 'العلوم الفيزيائية').trim().slice(0, 64);
 
-  if (cleanName.length < 2 || !cleanEmail.includes('@') || cleanPass.length < 6) {
-    res.status(400).json({ error: 'يرجى إدخال الاسم الكامل (حرفين فأكثر)، بريد إلكتروني صحيح، وكلمة مرور لا تقل عن 6 أحرف.' });
+  if (cleanName.length < 2 || !EMAIL_RE.test(cleanEmail) || cleanPass.length < 6 || cleanPass.length > 128) {
+    res.status(400).json({ error: 'يرجى إدخال الاسم الكامل (حرفين فأكثر)، بريد إلكتروني صحيح، وكلمة مرور بين 6 و 128 حرفاً.' });
     return;
   }
   if (cleanEmail === 'alherbawy550@gmail.com') {
@@ -229,7 +306,7 @@ router.post('/auth/email-login', authRateLimiter, (req, res) => {
   const { email, password } = req.body || {};
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanPass = String(password || '');
-  if (!cleanEmail || !cleanPass) {
+  if (!cleanEmail || !cleanPass || cleanPass.length > 128) {
     res.status(400).json({ error: 'البريد الإلكتروني وكلمة المرور مطلوبان.' });
     return;
   }
@@ -332,10 +409,18 @@ router.post('/auth/set-owner-password', requireOwner, (req: AuthenticatedRequest
   res.json({ ok: true });
 });
 
-// Claim/Switch to Owner session via configured Owner Secondary Security PIN
-router.post('/auth/owner-pin-upgrade', requireAuth, authRateLimiter, (req: AuthenticatedRequest, res) => {
+// Claim/Switch to Owner session via configured Owner Secondary Security PIN (strictly rate-limited)
+router.post('/auth/owner-pin-upgrade', requireAuth, ownerPinRateLimiter, (req: AuthenticatedRequest, res) => {
   const pin = String(req.body?.pin || '').trim();
-  if (!isOwnerSecondaryPinConfigured() || !verifyOwnerSecondaryPin(pin)) {
+  if (!pin || pin.length > 128 || !isOwnerSecondaryPinConfigured() || !verifyOwnerSecondaryPin(pin)) {
+    appendAuditLog({
+      actorUid: req.user!.uid,
+      actorAiId: req.user!.aiId,
+      actorName: req.user!.displayName,
+      action: 'محاولة غير ناجحة لرمز أمان المالك',
+      targetType: 'security',
+      details: `IP: ${req.ip || 'unknown'}`,
+    });
     res.status(403).json({ error: 'رمز أمان المالك غير صحيح أو غير مفعّل.' });
     return;
   }
@@ -372,8 +457,8 @@ router.post('/auth/ai-id-register', authRateLimiter, (req, res) => {
   const cleanPin = String(pin || '').trim();
   const cleanTrack = String(bacTrack || 'العلوم الفيزيائية').trim().slice(0, 64);
 
-  if (cleanName.length < 2 || cleanPin.length < 4) {
-    res.status(400).json({ error: 'يرجى إدخال الاسم الكامل (حرفين فأكثر) ورمز PIN لا يقل عن 4 خانات.' });
+  if (cleanName.length < 2 || cleanPin.length < 4 || cleanPin.length > 32) {
+    res.status(400).json({ error: 'يرجى إدخال الاسم الكامل (حرفين فأكثر) ورمز PIN بين 4 و 32 خانة.' });
     return;
   }
 
@@ -717,6 +802,9 @@ function pushPaymentNotification(
     isRead: false,
     createdAt: new Date().toISOString(),
   });
+  if (db.notifications.length > 3000) {
+    db.notifications = db.notifications.slice(0, 3000);
+  }
 }
 
 function isFutureIso(iso?: string): boolean {
@@ -1157,7 +1245,7 @@ router.delete('/education/codes/:id', requireStaff, (req: AuthenticatedRequest, 
   res.json({ deleted: true });
 });
 
-router.post('/education/codes/redeem', requireAuth, (req: AuthenticatedRequest, res) => {
+router.post('/education/codes/redeem', requireAuth, redeemIpRateLimiter, (req: AuthenticatedRequest, res) => {
   const db = getDB();
   const uid = req.user!.uid;
   const userRec = db.users[uid];
@@ -1481,6 +1569,11 @@ router.post('/education/payment-requests', requireAuth, paymentRequestLimiter, (
   };
 
   db.paymentRequests.unshift(requestRecord);
+  if (db.paymentRequests.length > 2000) {
+    const pending = db.paymentRequests.filter((r) => r.status === 'pending');
+    const handled = db.paymentRequests.filter((r) => r.status !== 'pending').slice(0, 1500);
+    db.paymentRequests = [...pending, ...handled];
+  }
 
   // Notify staff members (capped at 10)
   const staffUsers = Object.values(db.users || {})
@@ -2469,30 +2562,46 @@ router.delete('/education/courses/:id', requireStaff, (req: AuthenticatedRequest
 });
 
 router.post('/education/certificates/claim', requireAuth, (req: AuthenticatedRequest, res) => {
-  const { courseId, courseTitle } = req.body || {};
+  const courseId = String(req.body?.courseId || '').trim();
   if (!courseId) {
     res.status(400).json({ error: 'معرف الكورس مطلوب.' });
     return;
   }
   const db = getDB();
+  const isStaff = isStaffModerator(req.user);
+  const course = db.courses.find((c) => c.id === courseId);
+  if (!course) {
+    res.status(404).json({ error: 'الكورس غير موجود.' });
+    return;
+  }
+  if (course.visibility === 'private' && !isStaff && course.authorUid !== req.user!.uid) {
+    res.status(403).json({ error: 'لا تملك صلاحية الوصول إلى هذا الكورس.' });
+    return;
+  }
+  const u = db.users[req.user!.uid];
+  if (!u || !userHasCourseAccess(u, course, isStaff)) {
+    res.status(403).json({ error: 'يجب الاشتراك في الكورس أولاً للحصول على الشهادة.' });
+    return;
+  }
   const already = db.certificates.find((c) => c.userId === req.user!.uid && c.courseId === courseId);
   if (already) {
     res.json({ certificate: already });
     return;
   }
   const cert = {
-    id: `cert_course_${Date.now()}`,
+    id: `cert_course_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
     userId: req.user!.uid,
     userName: req.user!.displayName,
     courseId,
-    title: `شهادة إتمام كورس: ${courseTitle || 'كورس أكاديمي'}`,
+    title: `شهادة إتمام كورس: ${String(course.title || 'كورس أكاديمي').slice(0, 140)}`,
     scoreText: '100% مكتمل',
     issuedAt: new Date().toISOString(),
   };
   db.certificates.unshift(cert);
-  db.users[req.user!.uid].points += 100;
+  u.points += 100;
+  u.level = Math.max(1, Math.floor(u.points / 150) + 1);
   saveDB(db);
-  res.status(201).json({ certificate: cert, points: db.users[req.user!.uid].points });
+  res.status(201).json({ certificate: cert, points: u.points });
 });
 
 router.post('/education/assignments', requireStaff, (req: AuthenticatedRequest, res) => {
@@ -2568,20 +2677,25 @@ router.post('/education/submissions/:id/grade', requireStaff, (req: Authenticate
   res.json({ submission: sub });
 });
 
-router.post('/education/study-sessions', requireAuth, (req: AuthenticatedRequest, res) => {
+router.post('/education/study-sessions', requireAuth, studySessionLimiter, (req: AuthenticatedRequest, res) => {
   const { subject, minutes, mode } = req.body || {};
-  const mins = Math.min(240, Math.max(1, Number(minutes) || 25));
+  const mins = Math.min(240, Math.max(1, Math.trunc(Number(minutes) || 25)));
   const db = getDB();
+  const u = db.users[req.user!.uid];
+  if (!u) {
+    res.status(404).json({ error: 'المستخدم غير موجود.' });
+    return;
+  }
   const session = {
     id: `sess_${Date.now()}`,
     userId: req.user!.uid,
-    subject: String(subject || 'مذاكرة عامة'),
+    subject: String(subject || 'مذاكرة عامة').slice(0, 120),
     minutes: mins,
-    mode: mode || 'focus',
+    mode: ['focus', 'pomodoro', 'review', 'break'].includes(mode) ? mode : 'focus',
     createdAt: new Date().toISOString(),
   };
   db.studySessions.unshift(session);
-  const u = db.users[req.user!.uid];
+  if (db.studySessions.length > 2000) db.studySessions = db.studySessions.slice(0, 2000);
   u.studyMinutes += mins;
   u.points += Math.round(mins / 5) * 2;
   u.level = Math.max(1, Math.floor(u.points / 150) + 1);
@@ -2589,24 +2703,32 @@ router.post('/education/study-sessions', requireAuth, (req: AuthenticatedRequest
   res.status(201).json({ session, studyMinutes: u.studyMinutes, points: u.points, level: u.level });
 });
 
-router.post('/education/rate-lesson', requireAuth, (req: AuthenticatedRequest, res) => {
-  const { courseId, rating, comment } = req.body || {};
-  const score = Math.min(5, Math.max(1, Number(rating) || 5));
+router.post('/education/rate-lesson', requireAuth, communityWriteLimiter, (req: AuthenticatedRequest, res) => {
+  const courseId = String(req.body?.courseId || '').trim();
+  const { rating, comment } = req.body || {};
+  const score = Math.min(5, Math.max(1, Math.trunc(Number(rating) || 5)));
   const db = getDB();
   const course = db.courses.find((c) => c.id === courseId);
-  if (course) {
-    const total = (course.ratingAvg || 5) * (course.ratingCount || 0) + score;
-    course.ratingCount = (course.ratingCount || 0) + 1;
-    course.ratingAvg = Number((total / course.ratingCount).toFixed(1));
+  if (!course) {
+    res.status(404).json({ error: 'الكورس غير موجود.' });
+    return;
   }
-  db.lessonRatings.unshift({
-    id: `rat_${Date.now()}`,
+  const existingIdx = db.lessonRatings.findIndex((r: any) => r.courseId === courseId && r.userId === req.user!.uid);
+  const entry = {
+    id: existingIdx >= 0 ? db.lessonRatings[existingIdx].id : `rat_${Date.now()}`,
     courseId,
     userId: req.user!.uid,
     rating: score,
     comment: String(comment || '').slice(0, 300),
     createdAt: new Date().toISOString(),
-  });
+  };
+  if (existingIdx >= 0) db.lessonRatings[existingIdx] = entry;
+  else db.lessonRatings.unshift(entry);
+  const courseRatings = db.lessonRatings.filter((r: any) => r.courseId === courseId);
+  course.ratingCount = courseRatings.length;
+  course.ratingAvg = Number(
+    (courseRatings.reduce((acc: number, r: any) => acc + (Number(r.rating) || 5), 0) / Math.max(1, courseRatings.length)).toFixed(1)
+  );
   saveDB(db);
   res.json({ ok: true, course });
 });
@@ -2617,9 +2739,30 @@ router.get('/exams', requireAuth, (req: AuthenticatedRequest, res) => {
   const db = getDB();
   const uid = req.user!.uid;
   const isStaff = isStaffModerator(req.user);
+  const safeExams = (Array.isArray(db.exams) ? db.exams : [])
+    .filter((e: any) => isStaff || e.visibility !== 'private' || e.authorUid === uid)
+    .map((e: any) => {
+      if (isStaff || e.showCorrectAnswers !== false) return e;
+      return {
+        ...e,
+        sections: (Array.isArray(e.sections) ? e.sections : []).map((sec: any) => ({
+          ...sec,
+          questions: (Array.isArray(sec.questions) ? sec.questions : []).map((q: any) => {
+            const { correctAnswer: _ca, modelAnswerImageUrl: _ma, ...rest } = q || {};
+            return rest;
+          }),
+        })),
+      };
+    });
+  const safeQuestionBank = isStaff
+    ? db.questionBank
+    : (Array.isArray(db.questionBank) ? db.questionBank : []).map((q: any) => {
+        const { correctAnswer: _ca, ...rest } = q || {};
+        return rest;
+      });
   res.json({
-    exams: db.exams,
-    questionBank: db.questionBank,
+    exams: safeExams,
+    questionBank: safeQuestionBank,
     attempts: db.examAttempts.filter((a) => a.userId === uid || isStaff),
     appeals: db.examAppeals.filter((ap) => ap.userId === uid || isStaff),
   });
@@ -2789,13 +2932,22 @@ router.post('/exams/:id/submit', requireAuth, (req: AuthenticatedRequest, res) =
     res.status(404).json({ error: 'الامتحان غير موجود.' });
     return;
   }
-  const answers: Record<string, string> = req.body?.answers || {};
-  const rawAnswerImages: Record<string, string> = req.body?.answerImages || {};
+  if (exam.visibility === 'private' && !isStaffModerator(req.user) && exam.authorUid !== req.user!.uid) {
+    res.status(403).json({ error: 'هذا الامتحان خاص ولا تملك صلاحية الدخول إليه.' });
+    return;
+  }
+  const rawAnswers = req.body?.answers;
+  const answers: Record<string, string> =
+    rawAnswers && typeof rawAnswers === 'object' && !Array.isArray(rawAnswers) ? rawAnswers : {};
+  const rawAnswerImages = req.body?.answerImages;
   const answerImages: Record<string, string> = {};
-  for (const [qid, rawImg] of Object.entries(rawAnswerImages)) {
-    if (!rawImg) continue;
-    const valid = validateSafeThumbnailUrl(rawImg);
-    if (valid) answerImages[qid] = valid;
+  if (rawAnswerImages && typeof rawAnswerImages === 'object' && !Array.isArray(rawAnswerImages)) {
+    for (const [qid, rawImg] of Object.entries(rawAnswerImages).slice(0, 50)) {
+      if (!qid || qid.length > 80 || qid === '__proto__' || qid === 'constructor' || qid === 'prototype') continue;
+      if (!rawImg || typeof rawImg !== 'string') continue;
+      const valid = validateSafeThumbnailUrl(rawImg);
+      if (valid) answerImages[qid] = valid;
+    }
   }
 
   let autoScore = 0;
@@ -3074,11 +3226,15 @@ router.get('/games/overview', requireAuth, (req: AuthenticatedRequest, res) => {
   });
 });
 
-router.post('/games/score', requireAuth, (req: AuthenticatedRequest, res) => {
+router.post('/games/score', requireAuth, gamesScoreLimiter, (req: AuthenticatedRequest, res) => {
   const { gameType, scoreEarned, won } = req.body || {};
-  const pts = Math.min(200, Math.max(0, Number(scoreEarned) || 10));
+  const pts = Math.min(200, Math.max(0, Math.trunc(Number(scoreEarned) || 10)));
   const db = getDB();
   const u = db.users[req.user!.uid];
+  if (!u) {
+    res.status(404).json({ error: 'المستخدم غير موجود.' });
+    return;
+  }
   u.points += pts;
   u.level = Math.max(1, Math.floor(u.points / 150) + 1);
   if (won && !u.badges.includes('بطل المسابقات')) {
@@ -3086,7 +3242,7 @@ router.post('/games/score', requireAuth, (req: AuthenticatedRequest, res) => {
   }
   const match = {
     id: `match_${Date.now()}`,
-    gameType: String(gameType || 'general'),
+    gameType: String(gameType || 'general').slice(0, 64),
     playerUid: u.uid,
     playerName: u.displayName,
     playerAiId: u.aiId,
@@ -3095,6 +3251,7 @@ router.post('/games/score', requireAuth, (req: AuthenticatedRequest, res) => {
     createdAt: new Date().toISOString(),
   };
   db.gameMatches.unshift(match);
+  if (db.gameMatches.length > 500) db.gameMatches = db.gameMatches.slice(0, 500);
   saveDB(db);
   res.json({ points: u.points, level: u.level, badges: u.badges, match });
 });
@@ -3157,8 +3314,16 @@ router.post('/games/tournaments/:id/join', requireAuth, (req: AuthenticatedReque
     res.status(404).json({ error: 'البطولة غير موجودة.' });
     return;
   }
+  if (t.status !== 'open') {
+    res.status(400).json({ error: 'هذه البطولة مغلقة حالياً ولا تقبل مشاركين جدد.' });
+    return;
+  }
   const name = req.user!.displayName;
   if (!t.participants.includes(name)) {
+    if (t.participants.length >= 200) {
+      res.status(400).json({ error: 'اكتمل العدد الأقصى للمشاركين في هذه البطولة.' });
+      return;
+    }
     t.participants.push(name);
     // Automatic team balancing
     const teamA = t.teams[0];
@@ -3194,7 +3359,7 @@ router.get('/community/overview', requireAuth, (req: AuthenticatedRequest, res) 
   });
 });
 
-router.post('/community/posts', requireAuth, (req: AuthenticatedRequest, res) => {
+router.post('/community/posts', requireAuth, communityWriteLimiter, (req: AuthenticatedRequest, res) => {
   const content = String(req.body?.content || '').trim();
   const rawImage = req.body?.imageUrl;
   let safeImageUrl = '';
@@ -3236,6 +3401,7 @@ router.post('/community/posts', requireAuth, (req: AuthenticatedRequest, res) =>
     createdAt: new Date().toISOString(),
   };
   db.posts.unshift(post);
+  if (db.posts.length > 500) db.posts = db.posts.slice(0, 500);
   saveDB(db);
   res.status(201).json({ post });
 });
@@ -3269,7 +3435,7 @@ router.delete('/community/posts/:id', requireAuth, (req: AuthenticatedRequest, r
   res.json({ deleted: true });
 });
 
-router.post('/community/posts/:id/like', requireAuth, (req: AuthenticatedRequest, res) => {
+router.post('/community/posts/:id/like', requireAuth, communityWriteLimiter, (req: AuthenticatedRequest, res) => {
   const db = getDB();
   const post = db.posts.find((p) => p.id === req.params.id);
   if (!post) {
@@ -3284,7 +3450,7 @@ router.post('/community/posts/:id/like', requireAuth, (req: AuthenticatedRequest
   res.json({ post });
 });
 
-router.post('/community/posts/:id/comment', requireAuth, (req: AuthenticatedRequest, res) => {
+router.post('/community/posts/:id/comment', requireAuth, communityWriteLimiter, (req: AuthenticatedRequest, res) => {
   const text = String(req.body?.text || '').trim();
   if (!text) {
     res.status(400).json({ error: 'نص التعليق مطلوب.' });
@@ -3294,6 +3460,10 @@ router.post('/community/posts/:id/comment', requireAuth, (req: AuthenticatedRequ
   const post = db.posts.find((p) => p.id === req.params.id);
   if (!post) {
     res.status(404).json({ error: 'المنشور غير موجود.' });
+    return;
+  }
+  if (post.comments.length >= 200) {
+    res.status(400).json({ error: 'بلغ المنشور الحد الأقصى للتعليقات.' });
     return;
   }
   post.comments.push({
@@ -3307,13 +3477,18 @@ router.post('/community/posts/:id/comment', requireAuth, (req: AuthenticatedRequ
   res.json({ post });
 });
 
-router.post('/community/friends/request', requireAuth, (req: AuthenticatedRequest, res) => {
-  const { targetUid, action } = req.body || {};
+router.post('/community/friends/request', requireAuth, communityWriteLimiter, (req: AuthenticatedRequest, res) => {
+  const targetUid = String(req.body?.targetUid || '').trim();
+  const action = req.body?.action;
   if (!targetUid || targetUid === req.user!.uid) {
     res.status(400).json({ error: 'معرّف المستخدم غير صالح.' });
     return;
   }
   const db = getDB();
+  if (!db.users[targetUid]) {
+    res.status(404).json({ error: 'المستخدم المطلوب غير موجود.' });
+    return;
+  }
   const existing = db.friendships.find(
     (f) => (f.fromUid === req.user!.uid && f.toUid === targetUid) || (f.fromUid === targetUid && f.toUid === req.user!.uid)
   );
@@ -3325,6 +3500,10 @@ router.post('/community/friends/request', requireAuth, (req: AuthenticatedReques
     return;
   }
   if (action === 'accept' && existing) {
+    if (existing.toUid !== req.user!.uid) {
+      res.status(403).json({ error: 'فقط مستلم الطلب يمكنه قبوله.' });
+      return;
+    }
     existing.status = 'accepted';
     saveDB(db);
     res.json({ friendship: existing });
@@ -3356,22 +3535,24 @@ router.post('/community/friends/request', requireAuth, (req: AuthenticatedReques
   res.json({ friendship: existing });
 });
 
-router.post('/community/conversations', requireAuth, (req: AuthenticatedRequest, res) => {
+router.post('/community/conversations', requireAuth, communityWriteLimiter, (req: AuthenticatedRequest, res) => {
   const { name, type, subject } = req.body || {};
-  if (!name) {
+  const cleanName = String(name || '').trim().slice(0, 120);
+  if (!cleanName) {
     res.status(400).json({ error: 'اسم المحادثة أو القناة مطلوب.' });
     return;
   }
-  if (type === 'channel' && !isStaffModerator(req.user)) {
+  const convType = ['public', 'group', 'channel'].includes(type) ? type : 'group';
+  if (convType === 'channel' && !isStaffModerator(req.user)) {
     res.status(403).json({ error: 'إنشاء القنوات الإعلانية يتطلب صلاحية المالك أو مشرف.' });
     return;
   }
   const db = getDB();
   const conv = {
-    id: `conv_${Date.now()}`,
-    type: type || 'group',
-    name,
-    subject: subject || 'عام',
+    id: `conv_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+    type: convType,
+    name: cleanName,
+    subject: String(subject || 'عام').trim().slice(0, 80),
     participants: [req.user!.uid],
     createdBy: req.user!.uid,
     createdAt: new Date().toISOString(),
@@ -3384,40 +3565,33 @@ router.post('/community/conversations', requireAuth, (req: AuthenticatedRequest,
 
 router.get('/community/rooms/:roomId/messages', requireAuth, (req: AuthenticatedRequest, res) => {
   const { roomId } = req.params;
+  if (!isSafeRoomId(roomId)) {
+    res.status(400).json({ error: 'معرّف الغرفة غير صالح.' });
+    return;
+  }
   const db = getDB();
   let room = db.conversations.find((c) => c.id === roomId);
   if (!room) {
-    if (String(roomId).startsWith('conv_')) {
-      room = {
-        id: String(roomId).slice(0, 80),
-        type: 'group',
-        name: String(req.query?.roomName || 'غرفة مذاكرة طلابية').trim().slice(0, 100),
-        subject: 'الثانية باكالوريا',
-        participants: [req.user!.uid],
-        createdBy: req.user!.uid,
-        createdAt: new Date().toISOString(),
-      };
-      db.conversations.push(room);
-      db.messages[room.id] = db.messages[room.id] || [];
-      saveDB(db);
-    } else {
-      res.status(404).json({ error: 'غرفة المحادثة غير موجودة.' });
-      return;
-    }
+    res.status(404).json({ error: 'غرفة المحادثة غير موجودة.' });
+    return;
   }
   const messages = Array.isArray(db.messages[room.id]) ? db.messages[room.id].slice(-100) : [];
   res.json({ room, messages });
 });
 
-router.post('/community/rooms/:roomId/messages', requireAuth, (req: AuthenticatedRequest, res) => {
+router.post('/community/rooms/:roomId/messages', requireAuth, communityWriteLimiter, (req: AuthenticatedRequest, res) => {
   const { roomId } = req.params;
+  if (!isSafeRoomId(roomId)) {
+    res.status(400).json({ error: 'معرّف الغرفة غير صالح.' });
+    return;
+  }
   const { text, attachmentFileId, attachmentTitle, imageUrl, roomName } = req.body || {};
   const db = getDB();
   let room = db.conversations.find((c) => c.id === roomId);
   if (!room) {
-    if (String(roomId).startsWith('conv_')) {
+    if (roomId.startsWith('conv_')) {
       room = {
-        id: String(roomId).slice(0, 80),
+        id: roomId,
         type: 'group',
         name: String(roomName || 'غرفة مذاكرة طلابية').trim().slice(0, 100),
         subject: 'الثانية باكالوريا',
@@ -3432,8 +3606,13 @@ router.post('/community/rooms/:roomId/messages', requireAuth, (req: Authenticate
       return;
     }
   }
-  if (room.type === 'channel' && !isStaffModerator(req.user)) {
+  const isStaff = isStaffModerator(req.user);
+  if (room.type === 'channel' && !isStaff) {
     res.status(403).json({ error: 'النشر في القنوات الرسمية مخصص للمالك والمشرفين فقط.' });
+    return;
+  }
+  if (room.isLocked && !isStaff) {
+    res.status(403).json({ error: 'هذه الغرفة مقفلة مؤقتاً من قِبل الإدارة.' });
     return;
   }
 
@@ -3452,7 +3631,7 @@ router.post('/community/rooms/:roomId/messages', requireAuth, (req: Authenticate
   let resolvedAttachmentTitle: string | null = null;
   if (typeof attachmentFileId === 'string' && attachmentFileId.trim()) {
     const fileRecord = db.files.find((f) => f.id === attachmentFileId.trim());
-    if (fileRecord) {
+    if (fileRecord && (fileRecord.visibility === 'public' || fileRecord.ownerUid === req.user!.uid || isStaff)) {
       resolvedAttachmentId = fileRecord.id;
       resolvedAttachmentTitle = String(attachmentTitle || fileRecord.title || 'ملف مرفق').slice(0, 140);
     }
@@ -3464,7 +3643,7 @@ router.post('/community/rooms/:roomId/messages', requireAuth, (req: Authenticate
   }
 
   const msg = {
-    id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    id: `msg_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
     senderUid: req.user!.uid,
     senderName: req.user!.displayName,
     senderAiId: req.user!.aiId,
@@ -3490,6 +3669,10 @@ router.post('/community/rooms/:roomId/messages', requireAuth, (req: Authenticate
 
 router.delete('/community/rooms/:roomId/messages/:msgId', requireAuth, (req: AuthenticatedRequest, res) => {
   const { roomId, msgId } = req.params;
+  if (!isSafeRoomId(roomId)) {
+    res.status(400).json({ error: 'معرّف الغرفة غير صالح.' });
+    return;
+  }
   const db = getDB();
   const list = Array.isArray(db.messages[roomId]) ? db.messages[roomId] : [];
   const target = list.find((m: any) => m.id === msgId);
@@ -3565,9 +3748,9 @@ router.post('/reports', requireAuth, reportsRateLimiter, (req: AuthenticatedRequ
   const safeAttachments = rawAtts
     .filter((a: any) => a && typeof a === 'object')
     .map((a: any) => {
-      const rawDataUrl = typeof a.dataUrl === 'string' ? String(a.dataUrl) : '';
+      const rawDataUrl = typeof a.dataUrl === 'string' && a.dataUrl.length <= 2_000_000 ? a.dataUrl : '';
       const validDataUrl =
-        validateSafeThumbnailUrl(rawDataUrl) ??
+        (rawDataUrl && validateSafeThumbnailUrl(rawDataUrl)) ||
         (/^data:application\/pdf;base64,[A-Za-z0-9+/=]+$/i.test(rawDataUrl) ? rawDataUrl : '');
       return {
         name: String(a.name || 'مرفق').slice(0, 120),
@@ -3606,9 +3789,9 @@ function sanitizeSupportAttachments(rawAtts: unknown) {
     .slice(0, 12)
     .filter((a: any) => a && typeof a === 'object')
     .map((a: any) => {
-      const rawDataUrl = typeof a.dataUrl === 'string' ? String(a.dataUrl) : '';
+      const rawDataUrl = typeof a.dataUrl === 'string' && a.dataUrl.length <= 2_000_000 ? a.dataUrl : '';
       const validDataUrl =
-        validateSafeThumbnailUrl(rawDataUrl) ??
+        (rawDataUrl && validateSafeThumbnailUrl(rawDataUrl)) ||
         (/^data:application\/pdf;base64,[A-Za-z0-9+/=]+$/i.test(rawDataUrl) ? rawDataUrl : '');
       return {
         name: String(a.name || 'مرفق').slice(0, 120),
@@ -4298,7 +4481,7 @@ router.post('/admin/bootstrap-sync', requireStaff, (req: AuthenticatedRequest, r
             name: String(r.name).slice(0, 80),
             description: String(r.description || '').slice(0, 200),
             isCustom: Boolean(r.isCustom),
-            permissions: { ...EMPTY_PERMISSIONS, ...(r.permissions || {}) },
+            permissions: sanitizeRolePermissions(r.permissions),
             createdBy: String(r.createdBy || req.user!.uid),
             createdAt: String(r.createdAt || new Date().toISOString()),
           };
@@ -4384,15 +4567,8 @@ router.post('/admin/bootstrap-sync', requireStaff, (req: AuthenticatedRequest, r
       }
     }
 
-    if (platformConfig && typeof platformConfig === 'object') {
-      const sanitizedLinks = Array.isArray(platformConfig.externalLinks)
-        ? platformConfig.externalLinks.filter((lnk: any) => Boolean(validateSafeExternalUrl(lnk?.url, false)))
-        : db.platformConfig.externalLinks;
-      db.platformConfig = {
-        ...db.platformConfig,
-        ...platformConfig,
-        externalLinks: sanitizedLinks,
-      };
+    if (platformConfig && typeof platformConfig === 'object' && !Array.isArray(platformConfig)) {
+      db.platformConfig = sanitizePlatformConfigPatch(db.platformConfig, platformConfig);
       updated = true;
     }
   }
@@ -4414,11 +4590,11 @@ router.post('/admin/bootstrap-sync', requireStaff, (req: AuthenticatedRequest, r
 });
 
 // OWNER First-Run / Secondary PIN Setup
-router.post('/admin/owner-pin/setup', requireOwner, (req: AuthenticatedRequest, res) => {
+router.post('/admin/owner-pin/setup', requireOwner, ownerPinRateLimiter, (req: AuthenticatedRequest, res) => {
   const { pin, currentPin } = req.body || {};
   const cleanPin = String(pin || '').trim();
-  if (cleanPin.length < 4) {
-    res.status(400).json({ error: 'رمز حماية المالك يجب أن لا يقل عن 4 خانات.' });
+  if (cleanPin.length < 6 || cleanPin.length > 64) {
+    res.status(400).json({ error: 'رمز حماية المالك يجب أن يكون بين 6 و 64 خانة.' });
     return;
   }
   const db = getDB();
@@ -4457,7 +4633,7 @@ router.post('/admin/roles', requireOwner, (req: AuthenticatedRequest, res) => {
     name: String(name).slice(0, 80),
     description: String(description || 'درجة إشراف مخصصة').slice(0, 200),
     isCustom: true,
-    permissions: { ...EMPTY_PERMISSIONS, ...permissions },
+    permissions: sanitizeRolePermissions(permissions),
     createdBy: req.user!.uid,
     createdAt: db.roles[roleId]?.createdAt || new Date().toISOString(),
   };
@@ -4748,6 +4924,14 @@ router.post('/admin/users/:uid/manage', requireAuth, (req: AuthenticatedRequest,
       res.status(403).json({ error: 'لا يمكن إيقاف حساب المالك الرئيسي.' });
       return;
     }
+    if (target.uid === req.user!.uid) {
+      res.status(400).json({ error: 'لا يمكنك إيقاف حسابك الشخصي.' });
+      return;
+    }
+    if (!callerIsOwner && target.tier > 0 && target.tier <= req.user!.tier) {
+      res.status(403).json({ error: 'حماية إدارية: لا يمكنك إيقاف مشرف في نفس درجتك أو أعلى.' });
+      return;
+    }
     target.isSuspended = isSuspended;
   }
 
@@ -4772,19 +4956,12 @@ router.post('/admin/config', requireOwner, (req: AuthenticatedRequest, res) => {
     res.status(403).json({ error: 'تتطلب هذه العملية الحساسة رمز المصادقة الإضافية للمالك.' });
     return;
   }
-  if (!platformConfig || typeof platformConfig !== 'object') {
+  if (!platformConfig || typeof platformConfig !== 'object' || Array.isArray(platformConfig)) {
     res.status(400).json({ error: 'بيانات الإعدادات غير صالحة.' });
     return;
   }
   const db = getDB();
-  const sanitizedLinks = Array.isArray(platformConfig.externalLinks)
-    ? platformConfig.externalLinks.filter((lnk: any) => Boolean(validateSafeExternalUrl(lnk?.url, false)))
-    : db.platformConfig.externalLinks;
-  db.platformConfig = {
-    ...db.platformConfig,
-    ...platformConfig,
-    externalLinks: sanitizedLinks,
-  };
+  db.platformConfig = sanitizePlatformConfigPatch(db.platformConfig, platformConfig);
   appendAuditLog({
     actorUid: req.user!.uid,
     actorAiId: req.user!.aiId,
@@ -4802,18 +4979,29 @@ router.post('/admin/quran-content', requirePermission('canAddReciters'), (req: A
   const { kind, payload } = req.body || {};
   const db = getDB();
   if (kind === 'reciter' && payload?.name) {
+    const rawBase = String(payload.surahServerBase || '').trim();
+    const safeBase = rawBase ? validateSafeExternalUrl(rawBase, false) : '';
+    if (rawBase && !safeBase) {
+      res.status(400).json({ error: 'رابط خادم التلاوة غير صالح أو غير آمن.' });
+      return;
+    }
     db.quranCustomContent.customReciters.push({
       id: `custom_rec_${Date.now()}`,
-      name: String(payload.name),
-      riwayah: String(payload.riwayah || 'حفص عن عاصم'),
-      style: String(payload.style || 'مرتل'),
-      surahServerBase: String(payload.surahServerBase || ''),
+      name: String(payload.name).trim().slice(0, 100),
+      riwayah: String(payload.riwayah || 'حفص عن عاصم').trim().slice(0, 80),
+      style: String(payload.style || 'مرتل').trim().slice(0, 40),
+      surahServerBase: safeBase || '',
     });
   } else if (kind === 'surah_note' && payload?.surah && payload?.note) {
+    const surahNum = Math.trunc(Number(payload.surah));
+    if (!Number.isFinite(surahNum) || surahNum < 1 || surahNum > 114) {
+      res.status(400).json({ error: 'رقم السورة يجب أن يكون بين 1 و 114.' });
+      return;
+    }
     db.quranCustomContent.customSurahNotes.push({
       id: `snote_${Date.now()}`,
-      surah: Number(payload.surah),
-      note: String(payload.note),
+      surah: surahNum,
+      note: String(payload.note).trim().slice(0, 1000),
       authorName: req.user!.displayName,
       createdAt: new Date().toISOString(),
     });
@@ -4824,7 +5012,7 @@ router.post('/admin/quran-content', requirePermission('canAddReciters'), (req: A
     actorName: req.user!.displayName,
     action: 'إضافة محتوى قرآني إداري',
     targetType: 'quran',
-    details: kind || 'update',
+    details: String(kind || 'update').slice(0, 40),
   });
   saveDB(db);
   res.json({ ok: true, quranCustomContent: db.quranCustomContent });
@@ -4878,11 +5066,84 @@ router.post('/admin/backup/restore', requireOwner, (req: AuthenticatedRequest, r
     return;
   }
   const current = getDB();
-  const restored = {
+  const restorableKeys = [
+    'subjects',
+    'courses',
+    'assignments',
+    'submissions',
+    'questionBank',
+    'exams',
+    'examAttempts',
+    'examAppeals',
+    'files',
+    'folders',
+    'tournaments',
+    'gameMatches',
+    'rewardShop',
+    'posts',
+    'conversations',
+    'messages',
+    'supportThreads',
+    'friendships',
+    'notifications',
+    'banners',
+    'reports',
+    'suggestions',
+    'calendarEvents',
+    'liveClasses',
+    'attendance',
+    'lessonRatings',
+    'studySessions',
+    'dailyChallenges',
+    'certificates',
+    'courseCodes',
+    'paymentSettings',
+    'paymentRequests',
+    'quranCustomContent',
+  ];
+  const restored: any = {
     ...current,
-    ...backup,
-    roles: { ...DEFAULT_ROLES, ...(backup.roles || {}) },
+    platformConfig: sanitizePlatformConfigPatch(current.platformConfig, backup.platformConfig),
+    sessionSecret: current.sessionSecret,
+    ownerPinHash: current.ownerPinHash,
+    ownerPinSalt: current.ownerPinSalt,
   };
+  for (const k of restorableKeys) {
+    if (backup[k] !== undefined) {
+      restored[k] = backup[k];
+    }
+  }
+  const safeRoles: Record<string, any> = { ...DEFAULT_ROLES };
+  if (backup.roles && typeof backup.roles === 'object' && !Array.isArray(backup.roles)) {
+    for (const [roleId, roleObj] of Object.entries<any>(backup.roles)) {
+      if (!roleObj || typeof roleObj !== 'object' || roleId === 'tier_1_owner' || Number(roleObj.tier) === 1) continue;
+      if (roleId === '__proto__' || roleId === 'constructor' || roleId === 'prototype') continue;
+      safeRoles[roleId] = {
+        ...roleObj,
+        id: roleId,
+        tier: Math.min(10, Math.max(2, Math.trunc(Number(roleObj.tier) || 5))),
+        permissions: sanitizeRolePermissions(roleObj.permissions),
+      };
+    }
+  }
+  restored.roles = safeRoles;
+  if (backup.users && typeof backup.users === 'object' && !Array.isArray(backup.users)) {
+    const nextUsers: Record<string, any> = { ...current.users };
+    for (const [uid, u] of Object.entries<any>(backup.users)) {
+      if (!u || typeof u !== 'object' || uid === '__proto__' || uid === 'constructor' || uid === 'prototype') continue;
+      const isPrimary = String(u.email || '').toLowerCase() === 'alherbawy550@gmail.com' || current.users[uid]?.tier === 1;
+      if (isPrimary && current.users[uid]) {
+        nextUsers[uid] = current.users[uid];
+      } else if (!isPrimary) {
+        nextUsers[uid] = {
+          ...u,
+          uid,
+          tier: Math.min(10, Math.max(0, Math.trunc(Number(u.tier) || 0) === 1 ? 0 : Math.trunc(Number(u.tier) || 0))),
+        };
+      }
+    }
+    restored.users = nextUsers;
+  }
   saveDB(restored);
   appendAuditLog({
     actorUid: req.user!.uid,
@@ -4890,7 +5151,7 @@ router.post('/admin/backup/restore', requireOwner, (req: AuthenticatedRequest, r
     actorName: req.user!.displayName,
     action: 'استعادة نسخة احتياطية كاملة',
     targetType: 'backup',
-    details: 'تمت استعادة البيانات بنجاح',
+    details: 'تمت استعادة البيانات بنجاح مع الحفاظ على مفاتيح الأمان وحساب المالك',
   });
   res.json({ ok: true });
 });

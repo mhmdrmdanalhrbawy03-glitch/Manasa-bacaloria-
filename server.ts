@@ -3,6 +3,7 @@ import express from 'express';
 import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 import { createApiApp, isOriginAllowed } from './server/api-app.ts';
 import { getDB, saveDB } from './server/store.ts';
@@ -105,8 +106,8 @@ wss.on('connection', (ws) => {
 
       const msg = JSON.parse(String(raw));
       if (!msg || typeof msg !== 'object') return;
-      if (msg.type === 'auth' && msg.token) {
-        const verified = verifySessionToken(String(msg.token));
+      if (msg.type === 'auth' && typeof msg.token === 'string' && msg.token.length <= 4096) {
+        const verified = verifySessionToken(msg.token);
         if (verified) {
           const db = getDB();
           const u = db.users[verified.uid];
@@ -116,10 +117,16 @@ wss.on('connection', (ws) => {
             meta.aiId = u.aiId;
             meta.tier = u.tier;
             ws.send(JSON.stringify({ type: 'auth:ok', uid: u.uid }));
+            const history = db.messages[meta.roomId] || [];
+            ws.send(JSON.stringify({ type: 'room:history', roomId: meta.roomId, messages: history.slice(-100) }));
             broadcastRoomPresence(meta.roomId);
           }
         }
       } else if (msg.type === 'join_room' && msg.roomId) {
+        if (!meta.uid) {
+          ws.send(JSON.stringify({ type: 'error', message: 'يرجى تسجيل الدخول للانضمام إلى غرف الدردشة.' }));
+          return;
+        }
         const nextRoom = sanitizeRoomId(msg.roomId, meta.roomId);
         const prevRoom = meta.roomId;
         meta.roomId = nextRoom;
@@ -160,14 +167,29 @@ wss.on('connection', (ws) => {
         const conv = db.conversations.find((c) => c.id === roomId);
         const sender = db.users[meta.uid];
         if (!sender || sender.isSuspended) return;
-        if (conv?.type === 'channel' && sender.tier === 0) {
+        const isStaff = sender.tier >= 1 && sender.tier <= 10;
+        if (conv?.type === 'channel' && !isStaff) {
           ws.send(JSON.stringify({ type: 'error', message: 'فقط المشرفون يمكنهم النشر في القنوات الإعلانية.' }));
           return;
         }
+        if (conv?.isLocked && !isStaff) {
+          ws.send(JSON.stringify({ type: 'error', message: 'هذه الغرفة مقفلة مؤقتاً من قِبل الإدارة.' }));
+          return;
+        }
+        let safeAttachmentId: string | null = null;
+        let safeAttachmentTitle: string | null = null;
+        if (typeof msg.attachmentFileId === 'string' && msg.attachmentFileId.trim()) {
+          const fileRec = db.files.find((f: any) => f.id === msg.attachmentFileId.trim());
+          if (fileRec && (fileRec.visibility === 'public' || fileRec.ownerUid === meta.uid || isStaff)) {
+            safeAttachmentId = fileRec.id;
+            safeAttachmentTitle = String(msg.attachmentTitle || fileRec.title || 'ملف مرفق').slice(0, 180);
+          }
+        }
+        if (!text && !safeImageUrl && !safeAttachmentId) return;
         const entryId =
           typeof msg.id === 'string' && /^msg_[a-zA-Z0-9_-]{3,60}$/.test(msg.id)
             ? msg.id
-            : `msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+            : `msg_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
         if (!db.messages[roomId]) db.messages[roomId] = [];
         if (db.messages[roomId].some((m: any) => m.id === entryId)) return;
         const entry: any = {
@@ -180,8 +202,8 @@ wss.on('connection', (ws) => {
           senderRoleName: sender.roleName || undefined,
           text: text.slice(0, 2500),
           imageUrl: safeImageUrl,
-          attachmentFileId: msg.attachmentFileId ? String(msg.attachmentFileId).slice(0, 120) : null,
-          attachmentTitle: msg.attachmentTitle ? String(msg.attachmentTitle).slice(0, 180) : null,
+          attachmentFileId: safeAttachmentId,
+          attachmentTitle: safeAttachmentTitle,
           replyTo:
             msg.replyTo && msg.replyTo.id
               ? {
@@ -201,15 +223,24 @@ wss.on('connection', (ws) => {
         saveDB(db);
         broadcastRoom(roomId, { type: 'chat:message', roomId, message: entry });
       } else if (msg.type === 'chat:react' && meta.uid) {
-        const roomId = String(msg.roomId || meta.roomId);
-        const messageId = String(msg.messageId || '');
-        const emoji = String(msg.emoji || '').slice(0, 8);
-        if (!messageId || !emoji) return;
+        const roomId = sanitizeRoomId(msg.roomId, meta.roomId);
+        const messageId = String(msg.messageId || '').slice(0, 80);
+        const emoji = String(msg.emoji || '').trim();
+        if (
+          !messageId ||
+          !emoji ||
+          emoji.length > 8 ||
+          emoji === '__proto__' ||
+          emoji === 'constructor' ||
+          emoji === 'prototype'
+        ) {
+          return;
+        }
         const db = getDB();
         const list = db.messages[roomId] || [];
         const target = list.find((m: any) => m.id === messageId);
         if (!target) return;
-        const reactions = { ...(target.reactions || {}) };
+        const reactions: Record<string, string[]> = { ...(target.reactions || {}) };
         const users: string[] = Array.isArray(reactions[emoji]) ? [...reactions[emoji]] : [];
         const idx = users.indexOf(meta.uid);
         if (idx >= 0) users.splice(idx, 1);
@@ -220,8 +251,8 @@ wss.on('connection', (ws) => {
         saveDB(db);
         broadcastRoom(roomId, { type: 'chat:updated', roomId, message: target });
       } else if (msg.type === 'chat:pin' && meta.uid) {
-        const roomId = String(msg.roomId || meta.roomId);
-        const messageId = String(msg.messageId || '');
+        const roomId = sanitizeRoomId(msg.roomId, meta.roomId);
+        const messageId = String(msg.messageId || '').slice(0, 80);
         const db = getDB();
         const sender = db.users[meta.uid];
         if (!sender || sender.tier < 1 || sender.tier > 10) return;
@@ -239,8 +270,8 @@ wss.on('connection', (ws) => {
         saveDB(db);
         broadcastRoom(roomId, { type: 'chat:updated', roomId, message: target });
       } else if (msg.type === 'chat:delete' && meta.uid) {
-        const roomId = String(msg.roomId || meta.roomId);
-        const messageId = String(msg.messageId || '');
+        const roomId = sanitizeRoomId(msg.roomId, meta.roomId);
+        const messageId = String(msg.messageId || '').slice(0, 80);
         const db = getDB();
         const sender = db.users[meta.uid];
         const isStaff = Boolean(sender && sender.tier >= 1 && sender.tier <= 10);
@@ -252,11 +283,12 @@ wss.on('connection', (ws) => {
         saveDB(db);
         broadcastRoom(roomId, { type: 'chat:deleted', roomId, messageId });
       } else if (msg.type === 'quiz:buzz' && meta.uid) {
+        const safeScore = Math.max(0, Math.min(1_000_000, Math.trunc(Number(msg.score) || 0)));
         broadcastRoom(meta.roomId, {
           type: 'quiz:buzz',
           uid: meta.uid,
           displayName: meta.displayName,
-          score: Number(msg.score) || 0,
+          score: safeScore,
         });
       }
     } catch {

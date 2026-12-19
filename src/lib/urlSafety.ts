@@ -9,7 +9,11 @@ export function isBlockedLocalHost(hostname: string): boolean {
     h === '169.254.169.254' ||
     h === 'metadata.google.internal' ||
     h === '::1' ||
-    h === '0.0.0.0'
+    h === '::' ||
+    h === '0.0.0.0' ||
+    /^f[cd][0-9a-f]{2}:/i.test(h) ||
+    h.startsWith('fe80:') ||
+    h.startsWith('::ffff:')
   ) {
     return true;
   }
@@ -18,6 +22,10 @@ export function isBlockedLocalHost(hostname: string): boolean {
   }
   const m172 = h.match(/^172\.(\d+)\./);
   if (m172 && Number(m172[1]) >= 16 && Number(m172[1]) <= 31) {
+    return true;
+  }
+  const m100 = h.match(/^100\.(\d+)\./);
+  if (m100 && Number(m100[1]) >= 64 && Number(m100[1]) <= 127) {
     return true;
   }
   if (/^(0x[0-9a-f]+|\d+)$/i.test(h)) {

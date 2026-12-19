@@ -497,17 +497,20 @@ router.post('/generate-questions', requireAuth, async (req: AuthenticatedRequest
   }
 
   const { topic, difficulty, count, questionType } = req.body || {};
-  if (!topic) {
+  const cleanTopic = String(topic || '').trim().slice(0, 240);
+  if (!cleanTopic) {
     res.status(400).json({ error: 'موضوع الأسئلة مطلوب.' });
     return;
   }
+  const cleanDifficulty = String(difficulty || 'متوسط').trim().slice(0, 40);
+  const cleanType = String(questionType || 'mcq').trim().slice(0, 32);
 
   const numQuestions = Math.min(Math.max(Number(count) || 4, 1), 10);
   try {
     const interaction = await withAiRetry(() =>
       getAiClient().interactions.create({
         model: DEFAULT_TEXT_MODEL,
-        input: `أنشئ ${numQuestions} أسئلة تعليمية للثانية باكالوريا باللغة العربية حول: "${topic}"، بمستوى صعوبة "${difficulty || 'متوسط'}"، ونوع "${questionType || 'mcq'}".`,
+        input: `أنشئ ${numQuestions} أسئلة تعليمية للثانية باكالوريا باللغة العربية حول: "${cleanTopic}"، بمستوى صعوبة "${cleanDifficulty}"، ونوع "${cleanType}".`,
         store: false,
         response_format: {
           type: 'text',
@@ -545,15 +548,16 @@ router.post('/translate', requireAuth, async (req: AuthenticatedRequest, res) =>
   }
 
   const { text, targetLanguage } = req.body || {};
-  if (!text) {
+  if (!text || typeof text !== 'string' || !text.trim()) {
     res.status(400).json({ error: 'النص المطلوب ترجمته فارغ.' });
     return;
   }
+  const cleanLang = String(targetLanguage || 'الإنجليزية').trim().slice(0, 40);
   try {
     const interaction = await withAiRetry(() =>
       getAiClient().interactions.create({
         model: DEFAULT_TEXT_MODEL,
-        input: `ترجم النص التالي إلى اللغة "${targetLanguage || 'الإنجليزية'}" ترجمة دقيقة تحافظ على المصطلحات العلمية والأدبية:\n\n${String(text).slice(0, 6000)}`,
+        input: `ترجم النص التالي إلى اللغة "${cleanLang}" ترجمة دقيقة تحافظ على المصطلحات العلمية والأدبية:\n\n${text.slice(0, 6000)}`,
         store: false,
       })
     );
@@ -582,6 +586,8 @@ router.post('/tts', requireAuth, async (req: AuthenticatedRequest, res) => {
     res.status(400).json({ error: 'النص مطلوب للتحويل الصوتي.' });
     return;
   }
+  const safeVoice =
+    typeof voiceName === 'string' && /^[A-Za-z]{2,24}$/.test(voiceName.trim()) ? voiceName.trim() : 'Kore';
 
   try {
     const interaction = await withAiRetry(() =>
@@ -603,7 +609,7 @@ router.post('/tts', requireAuth, async (req: AuthenticatedRequest, res) => {
         generation_config: {
           speech_config: [
             {
-              voice: voiceName || 'Kore',
+              voice: safeVoice,
             },
           ],
         },
@@ -636,8 +642,18 @@ router.post('/transcribe', requireAuth, async (req: AuthenticatedRequest, res) =
   }
 
   const { audioBase64, mimeType } = req.body || {};
-  if (!audioBase64) {
+  const rawAudio = typeof audioBase64 === 'string' ? audioBase64.replace(/^data:[^;]+;base64,/, '').trim() : '';
+  if (!rawAudio) {
     res.status(400).json({ error: 'البيانات الصوتية مطلوبة.' });
+    return;
+  }
+  if (rawAudio.length > 12_000_000) {
+    res.status(413).json({ error: 'حجم المقطع الصوتي يتجاوز الحد المسموح.' });
+    return;
+  }
+  const cleanMime = String(mimeType || 'audio/webm').toLowerCase().trim().split(';')[0];
+  if (!AUDIO_MIMES.has(cleanMime)) {
+    res.status(400).json({ error: 'صيغة الصوت غير مدعومة.' });
     return;
   }
   try {
@@ -645,7 +661,7 @@ router.post('/transcribe', requireAuth, async (req: AuthenticatedRequest, res) =
       getAudioAiClient().interactions.create({
         model: 'gemini-3.5-transcribe',
         input: [
-          { type: 'audio', mime_type: mimeType || 'audio/webm', data: String(audioBase64) },
+          { type: 'audio', mime_type: cleanMime, data: rawAudio },
           { type: 'text', text: 'حوّل هذا المقطع الصوتي إلى نص مكتوب واضح ودقيق.' },
         ],
         store: false,
@@ -678,7 +694,7 @@ router.post('/study-plan', requireAuth, async (req: AuthenticatedRequest, res) =
     bacTrack: req.user!.bacTrack || 'الثانية باكالوريا',
     recentExamScores: attempts.slice(-5).map((a) => ({ title: a.examTitle, score: a.score, maxScore: a.maxScore })),
     recentSubjectsStudied: sessions.slice(-10).map((s) => ({ subject: s.subject, minutes: s.minutes })),
-    goalInput: req.body?.goal || 'رفع التحصيل العلمي والمحافظة على الورد القرآني اليومي',
+    goalInput: String(req.body?.goal || 'رفع التحصيل العلمي والمحافظة على الورد القرآني اليومي').slice(0, 300),
   };
 
   try {
