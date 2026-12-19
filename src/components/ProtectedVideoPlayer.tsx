@@ -7,8 +7,8 @@ import {
   Gauge,
   Keyboard,
   Loader2,
+  Maximize2,
   Minimize2,
-  Monitor,
   Pause,
   Play,
   Repeat,
@@ -43,6 +43,8 @@ interface ProtectedVideoPlayerProps {
   viewerName?: string;
   viewerAiId?: string;
   notes?: VideoTimelineNote[];
+  theaterExpanded?: boolean;
+  onTheaterChange?: (expanded: boolean) => void;
   onQuickAddNote?: (currentSeconds: number, formattedTime: string) => void;
   onSpeedChange?: (speed: number) => void;
   onEnded?: () => void;
@@ -102,7 +104,7 @@ function formatClock(sec: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 1.75, 2];
+const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 
 export default function ProtectedVideoPlayer({
   src,
@@ -112,6 +114,8 @@ export default function ProtectedVideoPlayer({
   viewerName = 'طالب المنارة',
   viewerAiId = 'MNR-GUEST',
   notes = [],
+  theaterExpanded,
+  onTheaterChange,
   onQuickAddNote,
   onSpeedChange,
   onEnded,
@@ -131,6 +135,24 @@ export default function ProtectedVideoPlayer({
   const loopBRef = useRef<number | null>(null);
   const idleTimerRef = useRef<number | null>(null);
   const seekFeedbackTimerRef = useRef<number | null>(null);
+  const centerPulseTimerRef = useRef<number | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
+  const hold2xTimerRef = useRef<number | null>(null);
+  const isHolding2xRef = useRef(false);
+  const baseSpeedRef = useRef(1);
+  const skipAccumRef = useRef<{ side: 'left' | 'right'; total: number; lastAt: number }>({
+    side: 'right',
+    total: 0,
+    lastAt: 0,
+  });
+  const clickTapRef = useRef<{ time: number; x: number; side: 'left' | 'center' | 'right'; timer: number | null }>({
+    time: 0,
+    x: 0,
+    side: 'center',
+    timer: null,
+  });
+  const suppressNextClickRef = useRef(false);
+
   const onEndedRef = useRef(onEnded);
   onEndedRef.current = onEnded;
 
@@ -154,7 +176,8 @@ export default function ProtectedVideoPlayer({
   const [volume, setVolume] = useState(1);
   const [isMuted, setIsMuted] = useState(false);
   const [speed, setSpeed] = useState(1);
-  const [theaterMode, setTheaterMode] = useState(false);
+  const [isHolding2x, setIsHolding2x] = useState(false);
+  const [internalTheaterMode, setInternalTheaterMode] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [speedMenuOpen, setSpeedMenuOpen] = useState(false);
@@ -164,7 +187,19 @@ export default function ProtectedVideoPlayer({
   const [loopB, setLoopB] = useState<number | null>(null);
   const [hoverSeek, setHoverSeek] = useState<{ pct: number; sec: number } | null>(null);
   const [isScrubbing, setIsScrubbing] = useState(false);
-  const [skipFeedback, setSkipFeedback] = useState<{ label: string; side: 'left' | 'right' | 'center'; nonce: number } | null>(null);
+  const [scrubPct, setScrubPct] = useState<number | null>(null);
+  const [skipFeedback, setSkipFeedback] = useState<{ label: string; side: 'left' | 'right'; nonce: number } | null>(null);
+  const [centerPulse, setCenterPulse] = useState<{ kind: 'play' | 'pause'; nonce: number } | null>(null);
+
+  const theaterMode = typeof theaterExpanded === 'boolean' ? theaterExpanded : internalTheaterMode;
+
+  const setTheaterMode = useCallback(
+    (nextVal: boolean) => {
+      if (onTheaterChange) onTheaterChange(nextVal);
+      else setInternalTheaterMode(nextVal);
+    },
+    [onTheaterChange]
+  );
 
   isPlayingRef.current = isPlaying;
   currentTimeRef.current = currentTime;
@@ -177,7 +212,6 @@ export default function ProtectedVideoPlayer({
     new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
   );
 
-  // Subtle shifting anti-piracy watermark (kept out of dead-center reading line)
   useEffect(() => {
     const spots = [
       { top: 14, right: 10 },
@@ -190,8 +224,20 @@ export default function ProtectedVideoPlayer({
       idx = (idx + 1) % spots.length;
       setWmPos(spots[idx]);
       setClockLabel(new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }));
-    }, 7500);
+    }, 8500);
     return () => window.clearInterval(id);
+  }, []);
+
+  // Cleanup timers on unmount
+  useEffect(() => {
+    return () => {
+      if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
+      if (seekFeedbackTimerRef.current) window.clearTimeout(seekFeedbackTimerRef.current);
+      if (centerPulseTimerRef.current) window.clearTimeout(centerPulseTimerRef.current);
+      if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
+      if (hold2xTimerRef.current) window.clearTimeout(hold2xTimerRef.current);
+      if (clickTapRef.current.timer) window.clearTimeout(clickTapRef.current.timer);
+    };
   }, []);
 
   const revealControls = useCallback(() => {
@@ -200,10 +246,10 @@ export default function ProtectedVideoPlayer({
       window.clearTimeout(idleTimerRef.current);
       idleTimerRef.current = null;
     }
-    if (isPlayingRef.current && !speedMenuOpen && !showShortcuts && !isScrubbing) {
+    if (isPlayingRef.current && !speedMenuOpen && !showShortcuts && !isScrubbing && !isHolding2xRef.current) {
       idleTimerRef.current = window.setTimeout(() => {
         setControlsVisible(false);
-      }, 2600);
+      }, 2500);
     }
   }, [speedMenuOpen, showShortcuts, isScrubbing]);
 
@@ -225,13 +271,86 @@ export default function ProtectedVideoPlayer({
     };
   }, [isPlaying, speedMenuOpen, showShortcuts, isScrubbing, revealControls]);
 
-  const showSkipFlash = (label: string, side: 'left' | 'right' | 'center') => {
-    setSkipFeedback({ label, side, nonce: Date.now() });
+  const applyPlaybackRate = useCallback(
+    (rate: number) => {
+      if (isYouTube) {
+        try {
+          ytPlayerRef.current?.setPlaybackRate?.(rate);
+        } catch {
+          // ignore
+        }
+      } else {
+        const v = videoEl();
+        if (v) v.playbackRate = rate;
+      }
+    },
+    [isYouTube]
+  );
+
+  const showCenterPulse = useCallback((kind: 'play' | 'pause') => {
+    setCenterPulse({ kind, nonce: Date.now() });
+    if (centerPulseTimerRef.current) window.clearTimeout(centerPulseTimerRef.current);
+    centerPulseTimerRef.current = window.setTimeout(() => setCenterPulse(null), 500);
+  }, []);
+
+  const showSkipFlash = useCallback((deltaSec: number) => {
+    const side: 'left' | 'right' = deltaSec > 0 ? 'right' : 'left';
+    const now = Date.now();
+    if (skipAccumRef.current.side === side && now - skipAccumRef.current.lastAt < 850) {
+      skipAccumRef.current.total += Math.abs(deltaSec);
+    } else {
+      skipAccumRef.current.side = side;
+      skipAccumRef.current.total = Math.abs(deltaSec);
+    }
+    skipAccumRef.current.lastAt = now;
+    const total = skipAccumRef.current.total;
+    setSkipFeedback({
+      label: side === 'right' ? `+${total} ث` : `-${total} ث`,
+      side,
+      nonce: now,
+    });
     if (seekFeedbackTimerRef.current) window.clearTimeout(seekFeedbackTimerRef.current);
     seekFeedbackTimerRef.current = window.setTimeout(() => {
       setSkipFeedback(null);
-    }, 650);
-  };
+    }, 680);
+  }, []);
+
+  const triggerNotice = useCallback((msg: string) => {
+    setSecurityNotice(msg);
+    if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = window.setTimeout(() => setSecurityNotice(''), 2400);
+  }, []);
+
+  // Press-and-hold 2x speed (YouTube-style!)
+  const startHold2xTimer = useCallback(() => {
+    if (!hasCustomControls) return;
+    if (hold2xTimerRef.current) window.clearTimeout(hold2xTimerRef.current);
+    hold2xTimerRef.current = window.setTimeout(() => {
+      hold2xTimerRef.current = null;
+      if (!isPlayingRef.current) return;
+      isHolding2xRef.current = true;
+      suppressNextClickRef.current = true;
+      baseSpeedRef.current = speed;
+      setIsHolding2x(true);
+      applyPlaybackRate(2);
+    }, 260);
+  }, [hasCustomControls, speed, applyPlaybackRate]);
+
+  const stopHold2x = useCallback(() => {
+    if (hold2xTimerRef.current) {
+      window.clearTimeout(hold2xTimerRef.current);
+      hold2xTimerRef.current = null;
+    }
+    if (isHolding2xRef.current) {
+      isHolding2xRef.current = false;
+      setIsHolding2x(false);
+      applyPlaybackRate(baseSpeedRef.current);
+      window.setTimeout(() => {
+        suppressNextClickRef.current = false;
+      }, 60);
+      revealControls();
+    }
+  }, [applyPlaybackRate, revealControls]);
 
   // Mount chromeless YouTube IFrame API Player when URL is YouTube
   useEffect(() => {
@@ -247,6 +366,8 @@ export default function ProtectedVideoPlayer({
     setLoopA(null);
     setLoopB(null);
     setSpeedMenuOpen(false);
+    setScrubPct(null);
+    stopHold2x();
 
     if (!isYouTube || !embedInfo.videoId || !ytHostRef.current) return;
 
@@ -301,7 +422,7 @@ export default function ProtectedVideoPlayer({
               const dur = Number(e.target?.getDuration?.() || 0);
               if (dur > 0) setDuration(dur);
               try {
-                e.target?.setPlaybackRate?.(speed);
+                e.target?.setPlaybackRate?.(baseSpeedRef.current);
               } catch {
                 // ignore
               }
@@ -346,12 +467,14 @@ export default function ProtectedVideoPlayer({
                 setIsPlaying(false);
                 setIsBuffering(false);
                 setIsEnded(true);
+                stopHold2x();
                 onEndedRef.current?.();
               }
             },
             onError: () => {
               if (!cancelled) {
-                setYtBufferingReset();
+                setIsBuffering(false);
+                setIsPlaying(false);
                 setYtInitFailed(true);
               }
             },
@@ -363,11 +486,6 @@ export default function ProtectedVideoPlayer({
         if (!cancelled) setYtInitFailed(true);
       });
 
-    function setYtBufferingReset() {
-      setIsBuffering(false);
-      setIsPlaying(false);
-    }
-
     return () => {
       cancelled = true;
       try {
@@ -378,7 +496,7 @@ export default function ProtectedVideoPlayer({
       ytPlayerRef.current = null;
       hostEl.innerHTML = '';
     };
-  }, [isYouTube, embedInfo.videoId, src, storageKey, ytRetryNonce]);
+  }, [isYouTube, embedInfo.videoId, src, storageKey, ytRetryNonce, stopHold2x]);
 
   // Smooth YouTube clock & A-B loop & end-screen shield
   useEffect(() => {
@@ -404,16 +522,18 @@ export default function ProtectedVideoPlayer({
           setCurrentTime(loopARef.current);
           return;
         }
-        // Intercept slightly before end so YouTube end-screen recommendations never mount
         if (dur > 3 && t >= dur - 0.7 && isPlayingRef.current) {
           p.pauseVideo?.();
           p.seekTo?.(Math.max(0, dur - 0.75), true);
           setIsPlaying(false);
           setIsEnded(true);
+          stopHold2x();
           onEndedRef.current?.();
           return;
         }
-        setCurrentTime(t);
+        if (!isScrubbing) {
+          setCurrentTime(t);
+        }
         if (storageKey && t > 1) {
           try {
             localStorage.setItem(storageKey, String(t));
@@ -422,11 +542,11 @@ export default function ProtectedVideoPlayer({
           }
         }
       }
-    }, 200);
+    }, 120);
     return () => window.clearInterval(timer);
-  }, [isYouTube, storageKey]);
+  }, [isYouTube, storageKey, isScrubbing, stopHold2x]);
 
-  // Restore saved timestamp & disable any HTML5 textTracks / auto-captions
+  // Restore saved timestamp & disable any HTML5 textTracks
   useEffect(() => {
     if (isYouTube || isExternalIframe) return;
     const v = videoEl();
@@ -463,20 +583,14 @@ export default function ProtectedVideoPlayer({
     };
   }, [src, storageKey, isYouTube, isExternalIframe]);
 
-  // Keep playback rate synced across YouTube and HTML5 video
+  // Keep playback rate synced when user changes base speed
   useEffect(() => {
-    if (isYouTube) {
-      try {
-        ytPlayerRef.current?.setPlaybackRate?.(speed);
-      } catch {
-        // ignore
-      }
-    } else {
-      const v = videoEl();
-      if (v) v.playbackRate = speed;
+    baseSpeedRef.current = speed;
+    if (!isHolding2xRef.current) {
+      applyPlaybackRate(speed);
     }
     onSpeedChange?.(speed);
-  }, [speed, isYouTube]);
+  }, [speed, applyPlaybackRate]);
 
   useEffect(() => {
     const onFsChange = () => {
@@ -486,51 +600,54 @@ export default function ProtectedVideoPlayer({
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
-  const triggerNotice = (msg: string) => {
-    setSecurityNotice(msg);
-    window.setTimeout(() => setSecurityNotice(''), 2600);
-  };
-
-  const togglePlay = useCallback(() => {
-    revealControls();
-    if (isYouTube) {
-      const p = ytPlayerRef.current;
-      if (!p || !ytReady) return;
-      if (isEnded) {
-        p.seekTo?.(0, true);
-        setCurrentTime(0);
-        setIsEnded(false);
-        p.playVideo?.();
-        setIsPlaying(true);
-        setHasStartedOnce(true);
+  const togglePlay = useCallback(
+    (withPulse = false) => {
+      revealControls();
+      if (isYouTube) {
+        const p = ytPlayerRef.current;
+        if (!p || !ytReady) return;
+        if (isEnded) {
+          p.seekTo?.(0, true);
+          setCurrentTime(0);
+          setIsEnded(false);
+          p.playVideo?.();
+          setIsPlaying(true);
+          setHasStartedOnce(true);
+          if (withPulse) showCenterPulse('play');
+          return;
+        }
+        if (isPlayingRef.current) {
+          p.pauseVideo?.();
+          setIsPlaying(false);
+          if (withPulse) showCenterPulse('pause');
+        } else {
+          p.playVideo?.();
+          setIsPlaying(true);
+          setHasStartedOnce(true);
+          if (withPulse) showCenterPulse('play');
+        }
         return;
       }
-      if (isPlayingRef.current) {
-        p.pauseVideo?.();
-        setIsPlaying(false);
-      } else {
-        p.playVideo?.();
-        setIsPlaying(true);
-        setHasStartedOnce(true);
-      }
-      return;
-    }
 
-    const v = videoEl();
-    if (!v) return;
-    if (v.paused) {
-      v.play()
-        .then(() => {
-          setIsPlaying(true);
-          setIsEnded(false);
-          setHasStartedOnce(true);
-        })
-        .catch(() => setIsPlaying(false));
-    } else {
-      v.pause();
-      setIsPlaying(false);
-    }
-  }, [isYouTube, ytReady, isEnded, revealControls]);
+      const v = videoEl();
+      if (!v) return;
+      if (v.paused) {
+        v.play()
+          .then(() => {
+            setIsPlaying(true);
+            setIsEnded(false);
+            setHasStartedOnce(true);
+            if (withPulse) showCenterPulse('play');
+          })
+          .catch(() => setIsPlaying(false));
+      } else {
+        v.pause();
+        setIsPlaying(false);
+        if (withPulse) showCenterPulse('pause');
+      }
+    },
+    [isYouTube, ytReady, isEnded, revealControls, showCenterPulse]
+  );
 
   const seekTo = useCallback(
     (sec: number) => {
@@ -565,13 +682,51 @@ export default function ProtectedVideoPlayer({
     (deltaSec: number) => {
       const base = isYouTube ? currentTimeRef.current : videoEl()?.currentTime ?? currentTimeRef.current;
       seekTo(base + deltaSec);
-      showSkipFlash(deltaSec > 0 ? `+${deltaSec} ث` : `${deltaSec} ث`, deltaSec > 0 ? 'right' : 'left');
+      showSkipFlash(deltaSec);
       revealControls();
     },
-    [isYouTube, seekTo, revealControls]
+    [isYouTube, seekTo, showSkipFlash, revealControls]
   );
 
-  // Expose imperative player API for timestamped notes & parent jumps
+  // Unified YouTube-style pointer tap / double-tap seek / press-and-hold 2x handler
+  const handleStageTap = useCallback(
+    (clientX: number, rect: DOMRect) => {
+      if (suppressNextClickRef.current) return;
+      const relX = (clientX - rect.left) / Math.max(1, rect.width);
+      const side: 'left' | 'center' | 'right' = relX < 0.32 ? 'left' : relX > 0.68 ? 'right' : 'center';
+      const now = Date.now();
+      const prev = clickTapRef.current;
+
+      if (prev.timer && now - prev.time < 250 && prev.side === side) {
+        window.clearTimeout(prev.timer);
+        clickTapRef.current.timer = null;
+        clickTapRef.current.time = 0;
+        if (side === 'left') {
+          seekBy(-10);
+        } else if (side === 'right') {
+          seekBy(10);
+        } else {
+          toggleFullscreen();
+        }
+        return;
+      }
+
+      if (prev.timer) window.clearTimeout(prev.timer);
+      clickTapRef.current = {
+        time: now,
+        x: clientX,
+        side,
+        timer: window.setTimeout(() => {
+          clickTapRef.current.timer = null;
+          if (!isHolding2xRef.current) {
+            togglePlay(true);
+          }
+        }, 220),
+      };
+    },
+    [seekBy, togglePlay]
+  );
+
   useImperativeHandle(
     playerRef,
     () => ({
@@ -587,10 +742,10 @@ export default function ProtectedVideoPlayer({
         return videoEl()?.currentTime ?? currentTimeRef.current;
       },
       play: () => {
-        if (!isPlayingRef.current) togglePlay();
+        if (!isPlayingRef.current) togglePlay(false);
       },
       pause: () => {
-        if (isPlayingRef.current) togglePlay();
+        if (isPlayingRef.current) togglePlay(false);
       },
     }),
     [isYouTube, seekTo, togglePlay, revealControls]
@@ -618,12 +773,13 @@ export default function ProtectedVideoPlayer({
   };
 
   const handleVolumeChange = (val: number) => {
-    setVolume(val);
+    const clamped = Math.max(0, Math.min(1, Number(val.toFixed(2))));
+    setVolume(clamped);
     if (isYouTube) {
       const p = ytPlayerRef.current;
       if (p && ytReady) {
-        p.setVolume?.(Math.round(val * 100));
-        if (val === 0) {
+        p.setVolume?.(Math.round(clamped * 100));
+        if (clamped === 0) {
           p.mute?.();
           setIsMuted(true);
         } else {
@@ -635,9 +791,9 @@ export default function ProtectedVideoPlayer({
     }
     const v = videoEl();
     if (v) {
-      v.volume = val;
-      v.muted = val === 0;
-      setIsMuted(val === 0);
+      v.volume = clamped;
+      v.muted = clamped === 0;
+      setIsMuted(clamped === 0);
     }
   };
 
@@ -650,38 +806,76 @@ export default function ProtectedVideoPlayer({
         await document.exitFullscreen();
       }
     } catch {
-      triggerNotice('وضع ملء الشاشة محمي داخل الحاوية.');
+      // Fallback: expand to theater mode cleanly inside the page/iframe
+      setTheaterMode(!theaterMode);
+      triggerNotice(theaterMode ? 'تم تصغير وضع العرض.' : 'تم تكبير وضع المسرح.');
     }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const tag = (e.target as HTMLElement)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-    if (e.code === 'Space' || e.key.toLowerCase() === 'k') {
+    const key = e.key.toLowerCase();
+    if (e.code === 'Space' || key === 'k') {
       e.preventDefault();
-      togglePlay();
+      togglePlay(true);
     } else if (e.code === 'ArrowLeft') {
       e.preventDefault();
-      seekBy(-10);
+      seekBy(-5);
     } else if (e.code === 'ArrowRight') {
       e.preventDefault();
+      seekBy(5);
+    } else if (key === 'j') {
+      e.preventDefault();
+      seekBy(-10);
+    } else if (key === 'l') {
+      e.preventDefault();
       seekBy(10);
-    } else if (e.key.toLowerCase() === 'm') {
+    } else if (e.code === 'ArrowUp') {
+      e.preventDefault();
+      handleVolumeChange((isMuted ? 0 : volume) + 0.05);
+      revealControls();
+    } else if (e.code === 'ArrowDown') {
+      e.preventDefault();
+      handleVolumeChange((isMuted ? 0 : volume) - 0.05);
+      revealControls();
+    } else if (key === 'm') {
       toggleMute();
-    } else if (e.key.toLowerCase() === 'f') {
+    } else if (key === 'f') {
       toggleFullscreen();
-    } else if (e.key === '?' || e.key.toLowerCase() === 'h') {
+    } else if (key === 't') {
+      setTheaterMode(!theaterMode);
+    } else if (e.key === '>' || (e.shiftKey && e.code === 'Period')) {
+      const idx = SPEED_OPTIONS.indexOf(speed);
+      if (idx >= 0 && idx < SPEED_OPTIONS.length - 1) {
+        const next = SPEED_OPTIONS[idx + 1];
+        setSpeed(next);
+        triggerNotice(`السرعة: ${next}x`);
+      }
+    } else if (e.key === '<' || (e.shiftKey && e.code === 'Comma')) {
+      const idx = SPEED_OPTIONS.indexOf(speed);
+      if (idx > 0) {
+        const next = SPEED_OPTIONS[idx - 1];
+        setSpeed(next);
+        triggerNotice(`السرعة: ${next}x`);
+      }
+    } else if (/^[0-9]$/.test(e.key) && duration > 0) {
+      e.preventDefault();
+      const target = (Number(e.key) / 10) * duration;
+      seekTo(target);
+      revealControls();
+    } else if (e.key === '?' || key === 'h') {
       setShowShortcuts((s) => !s);
     } else if (e.key === 'Escape') {
       setSpeedMenuOpen(false);
       setShowShortcuts(false);
-    } else if (e.key === 'PrintScreen' || ((e.ctrlKey || e.metaKey) && ['s', 'u'].includes(e.key.toLowerCase()))) {
+    } else if (e.key === 'PrintScreen' || ((e.ctrlKey || e.metaKey) && ['s', 'u'].includes(key))) {
       e.preventDefault();
       triggerNotice('المحتوى المرئي محمي ولا يُسمح بتنزيله.');
     }
   };
 
-  // Interactive pointer scrubber calculations (LTR timeline)
+  // Interactive pointer scrubber calculations (LTR timeline with instant visual feedback)
   const computeScrubAtClientX = (clientX: number) => {
     const el = timelineRef.current;
     if (!el || duration <= 0) return null;
@@ -692,12 +886,14 @@ export default function ProtectedVideoPlayer({
 
   const handleTimelinePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!hasCustomControls || duration <= 0) return;
+    e.stopPropagation();
     e.currentTarget.setPointerCapture(e.pointerId);
     setIsScrubbing(true);
     const info = computeScrubAtClientX(e.clientX);
     if (info) {
       setHoverSeek(info);
-      seekTo(info.sec);
+      setScrubPct(info.pct);
+      setCurrentTime(info.sec);
     }
   };
 
@@ -707,13 +903,19 @@ export default function ProtectedVideoPlayer({
     if (!info) return;
     setHoverSeek(info);
     if (isScrubbing) {
-      seekTo(info.sec);
+      setScrubPct(info.pct);
+      setCurrentTime(info.sec);
     }
   };
 
   const handleTimelinePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (isScrubbing) {
+      const info = computeScrubAtClientX(e.clientX);
       setIsScrubbing(false);
+      setScrubPct(null);
+      if (info) {
+        seekTo(info.sec);
+      }
       try {
         e.currentTarget.releasePointerCapture(e.pointerId);
       } catch {
@@ -722,17 +924,18 @@ export default function ProtectedVideoPlayer({
     }
   };
 
-  const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
+  const displayProgressPct =
+    scrubPct !== null ? scrubPct : duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
   const loopAPct = duration > 0 && loopA !== null ? Math.min(100, (loopA / duration) * 100) : null;
   const loopBPct = duration > 0 && loopB !== null ? Math.min(100, (loopB / duration) * 100) : null;
 
   const surfaceHeightClass = isFullscreen
     ? 'h-screen w-screen'
     : theaterMode
-      ? 'aspect-video w-full max-w-5xl mx-auto'
+      ? 'aspect-video w-full max-h-[78vh] mx-auto'
       : 'aspect-video w-full';
 
-  const shouldShowHud = controlsVisible || !isPlaying || showShortcuts || speedMenuOpen || isScrubbing;
+  const shouldShowHud = controlsVisible || !isPlaying || showShortcuts || speedMenuOpen || isScrubbing || isHolding2x;
 
   return (
     <div
@@ -742,6 +945,7 @@ export default function ProtectedVideoPlayer({
       onMouseMove={revealControls}
       onTouchStart={revealControls}
       onMouseLeave={() => {
+        stopHold2x();
         if (isPlaying && !speedMenuOpen && !showShortcuts && !isScrubbing) {
           setControlsVisible(false);
         }
@@ -751,45 +955,48 @@ export default function ProtectedVideoPlayer({
         triggerNotice('هذا المحتوى محمي داخل المنصة.');
       }}
       onDragStart={(e) => e.preventDefault()}
-      className={`group relative select-none overflow-hidden rounded-2xl border border-slate-200/15 bg-[#071124] text-white shadow-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
-        theaterMode ? 'ring-1 ring-sky-500/40' : ''
+      className={`group @container relative select-none overflow-hidden rounded-2xl border border-slate-200/15 bg-[#050C1A] text-white shadow-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+        theaterMode ? 'ring-1 ring-sky-400/50' : ''
       }`}
     >
       {/* Main Cinema Canvas (explicit LTR to prevent RTL iframe seam artifacts) */}
-      <div dir="ltr" className={`relative overflow-hidden bg-[#071124] ${surfaceHeightClass}`}>
+      <div dir="ltr" className={`relative overflow-hidden bg-[#050C1A] ${surfaceHeightClass}`}>
         {isYouTube ? (
           <>
-            {/* Chromeless non-interactive YouTube container (no fractional CSS scale to prevent GPU compositor split lines) */}
             <div
               ref={ytHostRef}
               dir="ltr"
-              className="pointer-events-none absolute inset-0 h-full w-full select-none overflow-hidden bg-[#071124] [&_iframe]:block [&_iframe]:h-full [&_iframe]:w-full [&_iframe]:border-0 [&_iframe]:outline-none [&_iframe]:transform-none"
+              className="pointer-events-none absolute inset-0 h-full w-full select-none overflow-hidden bg-[#050C1A] [&_iframe]:block [&_iframe]:h-full [&_iframe]:w-full [&_iframe]:border-0 [&_iframe]:outline-none [&_iframe]:transform-none"
             />
 
-            {/* Transparent click-shield: reveals controls on tap/click without ever pausing */}
+            {/* Transparent YouTube Gesture Surface: single tap play/pause, double tap ±10s, hold 2x */}
             <div
               role="presentation"
-              onClick={revealControls}
-              onDoubleClick={(e) => {
-                const rect = e.currentTarget.getBoundingClientRect();
-                const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
-                if (relX < 0.3) {
-                  seekBy(-10);
-                } else if (relX > 0.7) {
-                  seekBy(10);
-                } else {
-                  toggleFullscreen();
-                }
+              onPointerDown={(e) => {
+                if (e.button !== 0 && e.pointerType === 'mouse') return;
+                revealControls();
+                startHold2xTimer();
               }}
-              className="absolute inset-0 z-10 cursor-default bg-transparent"
+              onPointerUp={() => stopHold2x()}
+              onPointerCancel={() => stopHold2x()}
+              onClick={(e) => {
+                handleStageTap(e.clientX, e.currentTarget.getBoundingClientRect());
+              }}
+              className="absolute inset-0 z-10 cursor-pointer bg-transparent touch-manipulation"
             />
 
-            {/* Sleek Cinema Curtain when pre-play, paused, loading, or ended (hides all YouTube chrome completely) */}
+            {/* Sleek Cinema Curtain when pre-play, paused, loading, or ended */}
             {(!isPlaying || isEnded || !ytReady) && (
               <div
                 dir="rtl"
-                onClick={revealControls}
-                className="absolute inset-0 z-20 flex flex-col items-center justify-center overflow-hidden bg-[#071124] p-6 text-center transition-opacity duration-200"
+                onClick={(e) => {
+                  if (ytReady && !ytInitFailed) {
+                    togglePlay(true);
+                  } else {
+                    e.stopPropagation();
+                  }
+                }}
+                className="absolute inset-0 z-20 flex flex-col items-center justify-center overflow-hidden bg-[#050C1A] p-6 text-center transition-opacity duration-200 cursor-pointer"
               >
                 {safePoster && (
                   <img
@@ -800,13 +1007,13 @@ export default function ProtectedVideoPlayer({
                     className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-35"
                   />
                 )}
-                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#071124]/95 via-[#091731]/70 to-[#071124]/80" />
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#050C1A]/95 via-[#07142B]/65 to-[#050C1A]/75" />
 
                 <div className="relative z-10 flex flex-col items-center gap-3.5 max-w-lg">
                   {ytInitFailed ? (
                     <div
                       onClick={(e) => e.stopPropagation()}
-                      className="rounded-2xl border border-rose-500/40 bg-slate-950/90 px-5 py-4 text-xs text-rose-100 space-y-3 shadow-2xl"
+                      className="rounded-2xl border border-rose-500/40 bg-slate-950/95 px-5 py-4 text-xs text-rose-100 space-y-3 shadow-2xl cursor-default"
                     >
                       <p className="leading-relaxed">
                         تعذر تحميل بث الفيديو في المتصفح؛ قد يكون التضمين مقيداً من المصدر أو الشبكة.
@@ -822,7 +1029,7 @@ export default function ProtectedVideoPlayer({
                     </div>
                   ) : !ytReady ? (
                     <div className="flex flex-col items-center gap-3">
-                      <div className="flex h-14 w-14 items-center justify-center rounded-full border border-white/15 bg-white/10 backdrop-blur-md">
+                      <div className="flex h-14 w-14 items-center justify-center rounded-full border border-white/15 bg-slate-900/80">
                         <Loader2 className="h-6 w-6 animate-spin text-sky-400" />
                       </div>
                       <span className="text-xs font-semibold text-slate-200">جاري تجهيز عرض الدرس...</span>
@@ -833,10 +1040,10 @@ export default function ProtectedVideoPlayer({
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          togglePlay();
+                          togglePlay(true);
                         }}
                         aria-label={isEnded ? 'إعادة مشاهدة الدرس' : 'تشغيل الدرس'}
-                        className="flex h-16 w-16 items-center justify-center rounded-full bg-white text-slate-950 shadow-[0_12px_36px_rgba(0,0,0,0.45)] transition-transform duration-200 hover:scale-105 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                        className="flex h-16 w-16 items-center justify-center rounded-full bg-white text-slate-950 shadow-[0_12px_36px_rgba(0,0,0,0.5)] transition-transform duration-150 hover:scale-105 active:scale-95 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
                       >
                         {isEnded ? (
                           <RotateCcw className="h-7 w-7" />
@@ -851,10 +1058,10 @@ export default function ProtectedVideoPlayer({
                       )}
                       <span className="text-xs text-slate-300 font-medium">
                         {isEnded
-                          ? 'انتهى الدرس · اضغط زر التشغيل للإعادة'
+                          ? 'انتهى الدرس · اضغط للإعادة'
                           : hasStartedOnce
-                            ? `متوقف مؤقتاً عند ${formatClock(currentTime)} · اضغط زر التشغيل للمتابعة`
-                            : 'اضغط زر التشغيل لبدء المشاهدة'}
+                            ? `متوقف عند ${formatClock(currentTime)} · اضغط مطولاً أثناء التشغيل لتسريع 2x`
+                            : 'اضغط للتشغيل · اضغط مطولاً لتسريع 2x'}
                       </span>
                     </>
                   )}
@@ -862,7 +1069,6 @@ export default function ProtectedVideoPlayer({
               </div>
             )}
 
-            {/* Buffering spinner during active playback */}
             {isPlaying && isBuffering && (
               <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
                 <div className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-950/75">
@@ -878,7 +1084,7 @@ export default function ProtectedVideoPlayer({
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             allowFullScreen
             referrerPolicy="strict-origin-when-cross-origin"
-            className="block h-full w-full border-0 bg-[#071124]"
+            className="block h-full w-full border-0 bg-[#050C1A]"
           />
         ) : (
           <>
@@ -893,13 +1099,15 @@ export default function ProtectedVideoPlayer({
               preload="metadata"
               controlsList="nodownload noplaybackrate"
               disablePictureInPicture
-              onClick={revealControls}
-              onDoubleClick={(e) => {
-                const rect = e.currentTarget.getBoundingClientRect();
-                const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
-                if (relX < 0.3) seekBy(-10);
-                else if (relX > 0.7) seekBy(10);
-                else toggleFullscreen();
+              onPointerDown={(e) => {
+                if (e.button !== 0 && e.pointerType === 'mouse') return;
+                revealControls();
+                startHold2xTimer();
+              }}
+              onPointerUp={() => stopHold2x()}
+              onPointerCancel={() => stopHold2x()}
+              onClick={(e) => {
+                handleStageTap(e.clientX, e.currentTarget.getBoundingClientRect());
               }}
               onPlay={() => {
                 setIsPlaying(true);
@@ -907,13 +1115,17 @@ export default function ProtectedVideoPlayer({
                 setIsEnded(false);
                 setHasStartedOnce(true);
               }}
-              onPause={() => setIsPlaying(false)}
+              onPause={() => {
+                setIsPlaying(false);
+                stopHold2x();
+              }}
               onWaiting={() => setIsBuffering(true)}
               onCanPlay={() => setIsBuffering(false)}
               onEnded={() => {
                 setIsPlaying(false);
                 setIsBuffering(false);
                 setIsEnded(true);
+                stopHold2x();
                 onEndedRef.current?.();
               }}
               onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
@@ -931,7 +1143,9 @@ export default function ProtectedVideoPlayer({
                   setCurrentTime(loopA);
                   return;
                 }
-                setCurrentTime(t);
+                if (!isScrubbing) {
+                  setCurrentTime(t);
+                }
                 if (storageKey && t > 1) {
                   try {
                     localStorage.setItem(storageKey, String(t));
@@ -940,16 +1154,22 @@ export default function ProtectedVideoPlayer({
                   }
                 }
               }}
-              className="block h-full w-full cursor-default object-contain bg-[#071124] border-0 outline-none"
+              className="block h-full w-full cursor-pointer object-contain bg-[#050C1A] border-0 outline-none touch-manipulation"
             />
 
             {!isPlaying && (
-              <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#071124]/45">
+              <div
+                onClick={() => togglePlay(true)}
+                className="absolute inset-0 z-10 flex items-center justify-center bg-[#050C1A]/45 cursor-pointer"
+              >
                 <button
                   type="button"
-                  onClick={togglePlay}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    togglePlay(true);
+                  }}
                   aria-label="تشغيل الفيديو"
-                  className="flex h-16 w-16 items-center justify-center rounded-full bg-white text-slate-950 shadow-2xl transition-transform hover:scale-105 cursor-pointer"
+                  className="flex h-16 w-16 items-center justify-center rounded-full bg-white text-slate-950 shadow-2xl transition-transform hover:scale-105 active:scale-95 cursor-pointer"
                 >
                   {isEnded ? (
                     <RotateCcw className="h-7 w-7" />
@@ -962,7 +1182,7 @@ export default function ProtectedVideoPlayer({
 
             {isPlaying && isBuffering && (
               <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-950/65 backdrop-blur-sm">
+                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-950/75">
                   <Loader2 className="h-6 w-6 animate-spin text-sky-400" />
                 </div>
               </div>
@@ -970,39 +1190,68 @@ export default function ProtectedVideoPlayer({
           </>
         )}
 
-        {/* Double-click / Skip Feedback Indicator */}
+        {/* YouTube-style Press-and-Hold 2x Speed Pill */}
+        {isHolding2x && (
+          <div
+            dir="ltr"
+            className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 z-40 inline-flex items-center gap-1.5 rounded-full bg-black/80 border border-white/15 px-3.5 py-1.5 text-xs font-extrabold text-white shadow-xl"
+          >
+            <span className="font-code-ltr">2x</span>
+            <FastForward className="w-3.5 h-3.5 fill-current text-sky-400" />
+          </div>
+        )}
+
+        {/* Center Play/Pause Flash Icon */}
+        {centerPulse && (
+          <div
+            key={centerPulse.nonce}
+            className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center"
+          >
+            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-black/55 text-white animate-ping [animation-duration:450ms] [animation-iteration-count:1]">
+              {centerPulse.kind === 'play' ? (
+                <Play className="w-7 h-7 fill-current translate-x-[1px]" />
+              ) : (
+                <Pause className="w-7 h-7 fill-current" />
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Double-tap / Skip Feedback Indicator */}
         {skipFeedback && (
           <div
             key={skipFeedback.nonce}
             dir="rtl"
-            className={`pointer-events-none absolute top-1/2 -translate-y-1/2 z-30 rounded-full bg-slate-950/85 px-4 py-2 text-xs font-bold text-white shadow-lg ${
-              skipFeedback.side === 'left'
-                ? 'left-6'
-                : skipFeedback.side === 'right'
-                  ? 'right-6'
-                  : 'left-1/2 -translate-x-1/2'
+            className={`pointer-events-none absolute top-1/2 -translate-y-1/2 z-30 flex items-center gap-1.5 rounded-full bg-black/75 border border-white/15 px-4 py-2 text-xs font-extrabold text-white shadow-lg ${
+              skipFeedback.side === 'left' ? 'left-6' : 'right-6'
             }`}
           >
-            {skipFeedback.label}
+            {skipFeedback.side === 'left' ? (
+              <Rewind className="w-3.5 h-3.5 text-sky-300" />
+            ) : (
+              <FastForward className="w-3.5 h-3.5 text-sky-300" />
+            )}
+            <span className="tabular-nums">{skipFeedback.label}</span>
           </div>
         )}
 
-        {/* Clean Unobtrusive Shifting Watermark */}
+        {/* Subtle Shifting Watermark */}
         <div
           aria-hidden="true"
           dir="rtl"
           style={{ top: `${wmPos.top}%`, right: `${wmPos.right}%` }}
-          className="pointer-events-none absolute z-20 select-none text-[11px] font-semibold text-white/35 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] transition-all duration-1000"
+          className="pointer-events-none absolute z-20 select-none text-[11px] font-semibold text-white/30 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] transition-all duration-1000"
         >
           {viewerName} · <span className="font-code-ltr">{viewerAiId}</span> · {clockLabel}
         </div>
 
-        {/* Floating Top Scrim Header (Auto-hides cleanly during playback) */}
+        {/* Floating Top Scrim Header (Always includes quick Zoom/Fullscreen buttons even if sidebar is open!) */}
         <div
           dir="rtl"
-          className={`pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center justify-between gap-3 bg-gradient-to-b from-[#071124]/70 via-[#071124]/20 to-transparent px-4 pt-3 pb-6 transition-opacity duration-200 ${
-            shouldShowHud ? 'opacity-100' : 'opacity-0'
+          className={`absolute inset-x-0 top-0 z-30 flex items-center justify-between gap-2 bg-gradient-to-b from-[#050C1A]/80 via-[#050C1A]/30 to-transparent px-3.5 pt-2.5 pb-6 transition-opacity duration-150 ${
+            shouldShowHud ? 'opacity-100' : 'opacity-0 pointer-events-none'
           }`}
+          onClick={(e) => e.stopPropagation()}
         >
           <div className="flex items-center gap-2 min-w-0">
             <ShieldCheck className="w-4 h-4 text-sky-400 shrink-0" />
@@ -1010,20 +1259,38 @@ export default function ProtectedVideoPlayer({
               {title || 'مشغل الدروس'}
             </span>
           </div>
-          <span className="font-code-ltr text-[10px] text-white/65 shrink-0">{viewerAiId}</span>
+
+          <div className="flex items-center gap-1 shrink-0">
+            <span className="hidden sm:inline font-code-ltr text-[10px] text-white/60 ml-1">
+              {viewerAiId}
+            </span>
+            <button
+              type="button"
+              onClick={() => setTheaterMode(!theaterMode)}
+              title={theaterMode ? 'تصغير المشغل (T)' : 'تكبير المشغل (T)'}
+              aria-label={theaterMode ? 'تصغير المشغل' : 'تكبير المشغل'}
+              className={`flex h-7 w-7 items-center justify-center rounded-lg border transition shrink-0 ${
+                theaterMode
+                  ? 'bg-sky-500 text-slate-950 border-sky-400'
+                  : 'bg-black/45 border-white/15 text-white/90 hover:bg-black/70'
+              }`}
+            >
+              {theaterMode ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            </button>
+          </div>
         </div>
 
-        {/* Security Notice Toast */}
+        {/* Security / Speed Notice Toast */}
         {securityNotice && (
-          <div dir="rtl" className="pointer-events-none absolute top-12 left-4 z-40 rounded-xl bg-slate-950/90 border border-white/15 px-3 py-1.5 text-xs font-semibold text-white shadow-lg">
+          <div dir="rtl" className="pointer-events-none absolute top-12 left-4 z-40 rounded-xl bg-slate-950/92 border border-white/15 px-3 py-1.5 text-xs font-semibold text-white shadow-lg">
             {securityNotice}
           </div>
         )}
 
-        {/* Floating Bottom Scrim & Sleek Transport Controls */}
+        {/* Floating Bottom Scrim & Sleek Always-Fit Transport Controls */}
         {hasCustomControls && (
           <div
-            className={`absolute inset-x-0 bottom-0 z-30 bg-gradient-to-t from-[#071124]/85 via-[#071124]/35 to-transparent px-3.5 sm:px-4 pt-8 pb-3 transition-opacity duration-200 ${
+            className={`absolute inset-x-0 bottom-0 z-30 bg-gradient-to-t from-[#050C1A]/90 via-[#050C1A]/45 to-transparent px-3 sm:px-4 pt-8 pb-2.5 transition-opacity duration-150 ${
               shouldShowHud ? 'opacity-100' : 'opacity-0 pointer-events-none'
             }`}
             onClick={(e) => e.stopPropagation()}
@@ -1043,12 +1310,11 @@ export default function ProtectedVideoPlayer({
               aria-valuemin={0}
               aria-valuemax={Math.round(duration || 100)}
               aria-valuenow={Math.round(currentTime)}
-              className="group/bar relative mb-2.5 flex h-4 cursor-pointer items-center touch-none"
+              className="group/bar relative mb-2 flex h-4 cursor-pointer items-center touch-none"
             >
-              {/* Hover timestamp preview */}
               {hoverSeek && (
                 <div
-                  style={{ left: `${hoverSeek.pct}%` }}
+                  style={{ left: `${Math.max(4, Math.min(96, hoverSeek.pct))}%` }}
                   className="pointer-events-none absolute -top-7 -translate-x-1/2 rounded-md bg-slate-950/95 border border-white/15 px-1.5 py-0.5 font-code-ltr text-[10px] font-semibold text-white shadow"
                 >
                   {formatClock(hoverSeek.sec)}
@@ -1056,30 +1322,27 @@ export default function ProtectedVideoPlayer({
               )}
 
               <div className="relative h-1 w-full rounded-full bg-white/25 transition-all group-hover/bar:h-1.5">
-                {/* Buffered Fill */}
                 <div
-                  className="absolute inset-y-0 left-0 rounded-full bg-white/30"
+                  className="absolute inset-y-0 left-0 rounded-full bg-white/35"
                   style={{ width: `${bufferedPct}%` }}
                 />
-                {/* A-B Loop Highlight */}
                 {loopAPct !== null && loopBPct !== null && loopBPct > loopAPct && (
                   <div
                     className="absolute inset-y-0 rounded-full bg-emerald-400/75"
                     style={{ left: `${loopAPct}%`, width: `${loopBPct - loopAPct}%` }}
                   />
                 )}
-                {/* Played Fill */}
                 <div
                   className="absolute inset-y-0 left-0 rounded-full bg-sky-400"
-                  style={{ width: `${progressPct}%` }}
+                  style={{ width: `${displayProgressPct}%` }}
                 />
-                {/* Scrubber Thumb */}
                 <div
-                  style={{ left: `${progressPct}%` }}
-                  className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow opacity-0 scale-75 transition group-hover/bar:opacity-100 group-hover/bar:scale-100"
+                  style={{ left: `${displayProgressPct}%` }}
+                  className={`absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-sky-300 ring-2 ring-white shadow transition-transform ${
+                    isScrubbing ? 'scale-110 opacity-100' : 'scale-0 group-hover/bar:scale-100'
+                  }`}
                 />
 
-                {/* Note Markers */}
                 {duration > 0 &&
                   notes.map((n, i) => {
                     const sec = typeof n.seconds === 'number' ? n.seconds : parseInt(n.time, 10) || 0;
@@ -1101,15 +1364,15 @@ export default function ProtectedVideoPlayer({
               </div>
             </div>
 
-            {/* Single Clean Control Row */}
-            <div dir="ltr" className="flex items-center justify-between gap-2 text-xs">
+            {/* Responsive Single Row — right Zoom & Fullscreen buttons NEVER get clipped */}
+            <div dir="ltr" className="flex items-center justify-between gap-1.5 text-xs min-w-0">
               {/* Left (LTR): Play, Skip, Volume, Clock */}
-              <div className="flex items-center gap-1 sm:gap-1.5">
+              <div className="flex items-center gap-0.5 sm:gap-1 min-w-0 overflow-hidden">
                 <button
                   type="button"
-                  onClick={togglePlay}
+                  onClick={() => togglePlay(false)}
                   className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-slate-950 hover:bg-sky-100 transition shrink-0"
-                  title="تشغيل / إيقاف (Space)"
+                  title="تشغيل / إيقاف (Space / K)"
                   aria-label={isPlaying ? 'إيقاف مؤقت' : 'تشغيل'}
                 >
                   {isPlaying ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current translate-x-[0.5px]" />}
@@ -1118,8 +1381,8 @@ export default function ProtectedVideoPlayer({
                 <button
                   type="button"
                   onClick={() => seekBy(-10)}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg text-white/85 hover:bg-white/15 hover:text-white transition shrink-0"
-                  title="تراجع 10 ثوانٍ"
+                  className="hidden @[380px]:flex h-8 w-8 items-center justify-center rounded-lg text-white/85 hover:bg-white/15 hover:text-white transition shrink-0"
+                  title="تراجع 10 ثوانٍ (J)"
                   aria-label="تراجع 10 ثوانٍ"
                 >
                   <Rewind className="w-4 h-4" />
@@ -1128,14 +1391,14 @@ export default function ProtectedVideoPlayer({
                 <button
                   type="button"
                   onClick={() => seekBy(10)}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg text-white/85 hover:bg-white/15 hover:text-white transition shrink-0"
-                  title="تقدم 10 ثوانٍ"
+                  className="hidden @[380px]:flex h-8 w-8 items-center justify-center rounded-lg text-white/85 hover:bg-white/15 hover:text-white transition shrink-0"
+                  title="تقدم 10 ثوانٍ (L)"
                   aria-label="تقدم 10 ثوانٍ"
                 >
                   <FastForward className="w-4 h-4" />
                 </button>
 
-                <div className="group/vol flex items-center gap-1">
+                <div className="flex items-center gap-1 shrink-0">
                   <button
                     type="button"
                     onClick={toggleMute}
@@ -1153,23 +1416,23 @@ export default function ProtectedVideoPlayer({
                     value={isMuted ? 0 : volume}
                     onChange={(e) => handleVolumeChange(Number(e.target.value))}
                     aria-label="مستوى الصوت"
-                    className="hidden sm:block w-16 h-1 accent-sky-400 cursor-pointer"
+                    className="hidden @[560px]:block w-14 h-1 accent-sky-400 cursor-pointer"
                   />
                 </div>
 
-                <span className="ml-1 font-code-ltr text-[11px] font-medium text-white/85 tabular-nums whitespace-nowrap">
+                <span className="ml-1 font-code-ltr text-[11px] font-medium text-white/90 tabular-nums whitespace-nowrap truncate">
                   {formatClock(currentTime)} <span className="text-white/45">/</span> {formatClock(duration)}
                 </span>
               </div>
 
-              {/* Right (LTR): Quick Note, A-B Loop, Speed Popover, Shortcuts, Theater, Fullscreen */}
+              {/* Right (LTR): Always-visible Speed, Theater/Zoom & Fullscreen + adaptive extras */}
               <div className="flex items-center gap-1 shrink-0">
                 {onQuickAddNote && (
                   <button
                     type="button"
                     onClick={() => onQuickAddNote(currentTime, formatClock(currentTime))}
                     dir="rtl"
-                    className="hidden sm:inline-flex items-center gap-1 rounded-lg bg-white/12 hover:bg-white/20 px-2.5 h-8 text-[11px] font-semibold text-white whitespace-nowrap transition"
+                    className="hidden @[620px]:inline-flex items-center gap-1 rounded-lg bg-white/12 hover:bg-white/20 px-2.5 h-8 text-[11px] font-semibold text-white whitespace-nowrap transition shrink-0"
                     title="إضافة ملاحظة عند اللحظة الحالية"
                   >
                     <BookmarkPlus className="w-3.5 h-3.5 text-sky-300" />
@@ -1196,7 +1459,7 @@ export default function ProtectedVideoPlayer({
                         ? 'تكرار مقطع (تحديد B)'
                         : 'إلغاء التكرار'
                   }
-                  className={`flex items-center gap-1 rounded-lg px-2 h-8 font-code-ltr text-[11px] font-semibold transition whitespace-nowrap ${
+                  className={`hidden @[480px]:flex items-center gap-1 rounded-lg px-2 h-8 font-code-ltr text-[11px] font-semibold transition whitespace-nowrap shrink-0 ${
                     loopA !== null && loopB !== null
                       ? 'bg-emerald-500 text-slate-950'
                       : loopA !== null
@@ -1205,20 +1468,20 @@ export default function ProtectedVideoPlayer({
                   }`}
                 >
                   <Repeat className="w-3.5 h-3.5" />
-                  <span className="hidden md:inline">
+                  <span className="hidden @[680px]:inline">
                     {loopA === null ? 'A-B' : loopB === null ? `A ${formatClock(loopA)}` : 'Loop'}
                   </span>
                 </button>
 
-                {/* Compact Speed Dropdown Popover */}
-                <div className="relative">
+                {/* Speed Popover */}
+                <div className="relative shrink-0">
                   <button
                     type="button"
                     onClick={() => setSpeedMenuOpen((v) => !v)}
-                    className={`flex items-center gap-1 rounded-lg px-2 h-8 font-code-ltr text-[11px] font-bold transition whitespace-nowrap ${
+                    className={`flex items-center gap-1 rounded-lg px-2 h-8 font-code-ltr text-[11px] font-bold transition whitespace-nowrap shrink-0 ${
                       speed !== 1 ? 'bg-sky-500/25 text-sky-300' : 'text-white/85 hover:bg-white/15 hover:text-white'
                     }`}
-                    title="سرعة التشغيل"
+                    title="سرعة التشغيل (< / >)"
                   >
                     <Gauge className="w-3.5 h-3.5" />
                     <span>{speed}x</span>
@@ -1227,7 +1490,7 @@ export default function ProtectedVideoPlayer({
                   {speedMenuOpen && (
                     <div
                       dir="rtl"
-                      className="absolute bottom-10 right-0 z-50 w-28 rounded-xl border border-white/15 bg-slate-950/95 p-1 shadow-2xl backdrop-blur-md"
+                      className="absolute bottom-10 right-0 z-50 w-28 rounded-xl border border-white/15 bg-slate-950/96 p-1 shadow-2xl"
                     >
                       {SPEED_OPTIONS.map((sp) => (
                         <button
@@ -1252,7 +1515,7 @@ export default function ProtectedVideoPlayer({
                 <button
                   type="button"
                   onClick={() => setShowShortcuts((s) => !s)}
-                  className={`hidden sm:flex h-8 w-8 items-center justify-center rounded-lg transition ${
+                  className={`hidden @[540px]:flex h-8 w-8 items-center justify-center rounded-lg transition shrink-0 ${
                     showShortcuts ? 'bg-sky-500 text-slate-950' : 'text-white/80 hover:bg-white/15 hover:text-white'
                   }`}
                   title="اختصارات لوحة المفاتيح (?)"
@@ -1261,24 +1524,28 @@ export default function ProtectedVideoPlayer({
                   <Keyboard className="w-4 h-4" />
                 </button>
 
+                {/* Always-visible Zoom / Theater Expand & Collapse Button */}
                 <button
                   type="button"
-                  onClick={() => setTheaterMode((v) => !v)}
-                  className={`hidden md:flex h-8 w-8 items-center justify-center rounded-lg transition ${
-                    theaterMode ? 'bg-sky-500 text-slate-950' : 'text-white/80 hover:bg-white/15 hover:text-white'
+                  onClick={() => setTheaterMode(!theaterMode)}
+                  className={`flex h-8 w-8 items-center justify-center rounded-lg transition shrink-0 ${
+                    theaterMode
+                      ? 'bg-sky-500 text-slate-950'
+                      : 'text-white/90 hover:bg-white/15 hover:text-white'
                   }`}
-                  title="وضع المسرح"
-                  aria-label="وضع المسرح"
+                  title={theaterMode ? 'تصغير المشغل (T)' : 'تكبير المشغل / وضع المسرح (T)'}
+                  aria-label={theaterMode ? 'تصغير المشغل' : 'تكبير المشغل'}
                 >
-                  <Monitor className="w-4 h-4" />
+                  {theaterMode ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
                 </button>
 
+                {/* Always-visible Fullscreen Button */}
                 <button
                   type="button"
                   onClick={toggleFullscreen}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg text-white/85 hover:bg-white/15 hover:text-white transition"
-                  title="ملء الشاشة (F)"
-                  aria-label="ملء الشاشة"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-white/90 hover:bg-white/15 hover:text-white transition shrink-0"
+                  title={isFullscreen ? 'تصغير من ملء الشاشة (F)' : 'ملء الشاشة (F)'}
+                  aria-label={isFullscreen ? 'تصغير من ملء الشاشة' : 'ملء الشاشة'}
                 >
                   {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Expand className="w-4 h-4" />}
                 </button>
@@ -1291,14 +1558,15 @@ export default function ProtectedVideoPlayer({
         {showShortcuts && (
           <div
             onClick={() => setShowShortcuts(false)}
-            className="absolute inset-0 z-40 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+            className="absolute inset-0 z-40 flex items-center justify-center bg-black/80 p-4"
           >
             <div
+              dir="rtl"
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-xs rounded-2xl border border-white/15 bg-slate-950 p-4 text-xs space-y-3 shadow-2xl"
+              className="w-full max-w-xs rounded-2xl border border-white/15 bg-slate-950 p-4 text-xs space-y-2.5 shadow-2xl"
             >
               <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
-                <span className="font-bold text-white">اختصارات المشغل</span>
+                <span className="font-bold text-white">اختصارات وتحكم المشغل</span>
                 <button
                   type="button"
                   onClick={() => setShowShortcuts(false)}
@@ -1310,24 +1578,32 @@ export default function ProtectedVideoPlayer({
               </div>
               <div className="space-y-2 text-slate-200">
                 <div className="flex items-center justify-between">
+                  <span>ضغط مطول على الفيديو</span>
+                  <kbd className="font-code-ltr rounded bg-sky-500/20 text-sky-300 px-2 py-0.5 text-[11px]">2x Speed</kbd>
+                </div>
+                <div className="flex items-center justify-between">
                   <span>تشغيل / إيقاف</span>
                   <kbd className="font-code-ltr rounded bg-white/10 px-2 py-0.5 text-[11px]">Space / K</kbd>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span>تقديم / تراجع 10ث</span>
-                  <kbd className="font-code-ltr rounded bg-white/10 px-2 py-0.5 text-[11px]">← / →</kbd>
+                  <span>تقديم / تراجع 5 أو 10ث</span>
+                  <kbd className="font-code-ltr rounded bg-white/10 px-2 py-0.5 text-[11px]">← / → · J / L</kbd>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span>كتم الصوت</span>
-                  <kbd className="font-code-ltr rounded bg-white/10 px-2 py-0.5 text-[11px]">M</kbd>
+                  <span>تغيير السرعة</span>
+                  <kbd className="font-code-ltr rounded bg-white/10 px-2 py-0.5 text-[11px]">&lt; / &gt;</kbd>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span>ملء الشاشة</span>
-                  <kbd className="font-code-ltr rounded bg-white/10 px-2 py-0.5 text-[11px]">F</kbd>
+                  <span>الصوت / الكتم</span>
+                  <kbd className="font-code-ltr rounded bg-white/10 px-2 py-0.5 text-[11px]">↑ / ↓ · M</kbd>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span>الاختصارات</span>
-                  <kbd className="font-code-ltr rounded bg-white/10 px-2 py-0.5 text-[11px]">H / ?</kbd>
+                  <span>تكبير المسرح / ملء الشاشة</span>
+                  <kbd className="font-code-ltr rounded bg-white/10 px-2 py-0.5 text-[11px]">T / F</kbd>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span>الانتقال بنسبة مئوية</span>
+                  <kbd className="font-code-ltr rounded bg-white/10 px-2 py-0.5 text-[11px]">0 – 9</kbd>
                 </div>
               </div>
             </div>

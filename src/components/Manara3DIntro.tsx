@@ -1,20 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import {
-  ArrowLeft,
-  ChevronDown,
-  ChevronUp,
-  Compass,
-  Layers,
-  Palette,
-  Pause,
-  Play,
-  Sparkles,
-  Volume2,
-  VolumeX,
-} from 'lucide-react';
+import { ArrowLeft, Loader2, Sparkles } from 'lucide-react';
 
 export type ManaraThemeKey = 'royal' | 'emerald' | 'gold' | 'violet';
 
@@ -26,345 +13,250 @@ interface Manara3DIntroProps {
   onEnter: () => void;
 }
 
-type CameraPresetKey = 'overview' | 'core' | 'rings' | 'horizon';
-
-const CAMERA_PRESETS: Record<
-  CameraPresetKey,
-  { label: string; pos: [number, number, number]; target: [number, number, number]; explode: number }
-> = {
-  overview: { label: 'نظرة شاملة', pos: [0, 1.65, 8.6], target: [0, 0.12, 0], explode: 0 },
-  core: { label: 'القلب البلوري', pos: [2.75, 0.95, 4.75], target: [0, 0.3, 0], explode: 0.42 },
-  rings: { label: 'الأفلاك والمنارة', pos: [-4.1, 3.1, 6.4], target: [0, 0.08, 0], explode: 0.85 },
-  horizon: { label: 'مدار المعرفة', pos: [0.55, -0.3, 9.6], target: [0, 0.45, 0], explode: 0.18 },
-};
-
-const ATMOSPHERE_THEMES: Record<
+const THEME_PALETTES: Record<
   ManaraThemeKey,
   {
-    label: string;
-    swatch: string;
     bg: string;
-    crystal: string;
+    skyA: string;
+    skyB: string;
+    auroraA: string;
+    auroraB: string;
+    waveLow: string;
+    waveHigh: string;
+    core: string;
     emissive: string;
-    rim: string;
-    primaryRing: string;
-    secondaryRing: string;
-    beam: string;
+    accent: string;
     buttonClass: string;
   }
 > = {
   royal: {
-    label: 'كحلي ملكي',
-    swatch: '#2563EB',
-    bg: '#040C1E',
-    crystal: '#7DD3FC',
+    bg: '#030816',
+    skyA: '#040B1F',
+    skyB: '#0D265A',
+    auroraA: '#2563EB',
+    auroraB: '#38BDF8',
+    waveLow: '#1E40AF',
+    waveHigh: '#BAE6FD',
+    core: '#E0F2FE',
     emissive: '#1D4ED8',
-    rim: '#38BDF8',
-    primaryRing: '#E0BA58',
-    secondaryRing: '#2563EB',
-    beam: '#3B82F6',
-    buttonClass: 'bg-[#2563EB] hover:bg-[#1D4ED8]',
+    accent: '#7DD3FC',
+    buttonClass: 'bg-sky-500 hover:bg-sky-400 text-slate-950 shadow-[0_10px_35px_rgba(56,189,248,0.38)]',
   },
   emerald: {
-    label: 'زمردي',
-    swatch: '#059669',
-    bg: '#031510',
-    crystal: '#6EE7B7',
+    bg: '#02120E',
+    skyA: '#031712',
+    skyB: '#064E3B',
+    auroraA: '#059669',
+    auroraB: '#34D399',
+    waveLow: '#047857',
+    waveHigh: '#A7F3D0',
+    core: '#ECFDF5',
     emissive: '#059669',
-    rim: '#34D399',
-    primaryRing: '#D4AF37',
-    secondaryRing: '#059669',
-    beam: '#10B981',
-    buttonClass: 'bg-[#059669] hover:bg-[#047857]',
+    accent: '#6EE7B7',
+    buttonClass: 'bg-emerald-400 hover:bg-emerald-300 text-slate-950 shadow-[0_10px_35px_rgba(52,211,153,0.38)]',
   },
   gold: {
-    label: 'ذهبي فاخر',
-    swatch: '#D4AF37',
-    bg: '#0C0D14',
-    crystal: '#FDE68A',
+    bg: '#0B0B12',
+    skyA: '#0D0C14',
+    skyB: '#3A280B',
+    auroraA: '#B45309',
+    auroraB: '#FCD34D',
+    waveLow: '#92400E',
+    waveHigh: '#FEF3C7',
+    core: '#FFFBEB',
     emissive: '#B45309',
-    rim: '#F5C85B',
-    primaryRing: '#F5C85B',
-    secondaryRing: '#64748B',
-    beam: '#D4AF37',
-    buttonClass: 'bg-[#B45309] hover:bg-[#92400E]',
+    accent: '#F5C85B',
+    buttonClass: 'bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-[0_10px_35px_rgba(251,191,36,0.36)]',
   },
   violet: {
-    label: 'كوني',
-    swatch: '#7C3AED',
-    bg: '#0A081E',
-    crystal: '#C4B5FD',
+    bg: '#08051A',
+    skyA: '#0B0721',
+    skyB: '#2E1065',
+    auroraA: '#7C3AED',
+    auroraB: '#C084FC',
+    waveLow: '#5B21B6',
+    waveHigh: '#EDE9FE',
+    core: '#F5F3FF',
     emissive: '#6D28D9',
-    rim: '#A78BFA',
-    primaryRing: '#E0BA58',
-    secondaryRing: '#7C3AED',
-    beam: '#8B5CF6',
-    buttonClass: 'bg-[#6D28D9] hover:bg-[#5B21B6]',
+    accent: '#C4B5FD',
+    buttonClass: 'bg-violet-400 hover:bg-violet-300 text-slate-950 shadow-[0_10px_35px_rgba(167,139,250,0.38)]',
   },
 };
 
-// Reusable math helpers outside the render loop (zero per-frame GC)
-const _tmpVec = new THREE.Vector3();
-const _tmpTarget = new THREE.Vector3();
-const _tmpDummy = new THREE.Object3D();
-const _tmpColor = new THREE.Color();
-const _tmpBgColor = new THREE.Color();
-const _tmpEmissiveColor = new THREE.Color();
-const _tmpRimColor = new THREE.Color();
-const _tmpPrimaryColor = new THREE.Color();
-const _tmpSecondaryColor = new THREE.Color();
-const _tmpCrystalColor = new THREE.Color();
-
-function playCrystalChime(freq: number, enabled: boolean) {
-  if (!enabled) return;
+function playSoftHarmonic(freq: number) {
   try {
     const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = 'triangle';
+    osc.type = 'sine';
     osc.frequency.setValueAtTime(freq, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(freq * 1.48, ctx.currentTime + 0.16);
-    gain.gain.setValueAtTime(0.055, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.34);
+    osc.frequency.exponentialRampToValueAtTime(freq * 1.25, ctx.currentTime + 0.18);
+    gain.gain.setValueAtTime(0.035, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0008, ctx.currentTime + 0.36);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start();
-    osc.stop(ctx.currentTime + 0.36);
-    window.setTimeout(() => ctx.close().catch(() => {}), 450);
+    osc.stop(ctx.currentTime + 0.38);
+    window.setTimeout(() => ctx.close().catch(() => {}), 420);
   } catch {
-    // ignore audio block
+    // ignore audio autoplay block
   }
 }
 
-function createEightPointStarShape(outerR: number, innerR: number): THREE.Shape {
-  const shape = new THREE.Shape();
-  const points = 16;
-  for (let i = 0; i < points; i++) {
-    const angle = (i / points) * Math.PI * 2;
-    const r = i % 2 === 0 ? outerR : innerR;
-    const x = Math.cos(angle) * r;
-    const y = Math.sin(angle) * r;
-    if (i === 0) shape.moveTo(x, y);
-    else shape.lineTo(x, y);
+const SKY_VERTEX_SHADER = `
+  varying vec3 vWorldDir;
+  void main() {
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vWorldDir = normalize(wp.xyz);
+    gl_Position = projectionMatrix * viewMatrix * wp;
   }
-  shape.closePath();
-  return shape;
-}
+`;
 
-function createBookWingShape(): THREE.Shape {
-  const s = new THREE.Shape();
-  s.moveTo(0, 0);
-  s.bezierCurveTo(0.48, 0.38, 1.2, 0.46, 1.72, 0.18);
-  s.lineTo(1.86, 1.06);
-  s.bezierCurveTo(1.26, 1.28, 0.54, 1.18, 0, 0.8);
-  s.closePath();
-  return s;
-}
+const SKY_FRAGMENT_SHADER = `
+  uniform float uTime;
+  uniform vec2 uPointer;
+  uniform vec3 uSkyA;
+  uniform vec3 uSkyB;
+  uniform vec3 uAuroraA;
+  uniform vec3 uAuroraB;
+  varying vec3 vWorldDir;
 
-function createMonolithShape(): THREE.Shape {
-  const s = new THREE.Shape();
-  const w = 0.28;
-  const h = 0.6;
-  s.moveTo(-w * 0.72, -h);
-  s.lineTo(w * 0.72, -h);
-  s.lineTo(w, h * 0.74);
-  s.lineTo(0, h);
-  s.lineTo(-w, h * 0.74);
-  s.closePath();
-  return s;
-}
+  float hash(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+  }
 
-function createStudioGridTexture(maxAniso: number): THREE.CanvasTexture {
-  const size = 1024;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    const c = size / 2;
-    const bg = ctx.createRadialGradient(c, c, 24, c, c, c);
-    bg.addColorStop(0, 'rgba(56, 189, 248, 0.3)');
-    bg.addColorStop(0.38, 'rgba(37, 99, 235, 0.12)');
-    bg.addColorStop(0.75, 'rgba(3, 11, 26, 0.02)');
-    bg.addColorStop(1, 'rgba(3, 11, 26, 0)');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, size, size);
+  float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
+      mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+      u.y
+    );
+  }
 
-    ctx.strokeStyle = 'rgba(125, 211, 252, 0.34)';
-    ctx.lineWidth = 2;
-    for (const r of [96, 172, 258, 344, 428, 480]) {
-      ctx.beginPath();
-      ctx.arc(c, c, r, 0, Math.PI * 2);
-      ctx.stroke();
+  void main() {
+    vec3 dir = normalize(vWorldDir);
+    float h = clamp(dir.y * 0.5 + 0.5, 0.0, 1.0);
+    vec3 base = mix(uSkyA, uSkyB, smoothstep(0.15, 0.78, h));
+
+    // Flowing aurora curtains responsive to cursor
+    vec2 uv = vec2(atan(dir.z, dir.x) * 1.4, dir.y * 2.2) + uPointer * 0.14;
+    float w1 = sin(uv.x * 2.4 + uTime * 0.22 + noise(uv * 2.0 + uTime * 0.08) * 3.1);
+    float w2 = cos(uv.x * 1.7 - uTime * 0.16 + noise(uv * 1.6 - uTime * 0.06) * 2.7);
+    float band1 = smoothstep(0.18, 0.92, w1 * 0.5 + 0.5) * smoothstep(-0.1, 0.35, dir.y) * (1.0 - smoothstep(0.32, 0.88, dir.y));
+    float band2 = smoothstep(0.28, 0.95, w2 * 0.5 + 0.5) * smoothstep(-0.22, 0.22, dir.y) * (1.0 - smoothstep(0.22, 0.78, dir.y));
+
+    vec3 glow = uAuroraA * band1 * 0.36 + uAuroraB * band2 * 0.28;
+    float horizonBloom = pow(1.0 - abs(dir.y + 0.06), 4.0) * 0.24;
+    vec3 color = base + glow + mix(uAuroraA, uAuroraB, 0.5) * horizonBloom;
+
+    // Subtle deep-space vignette
+    float vig = 1.0 - smoothstep(0.65, 1.25, length(uPointer - vec2(0.0)));
+    color *= mix(0.95, 1.05, vig * 0.5);
+
+    gl_FragColor = vec4(color, 1.0);
+  }
+`;
+
+const WAVE_VERTEX_SHADER = `
+  uniform float uTime;
+  uniform vec2 uPointerWorld;
+  uniform vec2 uRippleOrigin;
+  uniform float uRippleAge;
+  uniform float uPixelRatio;
+  attribute float aPhase;
+  attribute float aSize;
+  varying float vElevation;
+  varying float vSpark;
+
+  void main() {
+    vec3 pos = position;
+
+    // Silk-like layered harmonic waves
+    float w1 = sin(pos.x * 0.34 + uTime * 0.68 + aPhase * 0.35) * 0.42;
+    float w2 = cos(pos.z * 0.38 - uTime * 0.52) * 0.36;
+    float w3 = sin((pos.x * 0.22 + pos.z * 0.26) + uTime * 0.42) * 0.28;
+    float elev = w1 + w2 + w3;
+
+    // Smooth interactive elevation around user pointer
+    float distPtr = length(pos.xz - uPointerWorld);
+    float ptrWave = exp(-distPtr * distPtr * 0.075) * (0.95 + 0.25 * sin(distPtr * 2.2 - uTime * 3.8));
+    elev += ptrWave;
+
+    // Click/tap radial energy ripple
+    float rippleBoost = 0.0;
+    if (uRippleAge > 0.0 && uRippleAge < 2.6) {
+      float d = length(pos.xz - uRippleOrigin);
+      float radius = uRippleAge * 8.2;
+      float ring = exp(-pow(d - radius, 2.0) * 0.45) * (1.0 - uRippleAge / 2.6);
+      elev += ring * 1.45;
+      rippleBoost = ring;
     }
 
-    // Crisp degree compass ticks
-    for (let i = 0; i < 72; i++) {
-      const a = (i / 72) * Math.PI * 2;
-      const major = i % 6 === 0;
-      const mid = i % 3 === 0;
-      const r0 = major ? 96 : mid ? 320 : 412;
-      const r1 = major ? 480 : mid ? 344 : 428;
-      ctx.strokeStyle = major ? 'rgba(224, 186, 88, 0.28)' : 'rgba(148, 163, 184, 0.24)';
-      ctx.lineWidth = major ? 2 : 1;
-      ctx.beginPath();
-      ctx.moveTo(c + Math.cos(a) * r0, c + Math.sin(a) * r0);
-      ctx.lineTo(c + Math.cos(a) * r1, c + Math.sin(a) * r1);
-      ctx.stroke();
-    }
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = maxAniso;
-  return tex;
-}
+    pos.y += elev;
+    vElevation = clamp((elev + 1.0) / 2.6, 0.0, 1.0);
+    vSpark = clamp(rippleBoost * 1.2 + ptrWave * 0.5, 0.0, 1.0);
 
-function createInnerDialTexture(maxAniso: number): THREE.CanvasTexture {
-  const size = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    const c = size / 2;
-    ctx.strokeStyle = 'rgba(224, 186, 88, 0.45)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(c, c, 210, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Octagram geometric ornament
-    ctx.strokeStyle = 'rgba(125, 211, 252, 0.4)';
-    ctx.lineWidth = 2;
-    for (let k = 0; k < 2; k++) {
-      ctx.beginPath();
-      for (let i = 0; i <= 4; i++) {
-        const a = (i / 4) * Math.PI * 2 + (k * Math.PI) / 4;
-        const x = c + Math.cos(a) * 192;
-        const y = c + Math.sin(a) * 192;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-    }
+    vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
+    float depthScale = 22.0 / max(2.2, -mvPos.z);
+    gl_PointSize = clamp((aSize + vSpark * 1.8) * depthScale * uPixelRatio, 1.2, 16.0);
+    gl_Position = projectionMatrix * mvPos;
   }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = maxAniso;
-  return tex;
-}
+`;
 
-function createLightBeamTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    const g = ctx.createLinearGradient(0, 0, 0, 256);
-    g.addColorStop(0, 'rgba(255,255,255,0)');
-    g.addColorStop(0.28, 'rgba(255,255,255,0.22)');
-    g.addColorStop(0.62, 'rgba(255,255,255,0.34)');
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 64, 256);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
+const WAVE_FRAGMENT_SHADER = `
+  uniform vec3 uColorLow;
+  uniform vec3 uColorHigh;
+  varying float vElevation;
+  varying float vSpark;
 
-function createContactShadowTexture(): THREE.CanvasTexture {
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    const g = ctx.createRadialGradient(size / 2, size / 2, 10, size / 2, size / 2, size / 2);
-    g.addColorStop(0, 'rgba(2, 8, 22, 0.78)');
-    g.addColorStop(0.55, 'rgba(2, 8, 22, 0.28)');
-    g.addColorStop(1, 'rgba(2, 8, 22, 0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, size, size);
+  void main() {
+    vec2 c = gl_PointCoord - vec2(0.5);
+    float d = length(c);
+    if (d > 0.5) discard;
+    float alpha = smoothstep(0.5, 0.04, d);
+    alpha = pow(alpha, 1.55);
+    vec3 col = mix(uColorLow, uColorHigh, smoothstep(0.15, 0.95, vElevation));
+    col = mix(col, vec3(1.0), vSpark * 0.65);
+    gl_FragColor = vec4(col, alpha * (0.45 + vElevation * 0.42 + vSpark * 0.35));
   }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
+`;
+
+// Pre-allocated temp objects for zero-GC animation loop
+const _tmpPointerTarget = new THREE.Vector2();
+const _tmpRaycaster = new THREE.Raycaster();
+const _tmpGroundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 2.15);
+const _tmpHitPoint = new THREE.Vector3();
 
 export default function Manara3DIntro({
   platformName,
   ready,
   initialTheme = 'royal',
-  onThemeChange,
   onEnter,
 }: Manara3DIntroProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
-  const [preset, setPreset] = useState<CameraPresetKey>('overview');
-  const [themeKey, setThemeKey] = useState<ManaraThemeKey>(initialTheme);
-  const [explodedView, setExplodedView] = useState(0);
-  const [autoSpin, setAutoSpin] = useState(true);
-  const [soundOn, setSoundOn] = useState(true);
-  const [hudExpanded, setHudExpanded] = useState(true);
+  const themeRef = useRef<ManaraThemeKey>(initialTheme);
+  themeRef.current = initialTheme;
+
   const [leaving, setLeaving] = useState(false);
   const [webglFallback, setWebglFallback] = useState(false);
+  const rippleAgeRef = useRef(0);
+  const rippleOriginRef = useRef(new THREE.Vector2(0, 0));
+  const enterPulseRef = useRef(0);
 
-  const presetRef = useRef<CameraPresetKey>('overview');
-  const themeRef = useRef<ManaraThemeKey>(initialTheme);
-  const explodeTargetRef = useRef(0);
-  const autoSpinRef = useRef(true);
-  const soundRef = useRef(true);
-  const cameraTransitionActiveRef = useRef(false);
-  const pulseImpulseRef = useRef(0);
-  const shockwaveRef = useRef(0);
+  const activePalette = THEME_PALETTES[initialTheme] || THEME_PALETTES.royal;
 
-  const handleSelectPreset = (key: CameraPresetKey) => {
-    setPreset(key);
-    presetRef.current = key;
-    explodeTargetRef.current = CAMERA_PRESETS[key].explode;
-    setExplodedView(CAMERA_PRESETS[key].explode);
-    cameraTransitionActiveRef.current = true;
-    pulseImpulseRef.current = 0.72;
-    shockwaveRef.current = 0.02;
-    playCrystalChime(440, soundRef.current);
-  };
-
-  const handleSelectTheme = (key: ManaraThemeKey) => {
-    setThemeKey(key);
-    themeRef.current = key;
-    pulseImpulseRef.current = 0.85;
-    shockwaveRef.current = 0.02;
-    onThemeChange?.(key);
-    playCrystalChime(520, soundRef.current);
-  };
-
-  const handleExplodeChange = (val: number) => {
-    setExplodedView(val);
-    explodeTargetRef.current = val;
-  };
-
-  const toggleAutoSpin = () => {
-    setAutoSpin((v) => {
-      autoSpinRef.current = !v;
-      return !v;
-    });
-  };
-
-  const toggleSound = () => {
-    setSoundOn((v) => {
-      soundRef.current = !v;
-      return !v;
-    });
-  };
-
-  const triggerEnter = () => {
+  const handleEnter = () => {
     if (!ready || leaving) return;
     setLeaving(true);
-    pulseImpulseRef.current = 1.35;
-    shockwaveRef.current = 0.02;
-    playCrystalChime(660, soundRef.current);
+    enterPulseRef.current = 1.0;
+    rippleOriginRef.current.set(0, 0);
+    rippleAgeRef.current = 0.01;
+    playSoftHarmonic(523.25);
     window.setTimeout(() => onEnter(), 420);
   };
 
@@ -401,13 +293,12 @@ export default function Manara3DIntro({
 
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
+    const pixelRatio = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2);
     renderer.setSize(width, height);
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(pixelRatio);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.22;
-    renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMappingExposure = 1.18;
     container.appendChild(renderer.domElement);
 
     const onContextLost = (e: Event) => {
@@ -420,10 +311,10 @@ export default function Manara3DIntro({
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
 
-    const startTheme = ATMOSPHERE_THEMES[themeRef.current];
+    const palette = THEME_PALETTES[themeRef.current] || THEME_PALETTES.royal;
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(startTheme.bg);
-    scene.fog = new THREE.FogExp2(startTheme.bg, 0.038);
+    scene.background = new THREE.Color(palette.bg);
+    scene.fog = new THREE.FogExp2(palette.bg, 0.032);
 
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
@@ -432,62 +323,25 @@ export default function Manara3DIntro({
     roomEnv.dispose();
     pmremGenerator.dispose();
 
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 90);
-    camera.position.set(...CAMERA_PRESETS.overview.pos);
+    const camera = new THREE.PerspectiveCamera(46, width / height, 0.1, 120);
+    camera.position.set(0, 1.85, 11.2);
+    camera.lookAt(0, 0.25, 0);
 
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = !isSoftwareGl;
-    controls.dampingFactor = 0.055;
-    controls.enablePan = false;
-    controls.minDistance = 4.0;
-    controls.maxDistance = 13.5;
-    controls.minPolarAngle = Math.PI * 0.16;
-    controls.maxPolarAngle = Math.PI * 0.68;
-    controls.autoRotate = !isSoftwareGl && autoSpinRef.current;
-    controls.autoRotateSpeed = 0.58;
-    controls.target.set(...CAMERA_PRESETS.overview.target);
-
-    const cancelAutoCam = () => {
-      cameraTransitionActiveRef.current = false;
-    };
-    controls.addEventListener('start', cancelAutoCam);
-
-    // 3-Point Warm/Cool Studio Lighting Rig
-    const hemi = new THREE.HemisphereLight('#93C5FD', '#0F172A', 0.9);
+    // Subtle balanced lighting for the sculptural glass beacon
+    const hemi = new THREE.HemisphereLight('#DBEAFE', '#0F172A', 1.1);
     scene.add(hemi);
-
-    const keyLight = new THREE.DirectionalLight('#FFF5E0', 2.6);
-    keyLight.position.set(5.8, 8.6, 6.2);
-    keyLight.castShadow = !isSoftwareGl;
-    keyLight.shadow.mapSize.width = 1024;
-    keyLight.shadow.mapSize.height = 1024;
-    keyLight.shadow.camera.near = 1;
-    keyLight.shadow.camera.far = 26;
-    keyLight.shadow.camera.left = -5.5;
-    keyLight.shadow.camera.right = 5.5;
-    keyLight.shadow.camera.top = 5.5;
-    keyLight.shadow.camera.bottom = -5.5;
-    keyLight.shadow.bias = -0.0005;
-    keyLight.shadow.normalBias = 0.02;
+    const keyLight = new THREE.DirectionalLight('#FFFFFF', 2.4);
+    keyLight.position.set(6, 7, 8);
     scene.add(keyLight);
-
-    const rimLight = new THREE.DirectionalLight(startTheme.rim, 2.1);
-    rimLight.position.set(-6.5, 4.0, -5.8);
+    const rimLight = new THREE.DirectionalLight(palette.accent, 2.2);
+    rimLight.position.set(-7, 3, -5);
     scene.add(rimLight);
+    const coreLight = new THREE.PointLight(palette.auroraB, 6, 16, 1.6);
+    coreLight.position.set(0, 1.15, 0);
+    scene.add(coreLight);
 
-    const corePointLight = new THREE.PointLight(startTheme.crystal, 5.2, 12, 1.65);
-    corePointLight.position.set(0, 0.42, 0);
-    scene.add(corePointLight);
-
-    const accentGoldLight = new THREE.PointLight('#F5C85B', 2.5, 9, 2);
-    accentGoldLight.position.set(2.6, -1.0, 2.3);
-    scene.add(accentGoldLight);
-
-    // Disposable resource collectors
     const disposablesGeo: THREE.BufferGeometry[] = [];
     const disposablesMat: THREE.Material[] = [];
-    const disposablesTex: THREE.Texture[] = [];
-
     const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
       disposablesGeo.push(g);
       return g;
@@ -496,373 +350,219 @@ export default function Manara3DIntro({
       disposablesMat.push(m);
       return m;
     };
-    const trackTex = <T extends THREE.Texture>(t: T): T => {
-      disposablesTex.push(t);
-      return t;
+
+    // 1. Living Volumetric Aurora Sky Dome
+    const skyUniforms = {
+      uTime: { value: 0 },
+      uPointer: { value: new THREE.Vector2(0, 0) },
+      uSkyA: { value: new THREE.Color(palette.skyA) },
+      uSkyB: { value: new THREE.Color(palette.skyB) },
+      uAuroraA: { value: new THREE.Color(palette.auroraA) },
+      uAuroraB: { value: new THREE.Color(palette.auroraB) },
     };
+    const skyMat = trackMat(
+      new THREE.ShaderMaterial({
+        uniforms: skyUniforms,
+        vertexShader: SKY_VERTEX_SHADER,
+        fragmentShader: SKY_FRAGMENT_SHADER,
+        side: THREE.BackSide,
+        depthWrite: false,
+      })
+    );
+    const skyDome = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(52, 32, 24)), skyMat);
+    scene.add(skyDome);
 
-    // PBR Materials
-    const goldMat = trackMat(
-      new THREE.MeshPhysicalMaterial({
-        color: startTheme.primaryRing,
-        metalness: 0.96,
-        roughness: 0.19,
-        anisotropy: 0.78,
-        clearcoat: 0.45,
-      })
-    );
-    const cobaltMetalMat = trackMat(
-      new THREE.MeshPhysicalMaterial({
-        color: startTheme.secondaryRing,
-        metalness: 0.86,
-        roughness: 0.22,
-        clearcoat: 0.9,
-        clearcoatRoughness: 0.12,
-      })
-    );
-    const satinSlateMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: '#172033',
-        metalness: 0.36,
-        roughness: 0.62,
-      })
-    );
-    const titaniumMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: '#E2E8F0',
-        metalness: 0.93,
-        roughness: 0.2,
-      })
-    );
-    const crystalCoreMat = trackMat(
-      new THREE.MeshPhysicalMaterial({
-        color: startTheme.crystal,
-        emissive: startTheme.emissive,
-        emissiveIntensity: 0.95,
-        metalness: 0.18,
-        roughness: 0.05,
-        clearcoat: 1,
-        ior: 1.82,
-        thickness: 1.25,
-        transmission: isSoftwareGl ? 0 : 0.75,
+    // 2. Interactive Silk Particle Wave Ocean (3,200 glowing bokeh particles)
+    const cols = 80;
+    const rows = 40;
+    const count = cols * rows;
+    const positions = new Float32Array(count * 3);
+    const phases = new Float32Array(count);
+    const sizes = new Float32Array(count);
+    let idx = 0;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const u = c / (cols - 1) - 0.5;
+        const v = r / (rows - 1) - 0.5;
+        positions[idx * 3] = u * 34;
+        positions[idx * 3 + 1] = -2.15;
+        positions[idx * 3 + 2] = v * 22 - 1.5;
+        phases[idx] = (u * 5.3 + v * 7.1) + Math.sin(idx * 0.19) * 1.4;
+        sizes[idx] = 1.6 + ((idx * 37) % 100) / 100 * 1.9;
+        idx++;
+      }
+    }
+    const waveGeo = trackGeo(new THREE.BufferGeometry());
+    waveGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    waveGeo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+    waveGeo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+
+    const waveUniforms = {
+      uTime: { value: 0 },
+      uPointerWorld: { value: new THREE.Vector2(0, 0) },
+      uRippleOrigin: { value: new THREE.Vector2(0, 0) },
+      uRippleAge: { value: 0 },
+      uPixelRatio: { value: pixelRatio },
+      uColorLow: { value: new THREE.Color(palette.waveLow) },
+      uColorHigh: { value: new THREE.Color(palette.waveHigh) },
+    };
+    const waveMat = trackMat(
+      new THREE.ShaderMaterial({
+        uniforms: waveUniforms,
+        vertexShader: WAVE_VERTEX_SHADER,
+        fragmentShader: WAVE_FRAGMENT_SHADER,
         transparent: true,
-        opacity: isSoftwareGl ? 0.84 : 0.98,
-      })
-    );
-    const ivoryPageMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: '#E2E8F0',
-        metalness: 0.08,
-        roughness: 0.56,
-      })
-    );
-
-    const heroGroup = new THREE.Group();
-    scene.add(heroGroup);
-
-    // 1. Grounded Architectural Pedestal (LatheGeometry + Beveled 8-point rosette)
-    const pedestalGroup = new THREE.Group();
-    pedestalGroup.position.y = -1.72;
-    heroGroup.add(pedestalGroup);
-
-    const plinthGeo = trackGeo(
-      new THREE.LatheGeometry(
-        [
-          new THREE.Vector2(0.01, 0),
-          new THREE.Vector2(2.1, 0),
-          new THREE.Vector2(2.02, 0.14),
-          new THREE.Vector2(1.62, 0.22),
-          new THREE.Vector2(1.48, 0.38),
-          new THREE.Vector2(1.06, 0.48),
-          new THREE.Vector2(0.88, 0.62),
-          new THREE.Vector2(0.01, 0.62),
-        ],
-        56
-      )
-    );
-    const plinthMesh = new THREE.Mesh(plinthGeo, satinSlateMat);
-    plinthMesh.castShadow = !isSoftwareGl;
-    plinthMesh.receiveShadow = !isSoftwareGl;
-    pedestalGroup.add(plinthMesh);
-
-    const starGeo = trackGeo(
-      new THREE.ExtrudeGeometry(createEightPointStarShape(1.68, 1.28), {
-        depth: 0.13,
-        bevelEnabled: true,
-        bevelThickness: 0.04,
-        bevelSize: 0.04,
-        bevelSegments: 2,
-      })
-    );
-    starGeo.rotateX(-Math.PI / 2);
-    const starMesh = new THREE.Mesh(starGeo, goldMat);
-    starMesh.position.y = 0.24;
-    starMesh.castShadow = !isSoftwareGl;
-    pedestalGroup.add(starMesh);
-
-    // Soft additive vertical light beam rising through the core
-    const beamTex = trackTex(createLightBeamTexture());
-    const beamMat = trackMat(
-      new THREE.MeshBasicMaterial({
-        map: beamTex,
-        color: startTheme.beam,
-        transparent: true,
-        opacity: 0.24,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide,
       })
     );
-    const beamGeo = trackGeo(new THREE.CylinderGeometry(1.18, 0.46, 5.4, 32, 1, true));
-    const beamMesh = new THREE.Mesh(beamGeo, beamMat);
-    beamMesh.position.y = 1.25;
-    heroGroup.add(beamMesh);
+    const wavePoints = new THREE.Points(waveGeo, waveMat);
+    wavePoints.frustumCulled = false;
+    scene.add(wavePoints);
 
-    // 2. Sculpted Open Book Wings
-    const bookGroup = new THREE.Group();
-    bookGroup.position.y = -1.04;
-    heroGroup.add(bookGroup);
-
-    const wingGeo = trackGeo(
-      new THREE.ExtrudeGeometry(createBookWingShape(), {
-        depth: 0.085,
-        bevelEnabled: true,
-        bevelThickness: 0.025,
-        bevelSize: 0.025,
-        bevelSegments: 2,
-      })
-    );
-    const rightWing = new THREE.Mesh(wingGeo, ivoryPageMat);
-    rightWing.position.set(0.05, 0, -0.04);
-    rightWing.rotation.y = -0.34;
-    rightWing.rotation.z = -0.18;
-    rightWing.castShadow = !isSoftwareGl;
-    bookGroup.add(rightWing);
-
-    const leftWing = new THREE.Mesh(wingGeo, ivoryPageMat);
-    leftWing.scale.x = -1;
-    leftWing.position.set(-0.05, 0, -0.04);
-    leftWing.rotation.y = 0.34;
-    leftWing.rotation.z = 0.18;
-    leftWing.castShadow = !isSoftwareGl;
-    bookGroup.add(leftWing);
-
-    const spineGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.15, 0.96, 20));
-    const spineMesh = new THREE.Mesh(spineGeo, cobaltMetalMat);
-    spineMesh.position.y = 0.36;
-    bookGroup.add(spineMesh);
-
-    // 3. Luminous Crystal Core, Inner Kernel, Meridian Sphere & Geodesic Cage
-    const coreGroup = new THREE.Group();
-    coreGroup.position.y = 0.42;
-    heroGroup.add(coreGroup);
-
-    const crystalGeo = trackGeo(new THREE.OctahedronGeometry(0.88, 0));
-    const crystalMesh = new THREE.Mesh(crystalGeo, crystalCoreMat);
-    coreGroup.add(crystalMesh);
-
-    const innerKernelGeo = trackGeo(new THREE.OctahedronGeometry(0.4, 1));
-    const innerKernelMat = trackMat(new THREE.MeshBasicMaterial({ color: '#F0F9FF' }));
-    const innerKernel = new THREE.Mesh(innerKernelGeo, innerKernelMat);
-    coreGroup.add(innerKernel);
-
-    const cageEdgesGeo = trackGeo(new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(1.22, 0)));
-    const cageLinesMat = trackMat(
-      new THREE.LineBasicMaterial({ color: startTheme.rim, transparent: true, opacity: 0.68 })
-    );
-    const cageLines = new THREE.LineSegments(cageEdgesGeo, cageLinesMat);
-    coreGroup.add(cageLines);
-
-    // Celestial Meridian Arcs around crystal
-    const meridianGroup = new THREE.Group();
-    const meridianGeo = trackGeo(new THREE.TorusGeometry(1.36, 0.015, 12, 72));
-    const meridianA = new THREE.Mesh(meridianGeo, goldMat);
-    const meridianB = new THREE.Mesh(meridianGeo, titaniumMat);
-    meridianB.rotation.y = Math.PI / 2;
-    meridianGroup.add(meridianA, meridianB);
-    coreGroup.add(meridianGroup);
-
-    // 4. Triple Gyroscopic Astrolabe Rings + Precision Rivets
-    const ringsGroup = new THREE.Group();
-    ringsGroup.position.y = 0.42;
-    heroGroup.add(ringsGroup);
-
-    const ringOuterGeo = trackGeo(new THREE.TorusGeometry(2.24, 0.052, 22, 108));
-    const ringOuter = new THREE.Mesh(ringOuterGeo, goldMat);
-    ringOuter.rotation.x = Math.PI * 0.36;
-    ringsGroup.add(ringOuter);
-
-    const ringMidGeo = trackGeo(new THREE.TorusGeometry(1.86, 0.058, 20, 96));
-    const ringMid = new THREE.Mesh(ringMidGeo, cobaltMetalMat);
-    ringMid.rotation.y = Math.PI * 0.28;
-    ringMid.rotation.x = Math.PI * 0.56;
-    ringsGroup.add(ringMid);
-
-    const ringInnerGeo = trackGeo(new THREE.TorusGeometry(1.52, 0.034, 16, 80));
-    const ringInner = new THREE.Mesh(ringInnerGeo, titaniumMat);
-    ringInner.rotation.z = Math.PI * 0.22;
-    ringsGroup.add(ringInner);
-
-    const rivetGeo = trackGeo(new THREE.SphereGeometry(0.072, 14, 14));
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      const rivet = new THREE.Mesh(rivetGeo, titaniumMat);
-      rivet.position.set(Math.cos(a) * 2.24, Math.sin(a) * 2.24, 0);
-      ringOuter.add(rivet);
+    // 3. Distant Floating Star Dust (clean ambient depth)
+    const starCount = 320;
+    const starPos = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+      const theta = ((i * 137.508) % 360) * (Math.PI / 180);
+      const r = 10 + ((i * 61) % 100) * 0.24;
+      starPos[i * 3] = Math.cos(theta) * r;
+      starPos[i * 3 + 1] = -1.5 + (((i * 29) % 100) / 100) * 12;
+      starPos[i * 3 + 2] = Math.sin(theta) * r - 4;
     }
-
-    // 5. Four Orbiting Pillar Monoliths with Glowing Cap Rings
-    const monolithGroup = new THREE.Group();
-    monolithGroup.position.y = 0.42;
-    heroGroup.add(monolithGroup);
-
-    const monolithGeo = trackGeo(
-      new THREE.ExtrudeGeometry(createMonolithShape(), {
-        depth: 0.13,
-        bevelEnabled: true,
-        bevelThickness: 0.03,
-        bevelSize: 0.03,
-        bevelSegments: 2,
+    const starGeo = trackGeo(new THREE.BufferGeometry());
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+    const starMat = trackMat(
+      new THREE.PointsMaterial({
+        color: '#E0F2FE',
+        size: 0.085,
+        transparent: true,
+        opacity: 0.65,
+        depthWrite: false,
       })
     );
-    monolithGeo.center();
+    const starField = new THREE.Points(starGeo, starMat);
+    scene.add(starField);
 
-    const capRingGeo = trackGeo(new THREE.TorusGeometry(0.32, 0.022, 10, 32));
-    const beaconGeo = trackGeo(new THREE.OctahedronGeometry(0.11, 0));
+    // 4. Minimalist Kinetic Light Beacon (Sleek Sculptural Core + 3 Nested Ribbon Arcs)
+    const sculpture = new THREE.Group();
+    sculpture.position.set(0, 1.35, -1.6);
+    scene.add(sculpture);
 
-    const pillarColors = ['#10B981', '#2563EB', '#38BDF8', '#E0BA58'];
-    const monolithNodes: Array<{ pivot: THREE.Group; baseAngle: number; cap: THREE.Mesh; beacon: THREE.Mesh }> = [];
-    pillarColors.forEach((col, i) => {
-      const pivot = new THREE.Group();
-      const mMat = trackMat(
-        new THREE.MeshPhysicalMaterial({
-          color: '#0F1F3D',
-          emissive: col,
-          emissiveIntensity: 0.65,
-          metalness: 0.74,
-          roughness: 0.2,
-          clearcoat: 0.9,
-        })
-      );
-      const body = new THREE.Mesh(monolithGeo, mMat);
-      const cap = new THREE.Mesh(capRingGeo, goldMat);
-      cap.rotation.x = Math.PI / 2;
-      cap.position.y = -0.68;
-      const beaconMat = trackMat(new THREE.MeshBasicMaterial({ color: col }));
-      const beacon = new THREE.Mesh(beaconGeo, beaconMat);
-      beacon.position.y = 0.82;
-      pivot.add(body, cap, beacon);
-      const baseAngle = (i / pillarColors.length) * Math.PI * 2;
-      monolithGroup.add(pivot);
-      monolithNodes.push({ pivot, baseAngle, cap, beacon });
-    });
+    const glassCoreMat = trackMat(
+      new THREE.MeshPhysicalMaterial({
+        color: palette.core,
+        emissive: palette.emissive,
+        emissiveIntensity: 0.72,
+        metalness: 0.12,
+        roughness: 0.08,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.06,
+        iridescence: 0.85,
+        iridescenceIOR: 1.4,
+        ior: 1.6,
+        thickness: 1.4,
+        transmission: isSoftwareGl ? 0 : 0.72,
+        transparent: true,
+        opacity: isSoftwareGl ? 0.82 : 0.96,
+      })
+    );
+    const coreMesh = new THREE.Mesh(trackGeo(new THREE.IcosahedronGeometry(0.92, 4)), glassCoreMat);
+    sculpture.add(coreMesh);
 
-    // Expanding Click Shockwave Ring
-    const shockGeo = trackGeo(new THREE.TorusGeometry(1.0, 0.032, 12, 72));
-    const shockMat = trackMat(
+    const innerGlowMat = trackMat(
       new THREE.MeshBasicMaterial({
-        color: startTheme.rim,
+        color: palette.accent,
+        transparent: true,
+        opacity: 0.48,
+      })
+    );
+    const innerGlow = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.46, 24, 24)), innerGlowMat);
+    sculpture.add(innerGlow);
+
+    const ribbonMatA = trackMat(
+      new THREE.MeshPhysicalMaterial({
+        color: palette.accent,
+        emissive: palette.emissive,
+        emissiveIntensity: 0.55,
+        metalness: 0.88,
+        roughness: 0.18,
+        clearcoat: 0.8,
+      })
+    );
+    const ribbonMatB = trackMat(
+      new THREE.MeshPhysicalMaterial({
+        color: '#F8FAFC',
+        metalness: 0.92,
+        roughness: 0.16,
+      })
+    );
+
+    const arcA = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(1.78, 0.022, 16, 128)), ribbonMatA);
+    arcA.rotation.x = Math.PI * 0.36;
+    sculpture.add(arcA);
+
+    const arcB = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(2.26, 0.014, 16, 128)), ribbonMatB);
+    arcB.rotation.x = Math.PI * 0.62;
+    arcB.rotation.y = Math.PI * 0.25;
+    sculpture.add(arcB);
+
+    const arcC = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(2.74, 0.01, 12, 128)), ribbonMatA);
+    arcC.rotation.x = Math.PI * 0.48;
+    arcC.rotation.z = Math.PI * 0.18;
+    sculpture.add(arcC);
+
+    // Soft halo ring that pulses on click/tap
+    const pulseRingMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: palette.waveHigh,
         transparent: true,
         opacity: 0,
         depthWrite: false,
       })
     );
-    const shockRing = new THREE.Mesh(shockGeo, shockMat);
-    shockRing.rotation.x = Math.PI / 2;
-    shockRing.position.y = 0.42;
-    heroGroup.add(shockRing);
-
-    // 6. Dual Ground Studio Compass Discs + Contact Shadow
-    const maxAniso = renderer.capabilities.getMaxAnisotropy();
-    const gridTex = trackTex(createStudioGridTexture(maxAniso));
-    const gridMat = trackMat(
-      new THREE.MeshBasicMaterial({
-        map: gridTex,
-        transparent: true,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-        polygonOffsetUnits: -1,
-      })
-    );
-    const gridPlane = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(15.5, 15.5)), gridMat);
-    gridPlane.rotation.x = -Math.PI / 2;
-    gridPlane.position.y = -2.36;
-    scene.add(gridPlane);
-
-    const innerDialTex = trackTex(createInnerDialTexture(maxAniso));
-    const innerDialMat = trackMat(
-      new THREE.MeshBasicMaterial({
-        map: innerDialTex,
-        transparent: true,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2,
-      })
-    );
-    const innerDialPlane = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(7.2, 7.2)), innerDialMat);
-    innerDialPlane.rotation.x = -Math.PI / 2;
-    innerDialPlane.position.y = -2.33;
-    scene.add(innerDialPlane);
-
-    const shadowTex = trackTex(createContactShadowTexture());
-    const shadowMat = trackMat(
-      new THREE.MeshBasicMaterial({
-        map: shadowTex,
-        transparent: true,
-        depthWrite: false,
-        opacity: 0.88,
-      })
-    );
-    const shadowPlane = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(5.4, 5.4)), shadowMat);
-    shadowPlane.rotation.x = -Math.PI / 2;
-    shadowPlane.position.y = -1.78;
-    scene.add(shadowPlane);
-
-    // 7. Instanced Starfield & Knowledge Constellation
-    const moteCount = 200;
-    const moteGeo = trackGeo(new THREE.OctahedronGeometry(0.048, 0));
-    const moteMat = trackMat(new THREE.MeshBasicMaterial({ color: '#FFFFFF', transparent: true, opacity: 0.85 }));
-    const motes = new THREE.InstancedMesh(moteGeo, moteMat, moteCount);
-    const motePalette = ['#60A5FA', '#38BDF8', '#93C5FD', '#E0BA58', '#34D399', '#C4B5FD'];
-    for (let i = 0; i < moteCount; i++) {
-      const r = 3.6 + ((i * 73) % 100) * 0.095;
-      const theta = ((i * 137.5) % 360) * (Math.PI / 180);
-      const y = (((i * 29) % 100) / 100 - 0.45) * 7.2;
-      const scale = 0.4 + (((i * 41) % 100) / 100) * 1.25;
-      _tmpDummy.position.set(Math.cos(theta) * r, y, Math.sin(theta) * r);
-      _tmpDummy.scale.setScalar(scale);
-      _tmpDummy.rotation.set(i * 0.4, i * 0.2, 0);
-      _tmpDummy.updateMatrix();
-      motes.setMatrixAt(i, _tmpDummy.matrix);
-      _tmpColor.set(motePalette[i % motePalette.length]);
-      motes.setColorAt(i, _tmpColor);
-    }
-    motes.instanceMatrix.needsUpdate = true;
-    if (motes.instanceColor) motes.instanceColor.needsUpdate = true;
-    motes.computeBoundingSphere();
-    scene.add(motes);
+    const pulseRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(1.15, 0.025, 10, 96)), pulseRingMat);
+    pulseRing.rotation.x = Math.PI / 2;
+    sculpture.add(pulseRing);
 
     if (!isSoftwareGl) {
       renderer.compile(scene, camera);
     }
 
-    let pointerX = 0;
-    let pointerY = 0;
-    const onPointerMove = (e: PointerEvent) => {
+    // Automatic Pointer / Touch / Ripple Reactivity
+    let targetNdcX = 0;
+    let targetNdcY = 0;
+    let smoothNdcX = 0;
+    let smoothNdcY = 0;
+    const pointerWorldSmooth = new THREE.Vector2(0, 0);
+
+    const updatePointerFromClient = (clientX: number, clientY: number) => {
       const rect = container.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
-      pointerX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      pointerY = ((e.clientY - rect.top) / rect.height) * 2 - 1;
+      targetNdcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+      targetNdcY = -(((clientY - rect.top) / rect.height) * 2 - 1);
+      _tmpPointerTarget.set(targetNdcX, targetNdcY);
+      _tmpRaycaster.setFromCamera(_tmpPointerTarget, camera);
+      if (_tmpRaycaster.ray.intersectPlane(_tmpGroundPlane, _tmpHitPoint)) {
+        pointerWorldSmooth.x = THREE.MathUtils.clamp(_tmpHitPoint.x, -16, 16);
+        pointerWorldSmooth.y = THREE.MathUtils.clamp(_tmpHitPoint.z, -12, 10);
+      }
     };
-    const onCanvasClick = () => {
-      pulseImpulseRef.current = Math.min(1.5, pulseImpulseRef.current + 0.85);
-      shockwaveRef.current = 0.02;
-      playCrystalChime(587, soundRef.current);
+
+    const onPointerMove = (e: PointerEvent) => {
+      updatePointerFromClient(e.clientX, e.clientY);
     };
-    container.addEventListener('pointermove', onPointerMove);
-    renderer.domElement.addEventListener('click', onCanvasClick);
+
+    const onStageInteract = (e: PointerEvent) => {
+      updatePointerFromClient(e.clientX, e.clientY);
+      rippleOriginRef.current.copy(pointerWorldSmooth);
+      rippleAgeRef.current = 0.01;
+      enterPulseRef.current = Math.min(1.2, enterPulseRef.current + 0.65);
+      playSoftHarmonic(440);
+    };
+
+    container.addEventListener('pointermove', onPointerMove, { passive: true });
+    renderer.domElement.addEventListener('pointerdown', onStageInteract, { passive: true });
 
     const onResize = () => {
       const w = container.clientWidth || window.innerWidth;
@@ -875,7 +575,6 @@ export default function Manara3DIntro({
 
     let disposed = false;
     let frameId = 0;
-    let currentExplode = 0;
     let lastTime = performance.now();
     let elapsed = 0;
 
@@ -910,123 +609,60 @@ export default function Manara3DIntro({
       lastTime = now;
       elapsed += dt;
 
-      // Sync auto-rotate setting smoothly
-      controls.autoRotate = !isSoftwareGl && autoSpinRef.current;
+      // Silky exponential pointer damping
+      smoothNdcX = THREE.MathUtils.damp(smoothNdcX, targetNdcX, 3.2, dt);
+      smoothNdcY = THREE.MathUtils.damp(smoothNdcY, targetNdcY, 3.2, dt);
 
-      // Smoothly lerp atmosphere theme palette
-      const tCfg = ATMOSPHERE_THEMES[themeRef.current];
-      const lerpAlpha = 1 - Math.exp(-3.4 * dt);
-      _tmpBgColor.set(tCfg.bg);
-      _tmpCrystalColor.set(tCfg.crystal);
-      _tmpEmissiveColor.set(tCfg.emissive);
-      _tmpRimColor.set(tCfg.rim);
-      _tmpPrimaryColor.set(tCfg.primaryRing);
-      _tmpSecondaryColor.set(tCfg.secondaryRing);
-      if (scene.background instanceof THREE.Color) scene.background.lerp(_tmpBgColor, lerpAlpha);
-      if (scene.fog instanceof THREE.FogExp2) scene.fog.color.lerp(_tmpBgColor, lerpAlpha);
-      crystalCoreMat.color.lerp(_tmpCrystalColor, lerpAlpha);
-      crystalCoreMat.emissive.lerp(_tmpEmissiveColor, lerpAlpha);
-      rimLight.color.lerp(_tmpRimColor, lerpAlpha);
-      corePointLight.color.lerp(_tmpCrystalColor, lerpAlpha);
-      cageLinesMat.color.lerp(_tmpRimColor, lerpAlpha);
-      shockMat.color.lerp(_tmpRimColor, lerpAlpha);
-      goldMat.color.lerp(_tmpPrimaryColor, lerpAlpha);
-      cobaltMetalMat.color.lerp(_tmpSecondaryColor, lerpAlpha);
-      beamMat.color.lerp(_tmpSecondaryColor, lerpAlpha);
+      // Update GLSL shaders
+      skyUniforms.uTime.value = elapsed;
+      skyUniforms.uPointer.value.set(smoothNdcX, smoothNdcY);
 
-      // Damped exploded separation & energy impulse decay
-      currentExplode = THREE.MathUtils.damp(currentExplode, explodeTargetRef.current, 4.2, dt);
-      pulseImpulseRef.current = THREE.MathUtils.damp(pulseImpulseRef.current, 0, 3.0, dt);
-      const pulse = pulseImpulseRef.current;
+      waveUniforms.uTime.value = elapsed;
+      waveUniforms.uPointerWorld.value.lerp(pointerWorldSmooth, 1 - Math.exp(-5.0 * dt));
 
-      // Expanding click shockwave animation
-      if (shockwaveRef.current > 0) {
-        shockwaveRef.current += dt * 1.45;
-        const p = shockwaveRef.current;
-        if (p >= 1) {
-          shockwaveRef.current = 0;
-          shockMat.opacity = 0;
-        } else {
-          shockRing.scale.setScalar(0.8 + p * 4.4);
-          shockMat.opacity = (1 - p) * 0.72;
+      if (rippleAgeRef.current > 0) {
+        rippleAgeRef.current += dt;
+        if (rippleAgeRef.current > 2.65) {
+          rippleAgeRef.current = 0;
         }
       }
+      waveUniforms.uRippleOrigin.value.copy(rippleOriginRef.current);
+      waveUniforms.uRippleAge.value = rippleAgeRef.current;
 
-      // Animate core & celestial meridian sphere
-      const floatY = Math.sin(elapsed * 1.3) * 0.13;
-      coreGroup.position.y = 0.42 + floatY + currentExplode * 0.56;
-      crystalMesh.rotation.y = elapsed * 0.68;
-      crystalMesh.rotation.x = Math.sin(elapsed * 0.45) * 0.28;
-      crystalMesh.scale.setScalar(1 + pulse * 0.18);
-      innerKernel.rotation.y = -elapsed * 1.15;
-      cageLines.rotation.y = -elapsed * 0.28;
-      cageLines.rotation.z = elapsed * 0.18;
-      cageLines.scale.setScalar(1 + currentExplode * 0.24 + pulse * 0.14);
-      meridianGroup.rotation.y = elapsed * 0.35;
-      meridianGroup.rotation.x = elapsed * 0.18;
-      meridianGroup.scale.setScalar(1 + currentExplode * 0.18);
+      // Automatic energy pulse decay
+      enterPulseRef.current = THREE.MathUtils.damp(enterPulseRef.current, 0, 2.8, dt);
+      const pulse = enterPulseRef.current;
 
-      corePointLight.intensity = 5.2 + pulse * 5.8;
-      crystalCoreMat.emissiveIntensity = 0.95 + pulse * 1.15;
-      beamMat.opacity = 0.22 + pulse * 0.22;
+      // Graceful breathing sculpture animation
+      sculpture.position.y = 1.35 + Math.sin(elapsed * 0.9) * 0.22;
+      sculpture.rotation.y = elapsed * 0.14 + smoothNdcX * 0.35;
+      sculpture.rotation.x = smoothNdcY * -0.18;
+      coreMesh.scale.setScalar(1 + Math.sin(elapsed * 1.4) * 0.03 + pulse * 0.12);
+      innerGlow.scale.setScalar(0.92 + Math.sin(elapsed * 2.1) * 0.08 + pulse * 0.3);
+      glassCoreMat.emissiveIntensity = 0.72 + pulse * 0.85;
+      coreLight.intensity = 6.0 + pulse * 5.0;
 
-      // Triple gyroscopic rings
-      ringsGroup.position.y = 0.42 + floatY * 0.6;
-      ringOuter.scale.setScalar(1 + currentExplode * 0.3 + pulse * 0.12);
-      ringMid.scale.setScalar(1 + currentExplode * 0.2 + pulse * 0.08);
-      ringInner.scale.setScalar(1 + currentExplode * 0.12 + pulse * 0.06);
-      ringOuter.rotation.z += dt * (0.28 + pulse * 0.85);
-      ringMid.rotation.z -= dt * (0.4 + pulse * 0.9);
-      ringMid.rotation.x = Math.PI * 0.56 + Math.sin(elapsed * 0.5) * 0.18;
-      ringInner.rotation.y += dt * (0.54 + pulse * 1.15);
+      arcA.rotation.z = elapsed * 0.32;
+      arcB.rotation.z = -elapsed * 0.22;
+      arcC.rotation.y = elapsed * 0.18;
 
-      // Book wings
-      bookGroup.position.y = -1.04 - currentExplode * 0.2;
-      const flap = Math.sin(elapsed * 1.1) * 0.055 + currentExplode * 0.14;
-      rightWing.rotation.z = -0.18 - flap;
-      leftWing.rotation.z = 0.18 + flap;
-
-      pedestalGroup.position.y = -1.72 - currentExplode * 0.38;
-      starMesh.rotation.y = elapsed * 0.15;
-      innerDialPlane.rotation.z = elapsed * 0.09;
-      gridPlane.rotation.z = -elapsed * 0.03;
-
-      // Orbiting pillar satellites
-      monolithGroup.position.y = 0.42 + floatY * 0.5;
-      const orbitR = 3.1 + currentExplode * 0.92 + pulse * 0.35;
-      for (let i = 0; i < monolithNodes.length; i++) {
-        const node = monolithNodes[i];
-        const a = node.baseAngle + elapsed * 0.26;
-        const bob = Math.sin(elapsed * 1.6 + i * 1.55) * 0.22;
-        node.pivot.position.set(Math.cos(a) * orbitR, bob, Math.sin(a) * orbitR);
-        node.pivot.lookAt(0, bob * 0.5, 0);
-        node.beacon.rotation.y = elapsed * 1.6;
-        node.cap.rotation.z = elapsed * 0.8;
+      if (pulse > 0.02) {
+        pulseRing.scale.setScalar(1.0 + (1.0 - Math.min(1, pulse)) * 3.8);
+        pulseRingMat.opacity = Math.min(0.65, pulse * 0.65);
+      } else {
+        pulseRingMat.opacity = 0;
       }
 
-      heroGroup.rotation.x = THREE.MathUtils.damp(heroGroup.rotation.x, pointerY * 0.065, 3.0, dt);
-      heroGroup.rotation.z = THREE.MathUtils.damp(heroGroup.rotation.z, -pointerX * 0.055, 3.0, dt);
+      // Gentle ambient star rotation
+      starField.rotation.y = elapsed * 0.025;
 
-      motes.rotation.y = elapsed * 0.038;
-      motes.rotation.x = Math.sin(elapsed * 0.12) * 0.04;
+      // Automatic cinematic breathing camera glide + cursor parallax
+      const autoCamX = Math.sin(elapsed * 0.22) * 1.1;
+      const autoCamY = 1.85 + Math.cos(elapsed * 0.18) * 0.28;
+      camera.position.x = THREE.MathUtils.damp(camera.position.x, autoCamX + smoothNdcX * 1.25, 2.6, dt);
+      camera.position.y = THREE.MathUtils.damp(camera.position.y, autoCamY + smoothNdcY * 0.65, 2.6, dt);
+      camera.lookAt(0, 0.35, -1.2);
 
-      // Smooth damped camera preset transitions
-      if (cameraTransitionActiveRef.current) {
-        const targetPreset = CAMERA_PRESETS[presetRef.current];
-        _tmpVec.set(...targetPreset.pos);
-        _tmpTarget.set(...targetPreset.target);
-        camera.position.x = THREE.MathUtils.damp(camera.position.x, _tmpVec.x, 4.0, dt);
-        camera.position.y = THREE.MathUtils.damp(camera.position.y, _tmpVec.y, 4.0, dt);
-        camera.position.z = THREE.MathUtils.damp(camera.position.z, _tmpVec.z, 4.0, dt);
-        controls.target.x = THREE.MathUtils.damp(controls.target.x, _tmpTarget.x, 4.0, dt);
-        controls.target.y = THREE.MathUtils.damp(controls.target.y, _tmpTarget.y, 4.0, dt);
-        controls.target.z = THREE.MathUtils.damp(controls.target.z, _tmpTarget.z, 4.0, dt);
-        if (camera.position.distanceTo(_tmpVec) < 0.04 && controls.target.distanceTo(_tmpTarget) < 0.04) {
-          cameraTransitionActiveRef.current = false;
-        }
-      }
-
-      controls.update();
       renderer.render(scene, camera);
 
       if (isSoftwareGl) afterDraw(tick);
@@ -1042,14 +678,11 @@ export default function Manara3DIntro({
       clearTimeout(frameId);
       window.removeEventListener('resize', onResize);
       container.removeEventListener('pointermove', onPointerMove);
-      renderer.domElement.removeEventListener('click', onCanvasClick);
+      renderer.domElement.removeEventListener('pointerdown', onStageInteract);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
-      controls.removeEventListener('start', cancelAutoCam);
-      controls.dispose();
       disposablesGeo.forEach((g) => g.dispose());
       disposablesMat.forEach((m) => m.dispose());
-      disposablesTex.forEach((t) => t.dispose());
       envTarget.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
@@ -1058,154 +691,61 @@ export default function Manara3DIntro({
     };
   }, []);
 
-  const activeTheme = ATMOSPHERE_THEMES[themeKey];
-
   return (
     <div
-      className={`fixed inset-0 z-50 overflow-hidden bg-[#040C1E] text-white transition-opacity duration-500 ${
+      className={`fixed inset-0 z-50 overflow-hidden bg-[#030816] text-white transition-opacity duration-500 ${
         leaving ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
-      {/* Isolated WebGL Canvas Container */}
+      {/* Full-Viewport Automatic Interactive 3D Canvas */}
       <div
         ref={mountRef}
-        className="absolute inset-0 h-full w-full cursor-grab active:cursor-grabbing"
-        aria-label="مشهد ثلاثي الأبعاد تفاعلي لمنصة المنارة"
+        className="absolute inset-0 h-full w-full cursor-pointer"
+        aria-label="خلفية ثلاثية الأبعاد تفاعلية لمنصة المنارة"
       />
 
       {webglFallback && (
-        <div className="absolute inset-0 flex items-center justify-center bg-[radial-gradient(circle_at_center,_#12336B_0%,_#040C1E_70%)]">
-          <div className="flex h-36 w-36 items-center justify-center rounded-3xl border border-sky-400/35 bg-[#081938] shadow-2xl">
-            <Sparkles className="h-14 w-14 text-sky-400" />
-          </div>
+        <div className="absolute inset-0 flex items-center justify-center bg-[radial-gradient(circle_at_50%_35%,_#123B7A_0%,_#030816_72%)]">
+          <Sparkles className="h-16 w-16 text-sky-400/80" />
         </div>
       )}
 
-      {/* Minimal Top Title Overlay (unobstructed center viewport) */}
-      <div className="pointer-events-none fixed inset-x-0 top-0 z-10 flex flex-col items-center px-6 pt-6 sm:pt-7 text-center">
-        <div className="flex items-center gap-2 text-xs font-semibold text-sky-200/90">
-          <span>أكاديمية المنارة للتعليم الإلكتروني</span>
-          <span aria-hidden="true">·</span>
-          <span>الثانية باكالوريا</span>
-        </div>
-        <h1 className="mt-1.5 text-2xl sm:text-4xl font-extrabold tracking-tight text-white [text-wrap:balance]">
-          {platformName}
-        </h1>
-        <p className="mt-1 text-xs sm:text-sm text-slate-300/90">
-          اسحب للتدوير أو انقر على المنارة لإطلاق موجة ضوئية تفاعلية
-        </p>
-      </div>
+      {/* Clean Minimal Centered Typography & Single Entry CTA (NO Control Bar!) */}
+      <div className="pointer-events-none fixed inset-0 z-10 flex flex-col items-center justify-end pb-14 sm:pb-20 px-6 text-center">
+        <div className="max-w-xl flex flex-col items-center gap-3.5">
+          <span className="text-xs sm:text-sm font-semibold tracking-wide text-sky-200/85 drop-shadow-[0_2px_10px_rgba(0,0,0,0.65)]">
+            أكاديمية المنارة للتعليم الإلكتروني · الثانية باكالوريا
+          </span>
 
-      {/* Unified Collapsible Bottom Control Dock (no backdrop-filter over WebGL) */}
-      <div className="fixed bottom-4 sm:bottom-5 left-1/2 z-20 flex w-[min(960px,95vw)] -translate-x-1/2 flex-col items-center gap-2">
-        <button
-          type="button"
-          onClick={() => setHudExpanded((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#061126]/92 px-3.5 py-1 text-[11px] font-semibold text-slate-200 hover:text-white transition-colors"
-        >
-          {hudExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
-          <span>{hudExpanded ? 'إخفاء شريط التحكم' : 'إظهار شريط التحكم'}</span>
-        </button>
+          <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white drop-shadow-[0_6px_28px_rgba(0,0,0,0.75)] [text-wrap:balance]">
+            {platformName}
+          </h1>
 
-        {hudExpanded && (
-          <div className="w-full rounded-2xl border border-white/15 bg-[#061126]/94 px-4 py-3 shadow-2xl space-y-2.5">
-            {/* Row 1: Camera Views + Theme Swatches + Enter CTA */}
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Compass className="h-4 w-4 text-sky-400 ml-0.5 shrink-0" />
-                {(Object.keys(CAMERA_PRESETS) as CameraPresetKey[]).map((key) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => handleSelectPreset(key)}
-                    className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                      preset === key
-                        ? `${activeTheme.buttonClass} text-white`
-                        : 'bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white'
-                    }`}
-                  >
-                    {CAMERA_PRESETS[key].label}
-                  </button>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                disabled={!ready || leaving}
-                onClick={triggerEnter}
-                className={`inline-flex items-center justify-center gap-2 rounded-xl disabled:bg-slate-700 disabled:text-slate-300 px-5 py-2 text-xs font-extrabold text-white transition-colors whitespace-nowrap shrink-0 ${activeTheme.buttonClass}`}
-              >
-                <span>{ready ? 'دخول إلى المنصة' : 'جاري التحقق من الجلسة...'}</span>
-                {ready && <ArrowLeft className="h-3.5 w-3.5" />}
-              </button>
-            </div>
-
-            {/* Row 2: Atmosphere Themes + Exploded Slider + Spin/Audio Toggles */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-2.5">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Palette className="h-3.5 w-3.5 text-slate-300 ml-0.5 shrink-0" />
-                {(Object.keys(ATMOSPHERE_THEMES) as ManaraThemeKey[]).map((key) => {
-                  const t = ATMOSPHERE_THEMES[key];
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => handleSelectTheme(key)}
-                      title={t.label}
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-semibold transition-colors ${
-                        themeKey === key
-                          ? 'bg-white/18 text-white'
-                          : 'bg-white/5 text-slate-300 hover:bg-white/10'
-                      }`}
-                    >
-                      <span
-                        className="h-2.5 w-2.5 rounded-full shrink-0 border border-white/30"
-                        style={{ backgroundColor: t.swatch }}
-                      />
-                      <span className="hidden sm:inline">{t.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3">
-                <label className="flex items-center gap-2 text-[11px] font-medium text-slate-300">
-                  <Layers className="h-3.5 w-3.5 text-sky-400 shrink-0" />
-                  <span className="whitespace-nowrap">تفكيك</span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.01}
-                    value={explodedView}
-                    onChange={(e) => handleExplodeChange(Number(e.target.value))}
-                    className="h-1.5 w-20 sm:w-24 accent-[#38BDF8] cursor-pointer"
-                  />
-                </label>
-
-                <button
-                  type="button"
-                  onClick={toggleAutoSpin}
-                  className="inline-flex items-center gap-1 rounded-lg bg-white/8 hover:bg-white/14 px-2.5 py-1 text-[11px] font-semibold text-slate-200 transition-colors"
-                  title={autoSpin ? 'إيقاف الدوران التلقائي' : 'تشغيل الدوران التلقائي'}
-                >
-                  {autoSpin ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-                  <span className="hidden sm:inline">{autoSpin ? 'إيقاف' : 'تدوير'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={toggleSound}
-                  className="inline-flex items-center justify-center rounded-lg bg-white/8 hover:bg-white/14 p-1.5 text-slate-200 transition-colors"
-                  title={soundOn ? 'كتم الصوت' : 'تفعيل الصوت'}
-                  aria-label={soundOn ? 'كتم الصوت' : 'تفعيل الصوت'}
-                >
-                  {soundOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
-                </button>
-              </div>
-            </div>
+          <div className="pt-2 pointer-events-auto">
+            <button
+              type="button"
+              disabled={!ready || leaving}
+              onClick={handleEnter}
+              className={`inline-flex items-center justify-center gap-2.5 rounded-2xl px-8 py-3.5 text-sm sm:text-base font-extrabold transition-all duration-200 hover:scale-[1.03] active:scale-[0.98] disabled:bg-slate-700 disabled:text-slate-300 disabled:shadow-none cursor-pointer ${activePalette.buttonClass}`}
+            >
+              {ready ? (
+                <>
+                  <span>دخول إلى المنصة</span>
+                  <ArrowLeft className="h-4 w-4" />
+                </>
+              ) : (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>جاري تجهيز المنصة...</span>
+                </>
+              )}
+            </button>
           </div>
-        )}
+
+          <p className="text-[11px] sm:text-xs text-slate-300/75 drop-shadow-[0_2px_8px_rgba(0,0,0,0.7)]">
+            حرّك المؤشر أو انقر في أي مكان للتفاعل مع الموجة الضوئية
+          </p>
+        </div>
       </div>
     </div>
   );

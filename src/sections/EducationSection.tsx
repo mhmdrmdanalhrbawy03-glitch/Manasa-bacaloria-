@@ -305,6 +305,7 @@ export default function EducationSection({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const playerControlRef = useRef<ProtectedVideoPlayerHandle | null>(null);
   const [videoSpeed, setVideoSpeed] = useState(1);
+  const [playerTheaterMode, setPlayerTheaterMode] = useState(false);
   const [lessonNotes, setLessonNotes] = useState<Record<string, Array<{ time: string; seconds?: number; text: string }>>>(() => {
     try {
       return JSON.parse(localStorage.getItem('manara_lesson_notes') || '{}');
@@ -3658,7 +3659,7 @@ export default function EducationSection({
 
                 <div className="grid lg:grid-cols-12 gap-6 items-start">
                   {/* Primary Lesson Video Stage */}
-                  <div className="lg:col-span-8 space-y-5">
+                  <div className={playerTheaterMode ? 'lg:col-span-12 space-y-5' : 'lg:col-span-8 space-y-5'}>
                     {selectedLesson ? (
                       <>
                         {/* Direct Full-Bleed Protected Video Player */}
@@ -3671,6 +3672,8 @@ export default function EducationSection({
                             viewerName={user?.displayName || 'طالب المنارة'}
                             viewerAiId={user?.aiId || 'MNR-GUEST'}
                             notes={lessonNotes[selectedLesson.id] || []}
+                            theaterExpanded={playerTheaterMode}
+                            onTheaterChange={setPlayerTheaterMode}
                             videoRefExternal={videoRef}
                             playerRef={playerControlRef}
                             onSpeedChange={(sp) => setVideoSpeed(sp)}
@@ -4364,7 +4367,7 @@ export default function EducationSection({
                   </div>
 
                   {/* Theme-Consistent Sticky Curriculum Sidebar ("محتوى الكورس") */}
-                  <div className="lg:col-span-4 lg:sticky lg:top-20 space-y-4">
+                  <div className={playerTheaterMode ? 'lg:col-span-12 space-y-4' : 'lg:col-span-4 lg:sticky lg:top-20 space-y-4'}>
                     <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3.5">
                       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
                         <div>
