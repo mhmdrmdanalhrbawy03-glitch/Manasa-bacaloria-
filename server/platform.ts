@@ -639,7 +639,17 @@ router.get('/education/overview', requireAuth, (req: AuthenticatedRequest, res) 
   const isStaff = isStaffModerator(req.user);
   res.json({
     subjects: db.subjects || [],
-    courses: db.courses,
+    courses: [...(db.courses || [])].sort((a: any, b: any) => {
+      const aHas = typeof a?.orderIndex === 'number' && Number.isFinite(a.orderIndex);
+      const bHas = typeof b?.orderIndex === 'number' && Number.isFinite(b.orderIndex);
+      if (aHas && bHas && a.orderIndex !== b.orderIndex) return a.orderIndex - b.orderIndex;
+      if (aHas && !bHas) return -1;
+      if (!aHas && bHas) return 1;
+      const aTs = new Date(a?.createdAt || 0).getTime();
+      const bTs = new Date(b?.createdAt || 0).getTime();
+      if (bTs !== aTs) return bTs - aTs;
+      return String(a?.id || '').localeCompare(String(b?.id || ''));
+    }),
     assignments: db.assignments,
     exams: (db.exams || []).map((e: any) => ({
       id: e.id,
@@ -825,10 +835,18 @@ router.post('/education/courses', requireStaff, (req: AuthenticatedRequest, res)
           : [],
       },
     ],
+    orderIndex:
+      db.courses.reduce(
+        (max: number, item: any) =>
+          typeof item?.orderIndex === 'number' && Number.isFinite(item.orderIndex)
+            ? Math.max(max, item.orderIndex)
+            : max,
+        -1
+      ) + 1,
     createdAt: now,
     updatedAt: now,
   };
-  db.courses.unshift(course);
+  db.courses.push(course);
   appendAuditLog({
     actorUid: req.user!.uid,
     actorAiId: req.user!.aiId,
@@ -842,6 +860,43 @@ router.post('/education/courses', requireStaff, (req: AuthenticatedRequest, res)
   res.status(201).json({ course });
 });
 
+router.patch('/education/courses/reorder', requireStaff, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  const rawIds: unknown = req.body?.courseIds;
+  if (!Array.isArray(rawIds) || rawIds.length === 0) {
+    res.status(400).json({ error: 'قائمة ترتيب الكورسات مطلوبة.' });
+    return;
+  }
+  const courseIds = rawIds.map((id) => String(id || '').trim()).filter(Boolean);
+  const byId = new Map<string, any>((db.courses || []).map((c: any) => [String(c.id), c]));
+  const reordered: any[] = [];
+  for (const cid of courseIds) {
+    const found = byId.get(cid);
+    if (found) {
+      reordered.push(found);
+      byId.delete(cid);
+    }
+  }
+  for (const leftover of byId.values()) {
+    reordered.push(leftover);
+  }
+  reordered.forEach((c: any, idx: number) => {
+    c.orderIndex = idx;
+  });
+  db.courses = reordered;
+  appendAuditLog({
+    actorUid: req.user!.uid,
+    actorAiId: req.user!.aiId,
+    actorName: req.user!.displayName,
+    action: 'إعادة ترتيب الكورسات',
+    targetType: 'course',
+    targetId: 'courses_order',
+    details: `عدد الكورسات: ${reordered.length}`,
+  });
+  saveDB(db);
+  res.json({ courses: db.courses });
+});
+
 router.patch('/education/courses/:id', requireStaff, (req: AuthenticatedRequest, res) => {
   const db = getDB();
   const course = db.courses.find((c) => c.id === req.params.id);
@@ -849,7 +904,7 @@ router.patch('/education/courses/:id', requireStaff, (req: AuthenticatedRequest,
     res.status(404).json({ error: 'الكورس غير موجود.' });
     return;
   }
-  const { title, stage, grade, bacTrack, subject, level, description, thumbnailUrl, visibility } = req.body || {};
+  const { title, stage, grade, bacTrack, subject, level, description, thumbnailUrl, visibility, orderIndex } = req.body || {};
   if (typeof title === 'string' && title.trim().length >= 2) course.title = title.trim().slice(0, 140);
   if (typeof stage === 'string' && stage.trim()) course.stage = stage.trim().slice(0, 64);
   if (typeof grade === 'string' && grade.trim()) course.grade = grade.trim().slice(0, 64);
@@ -857,6 +912,9 @@ router.patch('/education/courses/:id', requireStaff, (req: AuthenticatedRequest,
   if (typeof subject === 'string' && subject.trim()) course.subject = subject.trim().slice(0, 64);
   if (['مبتدئ', 'متوسط', 'متقدم'].includes(level)) course.level = level;
   if (visibility === 'public' || visibility === 'private') course.visibility = visibility;
+  if (typeof orderIndex === 'number' && Number.isFinite(orderIndex) && orderIndex >= 0) {
+    course.orderIndex = Math.trunc(orderIndex);
+  }
   if (typeof description === 'string') course.description = description.trim().slice(0, 1200);
   if (thumbnailUrl !== undefined) {
     if (!thumbnailUrl) {
@@ -2760,6 +2818,11 @@ router.post('/admin/bootstrap-sync', requireStaff, (req: AuthenticatedRequest, r
           ratingAvg: Number(c.ratingAvg || 5),
           ratingCount: Number(c.ratingCount || 0),
           units: cleanUnits,
+          ...(typeof existing?.orderIndex === 'number' && Number.isFinite(existing.orderIndex)
+            ? { orderIndex: existing.orderIndex }
+            : typeof c.orderIndex === 'number' && Number.isFinite(c.orderIndex) && c.orderIndex >= 0
+              ? { orderIndex: Math.trunc(c.orderIndex) }
+              : {}),
           createdAt: String(c.createdAt || existing?.createdAt || new Date().toISOString()),
           updatedAt: String(c.updatedAt || existing?.updatedAt || new Date().toISOString()),
         };

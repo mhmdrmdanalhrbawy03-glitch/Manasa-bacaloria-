@@ -854,9 +854,19 @@ export function mergeCourseRecord<T extends Partial<Course>>(
     ])
   );
 
+  const primaryOrder = (primary as { orderIndex?: unknown }).orderIndex;
+  const secondaryOrder = (secondary as { orderIndex?: unknown }).orderIndex;
+  const resolvedOrderIndex =
+    typeof primaryOrder === 'number' && Number.isFinite(primaryOrder)
+      ? primaryOrder
+      : typeof secondaryOrder === 'number' && Number.isFinite(secondaryOrder)
+        ? secondaryOrder
+        : undefined;
+
   return {
     ...secondary,
     ...primary,
+    ...(resolvedOrderIndex !== undefined ? { orderIndex: resolvedOrderIndex } : {}),
     thumbnailUrl: resolvedThumb,
     description: resolvedDesc,
     units: mergedUnits,

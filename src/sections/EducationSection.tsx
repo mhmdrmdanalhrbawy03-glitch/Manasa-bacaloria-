@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
+  ArrowUpDown,
   Award,
   BarChart3,
   Bookmark,
@@ -8,6 +11,7 @@ import {
   BookOpen,
   Calculator,
   Calendar,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
@@ -19,6 +23,7 @@ import {
   Film,
   Flame,
   GraduationCap,
+  GripVertical,
   Image as ImageIcon,
   Layers,
   LayoutDashboard,
@@ -133,6 +138,58 @@ function resolveMediaUrl(raw?: string): string {
   return sanitizeMediaSrc(val) || sanitizeHttpUrl(val, true);
 }
 
+const COURSE_ORDER_STORAGE_KEY = 'manara_course_order_v1';
+
+function readSavedCourseOrder(): string[] {
+  try {
+    const raw = localStorage.getItem(COURSE_ORDER_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed)
+      ? parsed.map((x) => String(x || '').trim()).filter(Boolean)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeSavedCourseOrder(ids: string[]): void {
+  try {
+    localStorage.setItem(COURSE_ORDER_STORAGE_KEY, JSON.stringify(ids));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function sortCoursesStable(list: any[], orderIds?: string[]): any[] {
+  const rankMap = new Map<string, number>();
+  if (Array.isArray(orderIds) && orderIds.length > 0) {
+    orderIds.forEach((id, idx) => {
+      if (id && !rankMap.has(id)) rankMap.set(id, idx);
+    });
+  }
+  return [...list].sort((a, b) => {
+    const aId = String(a?.id || '');
+    const bId = String(b?.id || '');
+    const aRank = rankMap.get(aId);
+    const bRank = rankMap.get(bId);
+    if (aRank !== undefined && bRank !== undefined && aRank !== bRank) return aRank - bRank;
+    if (aRank !== undefined && bRank === undefined) return -1;
+    if (aRank === undefined && bRank !== undefined) return 1;
+
+    const aHasIdx = typeof a?.orderIndex === 'number' && Number.isFinite(a.orderIndex);
+    const bHasIdx = typeof b?.orderIndex === 'number' && Number.isFinite(b.orderIndex);
+    if (aHasIdx && bHasIdx && a.orderIndex !== b.orderIndex) return a.orderIndex - b.orderIndex;
+    if (aHasIdx && !bHasIdx) return -1;
+    if (!aHasIdx && bHasIdx) return 1;
+
+    const aCreated = new Date(a?.createdAt || 0).getTime();
+    const bCreated = new Date(b?.createdAt || 0).getTime();
+    if (bCreated !== aCreated) return bCreated - aCreated;
+
+    return aId.localeCompare(bId);
+  });
+}
+
 function mergeUniqueLib(
   localArr: Array<{ id: string; title: string; field: string; desc: string }>,
   cloudArr: unknown
@@ -186,8 +243,16 @@ export default function EducationSection({
   const [levelFilter, setLevelFilter] = useState('الكل');
   const [onlyMyCourses, setOnlyMyCourses] = useState(false);
   const [onlySavedCourses, setOnlySavedCourses] = useState(false);
-  const [courseSort, setCourseSort] = useState<'newest' | 'popular' | 'rating' | 'progress' | 'name'>('newest');
+  const [courseSort, setCourseSort] = useState<'manual' | 'newest' | 'popular' | 'rating' | 'progress' | 'name'>('manual');
   const [courseListLayout, setCourseListLayout] = useState<'grid' | 'list'>('grid');
+  const [savedCourseOrder, setSavedCourseOrder] = useState<string[]>(() => readSavedCourseOrder());
+  const [isReorderingCourses, setIsReorderingCourses] = useState(false);
+  const [reorderDraftIds, setReorderDraftIds] = useState<string[]>([]);
+  const [savingCourseOrder, setSavingCourseOrder] = useState(false);
+  const [draggingCourseId, setDraggingCourseId] = useState<string | null>(null);
+  const [dragOverCourseId, setDragOverCourseId] = useState<string | null>(null);
+  const savedCourseOrderRef = useRef<string[]>(savedCourseOrder);
+  savedCourseOrderRef.current = savedCourseOrder;
   const [savedCourseIds, setSavedCourseIds] = useState<string[]>(() => {
     try {
       const raw = localStorage.getItem('manara_saved_courses_v1');
@@ -492,9 +557,8 @@ export default function EducationSection({
       for (const c of fsCourses) acceptCourse(c, true);
       for (const c of serverCourses) acceptCourse(c, true);
 
-      const loadedCourses = Array.from(courseMap.values()).sort(
-        (a, b) => new Date(b.updatedAt || b.createdAt || 0).getTime() - new Date(a.updatedAt || a.createdAt || 0).getTime()
-      );
+      const activeOrderIds = readSavedCourseOrder();
+      const loadedCourses = sortCoursesStable(Array.from(courseMap.values()), activeOrderIds);
 
       const subjectMap = new Map<string, any>();
       const subjectNames = new Set<string>();
@@ -647,9 +711,7 @@ export default function EducationSection({
           const existing = map.get(c.id);
           map.set(c.id, existing ? mergeCourseRecord(existing, c) : c);
         }
-        const merged = Array.from(map.values()).sort(
-          (a, b) => new Date(b.updatedAt || b.createdAt || 0).getTime() - new Date(a.updatedAt || a.createdAt || 0).getTime()
-        );
+        const merged = sortCoursesStable(Array.from(map.values()), savedCourseOrderRef.current);
         writeEduSnapshot(subjectsRef.current, merged);
         return merged;
       });
@@ -940,6 +1002,9 @@ export default function EducationSection({
     };
 
     const sorted = [...filtered];
+    if (courseSort === 'manual') {
+      return sortCoursesStable(sorted, savedCourseOrder);
+    }
     if (courseSort === 'popular') {
       sorted.sort((a, b) => (Array.isArray(b.enrolledUids) ? b.enrolledUids.length : 0) - (Array.isArray(a.enrolledUids) ? a.enrolledUids.length : 0));
     } else if (courseSort === 'rating') {
@@ -949,10 +1014,96 @@ export default function EducationSection({
     } else if (courseSort === 'name') {
       sorted.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'ar'));
     } else {
-      sorted.sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+      sorted.sort((a, b) => {
+        const diff = new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+        return diff !== 0 ? diff : String(a.id || '').localeCompare(String(b.id || ''));
+      });
     }
     return sorted;
-  }, [courses, courseSearch, subjectFilter, selectedSubjectsFilter, stageFilter, bacTrackFilter, levelFilter, onlyMyCourses, onlySavedCourses, savedCourseIds, courseSort, completedLessons, user]);
+  }, [courses, courseSearch, subjectFilter, selectedSubjectsFilter, stageFilter, bacTrackFilter, levelFilter, onlyMyCourses, onlySavedCourses, savedCourseIds, courseSort, savedCourseOrder, completedLessons, user]);
+
+  const displayedCatalogCourses = useMemo(() => {
+    if (!isReorderingCourses) return visibleCourses;
+    return sortCoursesStable(courses, reorderDraftIds);
+  }, [isReorderingCourses, visibleCourses, courses, reorderDraftIds]);
+
+  const enterCourseReorderMode = () => {
+    const orderedIds = sortCoursesStable(courses, savedCourseOrder).map((c) => String(c.id));
+    setCourseSort('manual');
+    setReorderDraftIds(orderedIds);
+    setDraggingCourseId(null);
+    setDragOverCourseId(null);
+    setIsReorderingCourses(true);
+  };
+
+  const cancelCourseReorderMode = () => {
+    setIsReorderingCourses(false);
+    setReorderDraftIds([]);
+    setDraggingCourseId(null);
+    setDragOverCourseId(null);
+  };
+
+  const moveCourseInDraft = (courseId: string, delta: -1 | 1) => {
+    setReorderDraftIds((prev) => {
+      const idx = prev.indexOf(courseId);
+      if (idx < 0) return prev;
+      const nextIdx = idx + delta;
+      if (nextIdx < 0 || nextIdx >= prev.length) return prev;
+      const next = [...prev];
+      const [item] = next.splice(idx, 1);
+      next.splice(nextIdx, 0, item);
+      return next;
+    });
+  };
+
+  const dropCourseOnTarget = (dragId: string, targetId: string) => {
+    if (!dragId || !targetId || dragId === targetId) return;
+    setReorderDraftIds((prev) => {
+      const fromIdx = prev.indexOf(dragId);
+      const toIdx = prev.indexOf(targetId);
+      if (fromIdx < 0 || toIdx < 0) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      return next;
+    });
+  };
+
+  const saveCourseReorder = async () => {
+    if (savingCourseOrder || reorderDraftIds.length === 0) return;
+    setSavingCourseOrder(true);
+    try {
+      const nextOrderIds = [...reorderDraftIds];
+      const reordered = sortCoursesStable(courses, nextOrderIds).map((c, idx) => ({
+        ...c,
+        orderIndex: idx,
+      }));
+      setSavedCourseOrder(nextOrderIds);
+      savedCourseOrderRef.current = nextOrderIds;
+      writeSavedCourseOrder(nextOrderIds);
+      setCourses(reordered);
+      writeEduSnapshot(subjectsRef.current, reordered);
+
+      if (canManageContent) {
+        await apiFetch('/api/platform/education/courses/reorder', {
+          method: 'PATCH',
+          body: JSON.stringify({ courseIds: nextOrderIds }),
+        });
+        setStatusMsg('تم حفظ ترتيب الكورسات بنجاح للجميع.');
+      } else {
+        setStatusMsg('تم حفظ ترتيب الكورسات المخصص على جهازك بنجاح.');
+      }
+      setCourseSort('manual');
+      setIsReorderingCourses(false);
+      setDraggingCourseId(null);
+      setDragOverCourseId(null);
+    } catch (err: any) {
+      setStatusMsg(err?.message || 'تم حفظ الترتيب محلياً، لكن تعذر تحديثه على الخادم.');
+      setIsReorderingCourses(false);
+    } finally {
+      setSavingCourseOrder(false);
+    }
+  };
 
   const getCourseStats = (course: any) => {
     const units = Array.isArray(course?.units) ? course.units : [];
@@ -1068,16 +1219,14 @@ export default function EducationSection({
   }, [courses, submissions]);
 
   const dashboardCourses = useMemo(() => {
-    const sorted = [...courses].sort(
-      (a, b) => new Date(b.updatedAt || b.createdAt || 0).getTime() - new Date(a.updatedAt || a.createdAt || 0).getTime()
-    );
+    const sorted = sortCoursesStable(courses, savedCourseOrder);
     if (!user) return sorted.slice(0, 6);
     if (canManageContent) return sorted.slice(0, 6);
     const mine = sorted.filter((c) => (c.enrolledUids || []).includes(user.uid) || c.authorUid === user.uid);
     const mineIds = new Set(mine.map((c) => c.id));
     const others = sorted.filter((c) => !mineIds.has(c.id));
     return [...mine, ...others].slice(0, 6);
-  }, [courses, user, canManageContent]);
+  }, [courses, user, canManageContent, savedCourseOrder]);
 
   const scheduleItems = useMemo(() => {
     const items: Array<{
@@ -2992,15 +3141,32 @@ export default function EducationSection({
                     <select
                       value={courseSort}
                       onChange={(e) => setCourseSort(e.target.value as any)}
+                      disabled={isReorderingCourses}
                       aria-label="ترتيب الكورسات"
-                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#081428] border border-slate-200 dark:border-slate-700 text-xs font-bold text-[#0B1F3A] dark:text-slate-100"
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#081428] border border-slate-200 dark:border-slate-700 text-xs font-bold text-[#0B1F3A] dark:text-slate-100 disabled:opacity-60"
                     >
-                      <option value="newest">الترتيب: الأحدث</option>
+                      <option value="manual">الترتيب: المخصص (الثابت)</option>
+                      <option value="newest">الأحدث إنشاءً</option>
                       <option value="popular">الأكثر متابعة</option>
                       <option value="rating">الأعلى تقييماً</option>
                       <option value="progress">الأعلى إنجازاً</option>
                       <option value="name">أبجدياً</option>
                     </select>
+
+                    {courses.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => (isReorderingCourses ? cancelCourseReorderMode() : enterCourseReorderMode())}
+                        className={`px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 border inline-flex items-center gap-1.5 transition ${
+                          isReorderingCourses
+                            ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                            : 'bg-slate-50 dark:bg-[#081428] text-[#0B1F3A] dark:text-slate-100 border-slate-200 dark:border-slate-700 hover:border-blue-400'
+                        }`}
+                      >
+                        <ArrowUpDown className="w-3.5 h-3.5" />
+                        {isReorderingCourses ? 'إنهاء الترتيب' : 'تعديل الترتيب'}
+                      </button>
+                    )}
 
                     <button
                       type="button"
@@ -3076,8 +3242,59 @@ export default function EducationSection({
                   </div>
                 </div>
 
+                {/* Reorder Mode Slim Banner */}
+                {isReorderingCourses && (
+                  <div className="bg-blue-50 dark:bg-[#0D2345] border border-blue-200 dark:border-blue-800/80 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-8 h-8 rounded-xl bg-[#2563EB] text-white flex items-center justify-center shrink-0">
+                        <ArrowUpDown className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-[#0B1F3A] dark:text-white">
+                          وضع تعديل ترتيب الكورسات ({displayedCatalogCourses.length})
+                        </div>
+                        <div className="text-[11px] text-slate-600 dark:text-slate-300">
+                          اسحب أي كورس أو استخدم الأسهم، ثم اضغط حفظ الترتيب ليظل ثابتاً{canManageContent ? ' لجميع الطلاب' : ' على جهازك'}.
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={savingCourseOrder}
+                        onClick={() => {
+                          const newestIds = [...courses]
+                            .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime())
+                            .map((c) => String(c.id));
+                          setReorderDraftIds(newestIds);
+                        }}
+                        className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#081428] text-slate-700 dark:text-slate-200 text-xs font-bold hover:border-blue-400 transition disabled:opacity-50"
+                      >
+                        الأحدث إنشاءً
+                      </button>
+                      <button
+                        type="button"
+                        disabled={savingCourseOrder}
+                        onClick={cancelCourseReorderMode}
+                        className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#081428] text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 transition disabled:opacity-50"
+                      >
+                        إلغاء
+                      </button>
+                      <button
+                        type="button"
+                        disabled={savingCourseOrder}
+                        onClick={saveCourseReorder}
+                        className="px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs transition disabled:opacity-60"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        {savingCourseOrder ? 'جاري الحفظ...' : 'حفظ الترتيب'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {/* Full-Width 3-Column Course Grid */}
-                {visibleCourses.length === 0 ? (
+                {displayedCatalogCourses.length === 0 ? (
                   <div className="bg-white dark:bg-[#0D1E3A] border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-12 text-center space-y-3">
                     <BookOpen className="w-10 h-10 text-blue-600 dark:text-sky-400 mx-auto" />
                     <h3 className="font-bold text-lg text-[#0B1F3A] dark:text-white">
@@ -3101,25 +3318,108 @@ export default function EducationSection({
                   </div>
                 ) : (
                   <div className={courseListLayout === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6' : 'space-y-4'}>
-                    {visibleCourses.map((c) => {
+                    {displayedCatalogCourses.map((c, courseIdx) => {
                       const stats = getCourseStats(c);
                       const isEnrolled = Boolean(user && ((c.enrolledUids || []).includes(user.uid) || c.authorUid === user.uid));
                       const isSaved = savedCourseIds.includes(c.id);
                       const fallbackCover = pickCourseFallbackCover(c);
                       const cardCover = resolveMediaUrl(c.thumbnailUrl) || fallbackCover;
+                      const isDragged = draggingCourseId === c.id;
+                      const isDragOver = dragOverCourseId === c.id && draggingCourseId !== c.id;
                       return (
                         <article
                           key={c.id}
-                          className={`group bg-white dark:bg-[#0D1E3A] border border-slate-200/90 dark:border-slate-800 hover:border-[#2563EB] dark:hover:border-sky-400 rounded-2xl overflow-hidden shadow-xs hover:shadow-xl transition-all ${
+                          draggable={isReorderingCourses}
+                          onDragStart={(e) => {
+                            if (!isReorderingCourses) return;
+                            setDraggingCourseId(c.id);
+                            try {
+                              e.dataTransfer.effectAllowed = 'move';
+                              e.dataTransfer.setData('text/plain', String(c.id));
+                            } catch {
+                              // ignore
+                            }
+                          }}
+                          onDragOver={(e) => {
+                            if (!isReorderingCourses) return;
+                            e.preventDefault();
+                            if (dragOverCourseId !== c.id) setDragOverCourseId(c.id);
+                          }}
+                          onDragLeave={() => {
+                            if (dragOverCourseId === c.id) setDragOverCourseId(null);
+                          }}
+                          onDrop={(e) => {
+                            if (!isReorderingCourses) return;
+                            e.preventDefault();
+                            const sourceId = draggingCourseId || e.dataTransfer?.getData('text/plain') || '';
+                            dropCourseOnTarget(sourceId, c.id);
+                            setDraggingCourseId(null);
+                            setDragOverCourseId(null);
+                          }}
+                          onDragEnd={() => {
+                            setDraggingCourseId(null);
+                            setDragOverCourseId(null);
+                          }}
+                          className={`group bg-white dark:bg-[#0D1E3A] border rounded-2xl overflow-hidden shadow-xs transition-all ${
+                            isReorderingCourses
+                              ? isDragOver
+                                ? 'border-[#2563EB] ring-2 ring-[#2563EB]/40 scale-[1.01]'
+                                : isDragged
+                                  ? 'opacity-50 border-blue-400 border-dashed'
+                                  : 'border-blue-200 dark:border-blue-800/80 cursor-grab active:cursor-grabbing'
+                              : 'border-slate-200/90 dark:border-slate-800 hover:border-[#2563EB] dark:hover:border-sky-400 hover:shadow-xl'
+                          } ${
                             courseListLayout === 'list' ? 'flex flex-col sm:flex-row items-stretch' : 'flex flex-col justify-between'
                           }`}
                         >
+                          {isReorderingCourses && (
+                            <div className={`px-3 py-2 bg-blue-50/90 dark:bg-[#0A1D3B] border-b border-blue-100 dark:border-blue-900/70 flex items-center justify-between gap-2 ${
+                              courseListLayout === 'list' ? 'sm:border-b-0 sm:border-l sm:flex-col sm:w-20 sm:justify-center' : ''
+                            }`}>
+                              <div className="flex items-center gap-1.5">
+                                <GripVertical className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0" />
+                                <span className="tabular-nums text-xs font-extrabold text-[#0B1F3A] dark:text-white">
+                                  #{courseIdx + 1}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  disabled={courseIdx === 0}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    moveCourseInDraft(c.id, -1);
+                                  }}
+                                  title="نقل للأعلى"
+                                  aria-label="نقل للأعلى"
+                                  className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#081428] text-[#0B1F3A] dark:text-slate-100 hover:border-blue-400 disabled:opacity-35 transition"
+                                >
+                                  <ArrowUp className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={courseIdx === displayedCatalogCourses.length - 1}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    moveCourseInDraft(c.id, 1);
+                                  }}
+                                  title="نقل للأسفل"
+                                  aria-label="نقل للأسفل"
+                                  className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#081428] text-[#0B1F3A] dark:text-slate-100 hover:border-blue-400 disabled:opacity-35 transition"
+                                >
+                                  <ArrowDown className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          )}
                           <button
                             type="button"
-                            onClick={() => handleOpenCourse(c)}
+                            onClick={() => {
+                              if (!isReorderingCourses) handleOpenCourse(c);
+                            }}
                             className={`relative overflow-hidden bg-slate-900 text-right block focus:outline-none shrink-0 ${
                               courseListLayout === 'list' ? 'aspect-video sm:w-64 sm:aspect-auto' : 'aspect-video w-full'
-                            }`}
+                            } ${isReorderingCourses ? 'cursor-grab' : ''}`}
                           >
                             <img
                               key={cardCover}
@@ -3157,7 +3457,9 @@ export default function EducationSection({
                               </div>
                               <button
                                 type="button"
-                                onClick={() => handleOpenCourse(c)}
+                                onClick={() => {
+                                  if (!isReorderingCourses) handleOpenCourse(c);
+                                }}
                                 className="text-right w-full focus:outline-none"
                               >
                                 <h3 dir="auto" className="font-extrabold text-base text-[#0B1F3A] dark:text-white leading-snug group-hover:text-[#2563EB] dark:group-hover:text-sky-300 transition-colors line-clamp-2 bidi-safe">
@@ -3205,8 +3507,11 @@ export default function EducationSection({
                               <div className="flex items-center gap-2 pt-0.5">
                                 <button
                                   type="button"
-                                  onClick={() => handleOpenCourse(c)}
-                                  className="flex-1 py-2.5 px-3.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap shadow-xs transition"
+                                  disabled={isReorderingCourses}
+                                  onClick={() => {
+                                    if (!isReorderingCourses) handleOpenCourse(c);
+                                  }}
+                                  className="flex-1 py-2.5 px-3.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap shadow-xs transition disabled:opacity-50 disabled:cursor-grab"
                                 >
                                   <Play className="w-3.5 h-3.5 fill-current" />
                                   {isEnrolled ? 'متابعة التعلم' : 'عرض الكورس'}
