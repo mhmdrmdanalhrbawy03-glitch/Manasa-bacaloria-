@@ -97,6 +97,11 @@ import philosophyLogicCoverImg from '../assets/images/course_philosophy_logic_17
 import aiStudyCompanionImg from '../assets/images/ai_study_companion_1797500168903.jpg';
 import chemistryCoverImg from '../assets/images/course_cover_chemistry_1797500168989.jpg';
 import arabicLitCoverImg from '../assets/images/course_cover_arabic_lit_1797500170142.jpg';
+import atelierArabicCoverImg from '../assets/images/atelier_arabic_cover_1798052206007.jpg';
+import atelierEnglishCoverImg from '../assets/images/atelier_english_cover_1798052206034.jpg';
+import atelierPhysicsCoverImg from '../assets/images/atelier_physics_cover_1798052208518.jpg';
+import atelierHistoryCoverImg from '../assets/images/atelier_history_cover_1798052207934.jpg';
+import atelierStudyMonolithImg from '../assets/images/atelier_study_monolith_1798052208519.jpg';
 import CourseShareModal from '../components/CourseShareModal';
 import ProtectedVideoPlayer, { type ProtectedVideoPlayerHandle } from '../components/ProtectedVideoPlayer';
 import { AnimatedProgressRing } from '../components/DynamicBackdrop';
@@ -131,14 +136,14 @@ function pickCourseFallbackCover(course: any): string {
   if (bucket === 'الرياضيات' || txt.includes('رياضيات') || txt.includes('تفاضل') || txt.includes('دوال')) return mathCalculusCoverImg;
   if (bucket === 'الفيزياء والكيمياء') {
     if (txt.includes('كيمياء') && !txt.includes('فيزياء')) return chemistryCoverImg;
-    return physicsLabCoverImg;
+    return atelierPhysicsCoverImg;
   }
-  if (bucket === 'اللغة الإنجليزية') return englishFluencyCoverImg;
-  if (bucket === 'التاريخ والجغرافيا') return historyCivCoverImg;
+  if (bucket === 'اللغة الإنجليزية') return atelierEnglishCoverImg;
+  if (bucket === 'التاريخ والجغرافيا') return atelierHistoryCoverImg;
   if (bucket === 'الفلسفة') return philosophyLogicCoverImg;
-  if (bucket === 'اللغة العربية') return arabicLitCoverImg;
+  if (bucket === 'اللغة العربية') return atelierArabicCoverImg;
   if (bucket === 'علوم الحياة والأرض') return svtEconCoverImg;
-  if (bucket === 'التربية الإسلامية') return arabicLitCoverImg;
+  if (bucket === 'التربية الإسلامية') return atelierArabicCoverImg;
   if (txt.includes('علوم')) return sciencesCoverImg;
   return instructorLessonImg;
 }
@@ -2044,11 +2049,11 @@ export default function EducationSection({
   }, [academyKpis.doneLessonsCount, studyHours]);
 
   return (
-    <div className="min-h-screen bg-[#F4F7FB] dark:bg-[#060E1E] text-[#0B1F3A] dark:text-slate-100 pb-14 transition-colors">
+    <div className="min-h-screen atelier-grid-bg bg-[#F5F5F2] dark:bg-[#090B0E] text-[#0E1116] dark:text-[#F4F5F7] pb-20 transition-colors">
       {/* Clean Workspace Sub-Navigation (Shown on inner tabs only; hidden on Home dashboard & Cinema Player) */}
       {!isPlayerMode && activeTab !== 'dashboard' && (
-        <div className="bg-white dark:bg-[#0A172D] border-b border-slate-200/80 dark:border-slate-800/90">
-          <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 overflow-x-auto">
+        <div className="bg-[#FAFAF8]/95 dark:bg-[#0C0F14]/95 border-b border-[#E0DFDA] dark:border-white/[0.08]">
+          <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-10 flex items-center justify-between gap-4 overflow-x-auto">
             <nav aria-label="أقسام التعليم" className="flex items-center gap-1">
               {[
                 { id: 'dashboard', label: 'الرئيسية', icon: LayoutDashboard },
@@ -2066,10 +2071,10 @@ export default function EducationSection({
                     key={t.id}
                     type="button"
                     onClick={() => setActiveTab(t.id as EduTab)}
-                    className={`px-3.5 py-3 border-b-2 text-xs sm:text-sm font-bold flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors ${
+                    className={`px-3.5 py-3.5 border-b-2 text-xs sm:text-[13px] font-bold flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors ${
                       active
-                        ? 'border-[#2563EB] dark:border-sky-400 text-[#2563EB] dark:text-sky-300'
-                        : 'border-transparent text-slate-600 dark:text-slate-300 hover:text-[#0B1F3A] dark:hover:text-white'
+                        ? 'border-[#0F766E] dark:border-[#14B8A6] text-[#0F766E] dark:text-[#2DD4BF]'
+                        : 'border-transparent text-[#5C616B] dark:text-neutral-400 hover:text-[#0E1116] dark:hover:text-white'
                     }`}
                   >
                     <Icon className="w-4 h-4 shrink-0" />
@@ -2083,15 +2088,15 @@ export default function EducationSection({
               <button
                 type="button"
                 onClick={() => onOpenCommunityChat('conv_public_study')}
-                className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 whitespace-nowrap transition"
+                className="px-3 py-1.5 rounded-md border border-[#DFDED8] dark:border-white/[0.1] text-xs font-bold text-[#1D2128] dark:text-neutral-200 hover:bg-[#ECEBE6] dark:hover:bg-white/[0.06] flex items-center gap-1.5 whitespace-nowrap transition"
               >
-                <MessageSquare className="w-3.5 h-3.5 text-[#2563EB] dark:text-sky-400" />
+                <MessageSquare className="w-3.5 h-3.5 text-[#0F766E] dark:text-[#2DD4BF]" />
                 المجموعات الدراسية
               </button>
               <button
                 type="button"
                 onClick={onOpenExamSection}
-                className="px-3.5 py-1.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition"
+                className="px-3.5 py-1.5 rounded-md bg-[#0E1116] dark:bg-[#14B8A6] hover:bg-[#0F766E] dark:hover:bg-[#2DD4BF] text-white dark:text-[#07110F] text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition"
               >
                 <GraduationCap className="w-3.5 h-3.5" />
                 بوابة الامتحانات
@@ -2101,436 +2106,496 @@ export default function EducationSection({
         </div>
       )}
 
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
+      <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-10 pt-8 lg:pt-10 space-y-10 lg:space-y-12">
         {statusMsg && (
-          <div className="bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800/70 text-[#0B1F3A] dark:text-blue-100 rounded-xl px-4 py-2.5 text-sm flex items-center justify-between gap-3">
+          <div className="bg-[#E6F4F1] dark:bg-[#14B8A6]/12 border border-[#0F766E]/25 dark:border-[#14B8A6]/30 text-[#0E1116] dark:text-[#CCFBF1] rounded-md px-4 py-2.5 text-sm flex items-center justify-between gap-3">
             <span>{statusMsg}</span>
-            <button onClick={() => setStatusMsg('')} className="text-xs text-blue-700 dark:text-sky-300 underline whitespace-nowrap shrink-0">إغلاق</button>
+            <button onClick={() => setStatusMsg('')} className="text-xs font-bold text-[#0F766E] dark:text-[#2DD4BF] underline whitespace-nowrap shrink-0">إغلاق</button>
           </div>
         )}
 
-        {/* TAB 0: REFINED EDITORIAL ACADEMIC DASHBOARD */}
-        {activeTab === 'dashboard' && (
-          <div className="space-y-6">
-            {/* 1. Architectural Editorial Hero Banner */}
-            <section className="relative overflow-hidden rounded-3xl bg-[#0B1F3A] text-white border border-slate-800/40 shadow-sm">
-              <img
-                src={academyEditorialHeroImg}
-                alt=""
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-55"
-              />
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-l from-[#071529]/95 via-[#0B2344]/82 to-[#071529]/55" />
+        {/* TAB 0: ARCHITECTURAL BROADSHEET & MASTERCLASS ATELIER */}
+        {activeTab === 'dashboard' && (() => {
+          const totalVideoLessons = courses.reduce((acc, c) => acc + getCourseStats(c).lessonsCount, 0);
+          const spotlightCourse = dashboardCourses[0] || courses[0] || null;
+          const spotlightStats = spotlightCourse ? getCourseStats(spotlightCourse) : null;
+          const spotlightFallback = spotlightCourse ? pickCourseFallbackCover(spotlightCourse) : atelierPhysicsCoverImg;
+          const spotlightCover = spotlightCourse ? (resolveMediaUrl(spotlightCourse.thumbnailUrl) || spotlightFallback) : atelierPhysicsCoverImg;
+          const indexCourses = (dashboardCourses.length > 0 ? dashboardCourses : courses).slice(0, 6);
 
-              <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 p-6 sm:p-8 lg:px-10 lg:py-9">
-                <div className="space-y-3 max-w-xl">
-                  <div className="text-xs font-semibold text-sky-200/90 flex flex-wrap items-center gap-2">
+          return (
+            <div className="space-y-12 lg:space-y-14">
+              {/* 1. Open-Canvas Broadsheet Masthead (Zero Box Soup) */}
+              <header className="pb-8 border-b border-[#DDDBD4] dark:border-white/[0.09] flex flex-col xl:flex-row xl:items-end justify-between gap-8">
+                <div className="space-y-3 max-w-2xl">
+                  <div className="text-xs font-medium text-[#5C616B] dark:text-neutral-400 flex flex-wrap items-center gap-2">
                     <span>{user?.bacTrack || 'الثانية باكالوريا'}</span>
-                    <span aria-hidden="true" className="opacity-45">·</span>
+                    <span aria-hidden="true" className="text-[#C89B3C]">·</span>
                     <span>{user?.roleName || 'طالب الأكاديمية'}</span>
+                    <span aria-hidden="true" className="text-[#C89B3C]">·</span>
+                    <span className="tabular-nums">{totalVideoLessons} درس فيديو متاح</span>
                   </div>
-                  <h1 dir="auto" className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-snug bidi-safe">
+                  <h1
+                    dir="auto"
+                    className="font-display text-[clamp(2rem,3.9vw,3.35rem)] font-extrabold leading-[1.15] text-[#0E1116] dark:text-[#F4F5F7] bidi-safe"
+                  >
                     أهلاً بعودتك، {firstName}
                   </h1>
-                  <p className="text-sm text-slate-200/90 leading-relaxed max-w-lg">
+                  <p className="text-sm sm:text-[15px] text-[#525760] dark:text-neutral-400 leading-relaxed max-w-xl">
                     {lastLessonTitle
-                      ? `آخر درس وصلت إليه: ${lastLessonTitle}`
-                      : 'واصل مراجعتك ومتابعة دروسك بسهولة وتركيز في مكان واحد.'}
+                      ? `آخر محطة وصلت إليها: ${lastLessonTitle}`
+                      : 'مساحة مذاكرة هادئة تضع كل دروسك ومراجعاتك في إطار واحد واضح ومنظم.'}
                   </p>
-                  <div className="pt-2 flex flex-wrap items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (dashboardCourses[0]) {
-                          handleOpenCourse(dashboardCourses[0]);
-                          setActiveTab('courses');
-                        } else {
-                          setActiveTab('courses');
-                          setCourseViewMode('catalog');
-                        }
-                      }}
-                      className="inline-flex items-center gap-2 rounded-xl bg-white hover:bg-slate-100 text-[#0B1F3A] px-5 py-2.5 text-xs sm:text-sm font-extrabold transition whitespace-nowrap"
-                    >
-                      <Play className="w-4 h-4 fill-[#1D4ED8] text-[#1D4ED8]" />
-                      <span>استكمال التعلم</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveTab('courses');
-                        setCourseViewMode('catalog');
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-white/12 hover:bg-white/20 text-white px-4 py-2.5 text-xs sm:text-sm font-bold transition whitespace-nowrap"
-                    >
-                      <BookOpen className="w-4 h-4" />
-                      <span>دليل الكورسات</span>
-                    </button>
-                    {canManageContent && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveTab('courses');
-                          setCourseViewMode('catalog');
-                          setShowCreateCoursePanel(true);
-                        }}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 hover:bg-white/15 text-white px-4 py-2.5 text-xs font-bold transition whitespace-nowrap"
-                      >
-                        <Plus className="w-4 h-4" />
-                        <span>نشر كورس</span>
-                      </button>
-                    )}
-                  </div>
                 </div>
 
-                {/* Calm Integrated Streak Stat */}
-                <div className="w-full sm:w-auto min-w-[180px] rounded-2xl bg-slate-950/45 border border-white/15 px-5 py-4 flex sm:flex-col items-center sm:items-center justify-between gap-2 text-center">
-                  <div className="flex items-center gap-2.5">
-                    <Flame className="w-6 h-6 text-amber-400 fill-amber-400 shrink-0" />
-                    <span className="text-3xl font-extrabold font-mono-num text-white leading-none">{dailyStreak}</span>
-                  </div>
-                  <div className="text-xs font-semibold text-slate-200/90">
-                    {dailyStreak === 1 ? 'يوم التزام متتالي' : 'أيام التزام متتالية'}
-                  </div>
-                </div>
-              </div>
-            </section>
+                {/* Hairline Typographic Ledger (No floating stat boxes!) */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-5 xl:gap-y-0 sm:divide-x sm:divide-x-reverse divide-[#DDDBD4] dark:divide-white/[0.09] shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('courses');
+                      setCourseViewMode('catalog');
+                    }}
+                    className="sm:px-6 first:sm:pr-0 text-right group"
+                  >
+                    <div className="font-mono-num text-3xl sm:text-[34px] font-extrabold leading-none text-[#0E1116] dark:text-white group-hover:text-[#0F766E] dark:group-hover:text-[#2DD4BF] transition-colors">
+                      {totalVideoLessons}
+                    </div>
+                    <div className="mt-2 text-[11px] font-medium text-[#5C616B] dark:text-neutral-400 whitespace-nowrap">
+                      درس فيديو
+                    </div>
+                  </button>
 
-            {/* 2. Single-Elevation Unified KPI Strip (No Box Soup) */}
-            <div className="rounded-2xl bg-white dark:bg-[#0C1930] border border-slate-200/80 dark:border-slate-800/90 overflow-hidden">
-              <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-x divide-x-reverse divide-slate-100 dark:divide-slate-800/90">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab('courses');
-                    setCourseViewMode('catalog');
-                  }}
-                  className="p-5 flex items-center justify-between gap-3 text-right hover:bg-slate-50/80 dark:hover:bg-white/[0.03] transition"
-                >
-                  <div>
-                    <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">الكورسات المتاحة</div>
-                    <div className="text-2xl font-extrabold font-mono-num text-[#0B1F3A] dark:text-white mt-1 leading-none">
-                      {courses.length}
+                  <div className="sm:px-6 text-right">
+                    <div className="font-mono-num text-3xl sm:text-[34px] font-extrabold leading-none text-[#0E1116] dark:text-white">
+                      {dailyStreak}
+                    </div>
+                    <div className="mt-2 text-[11px] font-medium text-[#5C616B] dark:text-neutral-400 whitespace-nowrap">
+                      {dailyStreak === 1 ? 'يوم التزام' : 'أيام التزام'}
                     </div>
                   </div>
-                  <BookOpen className="w-5 h-5 text-[#1D4ED8] dark:text-sky-400 opacity-80 shrink-0" />
-                </button>
 
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('academy')}
-                  className="p-5 flex items-center justify-between gap-3 text-right hover:bg-slate-50/80 dark:hover:bg-white/[0.03] transition"
-                >
-                  <div>
-                    <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">ساعات المذاكرة</div>
-                    <div className="text-2xl font-extrabold font-mono-num text-[#0B1F3A] dark:text-white mt-1 leading-none">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('academy')}
+                    className="sm:px-6 text-right group"
+                  >
+                    <div className="font-mono-num text-3xl sm:text-[34px] font-extrabold leading-none text-[#0E1116] dark:text-white group-hover:text-[#0F766E] dark:group-hover:text-[#2DD4BF] transition-colors">
                       {studyHours}
                     </div>
-                  </div>
-                  <Clock className="w-5 h-5 text-sky-600 dark:text-sky-400 opacity-80 shrink-0" />
-                </button>
+                    <div className="mt-2 text-[11px] font-medium text-[#5C616B] dark:text-neutral-400 whitespace-nowrap">
+                      ساعة مذاكرة
+                    </div>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab('courses');
-                    setCourseViewMode('catalog');
-                  }}
-                  className="p-5 flex items-center justify-between gap-3 text-right hover:bg-slate-50/80 dark:hover:bg-white/[0.03] transition"
-                >
-                  <div>
-                    <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">نسبة الإنجاز</div>
-                    <div className="text-2xl font-extrabold font-mono-num text-[#0B1F3A] dark:text-white mt-1 leading-none">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('academy')}
+                    className="sm:pr-6 sm:pl-0 text-right group"
+                  >
+                    <div className="font-mono-num text-3xl sm:text-[34px] font-extrabold leading-none text-[#0F766E] dark:text-[#2DD4BF]">
                       {academyKpis.overallPct}%
                     </div>
-                  </div>
-                  <AnimatedProgressRing
-                    percent={academyKpis.overallPct}
-                    size={38}
-                    strokeWidth={4}
-                    colorClass="text-emerald-600 dark:text-emerald-400"
-                    trackClass="text-slate-200 dark:text-slate-800"
-                  />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('academy')}
-                  className="p-5 flex items-center justify-between gap-3 text-right hover:bg-slate-50/80 dark:hover:bg-white/[0.03] transition"
-                >
-                  <div>
-                    <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">الشهادات والإنجازات</div>
-                    <div className="text-2xl font-extrabold font-mono-num text-[#0B1F3A] dark:text-white mt-1 leading-none">
-                      {certificates.length}
+                    <div className="mt-2 text-[11px] font-medium text-[#5C616B] dark:text-neutral-400 whitespace-nowrap">
+                      نسبة الإنجاز
                     </div>
-                  </div>
-                  <Award className="w-5 h-5 text-amber-500 opacity-85 shrink-0" />
-                </button>
-              </div>
-            </div>
-
-            {/* Clean Minimal Quick Links Row */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
-              {[
-                { label: 'الحصص المباشرة والحضور', icon: Radio, color: 'text-rose-500', onClick: () => setActiveTab('live') },
-                {
-                  label: canManageContent || user?.isTeacher ? 'الأوائل ومتابعة الطلاب' : 'لوحة الأوائل وتقرير ولي الأمر',
-                  icon: Trophy,
-                  color: 'text-amber-500',
-                  onClick: () => setActiveTab('students'),
-                },
-                { label: 'الواجبات والتصحيح', icon: FileText, color: 'text-[#1D4ED8] dark:text-sky-400', onClick: () => setActiveTab('assignments') },
-                { label: 'المكتبة المرجعية', icon: BookMarked, color: 'text-emerald-600 dark:text-emerald-400', onClick: () => setActiveTab('libraries') },
-              ].map((link) => {
-                const LIcon = link.icon;
-                return (
-                  <button
-                    key={link.label}
-                    type="button"
-                    onClick={link.onClick}
-                    className="px-3.5 py-2 rounded-xl bg-white dark:bg-[#0C1930] border border-slate-200/75 dark:border-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-2 whitespace-nowrap shrink-0 transition"
-                  >
-                    <LIcon className={`w-3.5 h-3.5 ${link.color}`} />
-                    {link.label}
                   </button>
-                );
-              })}
-            </div>
+                </div>
+              </header>
 
-            {/* Live Class Upcoming / Active Broadcast Strip */}
-            <LiveClassDashboardBanner
-              user={user}
-              canManage={Boolean(canManageContent || user?.isTeacher)}
-              onOpenLiveTab={() => setActiveTab('live')}
-              onScheduleClick={() => {
-                setActiveTab('live');
-                setLiveCreateNonce((n) => n + 1);
-              }}
-              onNotify={(msg) => setStatusMsg(msg)}
-              onPointsUpdated={(points, level) => onUserStatsUpdate({ points, level })}
-            />
-
-            {/* 3. Asymmetric 8/4 Dashboard Body matching Reference Mockup */}
-            <div className="grid lg:grid-cols-12 gap-6 items-start">
-              {/* Primary 8-Col Column (Right in RTL): Continue Learning Grid + Quick Metrics + Schedule */}
-              <div className="lg:col-span-8 space-y-6">
-                {/* Continue Learning Section */}
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <h2 className="font-extrabold text-base sm:text-lg text-[#0B1F3A] dark:text-white flex items-center gap-2">
-                      <span className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-100 dark:bg-blue-950 text-[#2563EB] dark:text-sky-400">
-                        <Play className="w-3.5 h-3.5 fill-current" />
-                      </span>
-                      <span>مواصلة التعلم</span>
-                    </h2>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveTab('courses');
-                        setCourseViewMode('catalog');
+              {/* 2. Asymmetric Cinema Spotlight Stage + Editorial Table of Contents */}
+              {spotlightCourse && spotlightStats ? (
+                <section className="grid lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
+                  {/* Dominant 7-Column Feature Poster */}
+                  <article className="lg:col-span-7 relative min-h-[380px] sm:min-h-[440px] overflow-hidden rounded-lg bg-[#0E1116] text-white group flex flex-col justify-end">
+                    <img
+                      key={spotlightCover}
+                      src={spotlightCover}
+                      alt={spotlightCourse.title}
+                      referrerPolicy="no-referrer"
+                      onError={(e) => {
+                        if (e.currentTarget.dataset.fallbackApplied) return;
+                        e.currentTarget.dataset.fallbackApplied = '1';
+                        e.currentTarget.src = spotlightFallback;
                       }}
-                      className="text-xs font-bold text-[#2563EB] dark:text-sky-400 hover:underline flex items-center gap-1 whitespace-nowrap"
-                    >
-                      <span>عرض جميع الكورسات</span>
-                      <ChevronLeft className="w-4 h-4" />
-                    </button>
-                  </div>
+                      className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                    />
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#090B0E] via-[#090B0E]/55 to-[#090B0E]/15" />
 
-                  {dashboardCourses.length === 0 ? (
-                    <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200/80 dark:border-slate-800 rounded-2xl p-10 text-center space-y-3 shadow-sm">
-                      <BookOpen className="w-9 h-9 text-[#2563EB] dark:text-sky-400 mx-auto" />
-                      <div className="text-sm font-extrabold text-[#0B1F3A] dark:text-white">
-                        لم يتم إضافة كورسات بعد
+                    {/* Top Quiet Index */}
+                    <div className="relative z-10 flex items-center justify-between px-6 sm:px-8 pt-6 mb-auto">
+                      <span className="font-mono-num text-xs font-semibold text-white/80">
+                        01 · العرض المختار
+                      </span>
+                      <span className="text-xs font-medium text-[#E5B95C]">
+                        {normalizeSubjectBucket(spotlightCourse.subject || spotlightCourse.stage)}
+                      </span>
+                    </div>
+
+                    {/* Bottom Editorial Lockup */}
+                    <div className="relative z-10 p-6 sm:p-8 lg:p-10 space-y-5">
+                      <div className="space-y-2.5 max-w-xl">
+                        <h2
+                          dir="auto"
+                          className="font-display text-2xl sm:text-4xl font-extrabold leading-tight text-white bidi-safe"
+                        >
+                          {spotlightCourse.title}
+                        </h2>
+                        <div className="text-xs sm:text-sm text-neutral-300 flex flex-wrap items-center gap-2 tabular-nums">
+                          <span>{spotlightStats.lessonsCount} درس فيديو</span>
+                          <span aria-hidden="true" className="opacity-45">·</span>
+                          <span>مكتمل {spotlightStats.doneCount} منها</span>
+                          <span aria-hidden="true" className="opacity-45">·</span>
+                          <span>{spotlightCourse.isPaid ? `${spotlightCourse.price} ${spotlightCourse.currency || 'ج.م'}` : 'وصول مجاني'}</span>
+                        </div>
                       </div>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-                        تصفح دليل الكورسات أو أنشئ أول كورس تعليمي لبدء رحلتك الأكاديمية.
-                      </p>
-                      <div className="flex flex-wrap justify-center gap-2 pt-1">
+
+                      {/* Slim Hairline Progress Track */}
+                      <div className="space-y-2 max-w-md">
+                        <div className="h-[2px] w-full bg-white/20 overflow-hidden">
+                          <div
+                            className="h-full bg-[#14B8A6] transition-all duration-300"
+                            style={{ width: `${Math.max(4, spotlightStats.progressPct)}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-3 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenCourse(spotlightCourse)}
+                          className="inline-flex items-center gap-2.5 rounded-md bg-white hover:bg-[#E6F4F1] text-[#0E1116] px-6 py-3 text-xs sm:text-sm font-extrabold transition whitespace-nowrap"
+                        >
+                          <Play className="w-4 h-4 fill-[#0F766E] text-[#0F766E]" />
+                          <span>استكمال المشاهدة</span>
+                        </button>
                         <button
                           type="button"
                           onClick={() => {
                             setActiveTab('courses');
                             setCourseViewMode('catalog');
                           }}
-                          className="px-4 py-2 rounded-xl bg-[#2563EB] text-white text-xs font-bold"
+                          className="inline-flex items-center gap-2 rounded-md border border-white/25 hover:bg-white/10 text-white px-5 py-3 text-xs sm:text-sm font-semibold transition whitespace-nowrap"
                         >
-                          دليل الكورسات
+                          <span>كل الكورسات</span>
                         </button>
                         {canManageContent && (
                           <button
                             type="button"
                             onClick={() => {
                               setActiveTab('courses');
+                              setCourseViewMode('catalog');
                               setShowCreateCoursePanel(true);
                             }}
-                            className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold"
+                            className="inline-flex items-center gap-1.5 rounded-md border border-[#C89B3C]/50 hover:bg-[#C89B3C]/15 text-[#F2D57E] px-4 py-3 text-xs font-bold transition whitespace-nowrap"
                           >
-                            + إنشاء كورس جديد
+                            <Plus className="w-4 h-4" />
+                            <span>إضافة كورس</span>
                           </button>
                         )}
                       </div>
                     </div>
-                  ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      {dashboardCourses.slice(0, 3).map((c) => {
+                  </article>
+
+                  {/* Sleek 5-Column Magazine Table of Contents */}
+                  <div className="lg:col-span-5 flex flex-col border-t border-[#DDDBD4] dark:border-white/[0.09]">
+                    <div className="flex items-center justify-between py-4 border-b border-[#DDDBD4] dark:border-white/[0.09]">
+                      <h3 className="font-display text-sm font-bold text-[#0E1116] dark:text-white">
+                        فهرس الكورسات
+                      </h3>
+                      <span className="font-mono-num text-xs text-[#5C616B] dark:text-neutral-400">
+                        {courses.length} مواد نشطة
+                      </span>
+                    </div>
+
+                    <div className="flex-1 divide-y divide-[#E4E2DC] dark:divide-white/[0.07]">
+                      {indexCourses.map((c, idx) => {
                         const st = getCourseStats(c);
-                        const fallbackCover = pickCourseFallbackCover(c);
-                        const cover = resolveMediaUrl(c.thumbnailUrl) || fallbackCover;
+                        const fb = pickCourseFallbackCover(c);
+                        const cv = resolveMediaUrl(c.thumbnailUrl) || fb;
+                        const num = String(idx + 1).padStart(2, '0');
                         return (
-                          <article
+                          <button
                             key={c.id}
-                            className="group bg-white dark:bg-[#0D1E3A] border border-slate-200/90 dark:border-slate-800 hover:border-[#2563EB] dark:hover:border-sky-400 rounded-2xl overflow-hidden shadow-xs hover:shadow-lg transition-all flex flex-col justify-between"
+                            type="button"
+                            onClick={() => handleOpenCourse(c)}
+                            className="w-full py-4 flex items-center gap-4 text-right group transition-colors hover:bg-[#ECEBE6]/65 dark:hover:bg-white/[0.03] px-2 -mx-2 rounded-md"
                           >
-                            <button
-                              type="button"
-                              onClick={() => handleOpenCourse(c)}
-                              className="relative aspect-[16/10] w-full overflow-hidden bg-slate-900 block text-right focus:outline-none"
-                            >
+                            <span className="font-mono-num text-sm font-bold text-[#9A9E99] dark:text-neutral-600 group-hover:text-[#0F766E] dark:group-hover:text-[#2DD4BF] w-6 shrink-0 transition-colors">
+                              {num}
+                            </span>
+                            <div className="h-14 w-20 shrink-0 overflow-hidden rounded-md bg-[#0E1116]">
                               <img
-                                key={cover}
-                                src={cover}
+                                src={cv}
                                 alt={c.title}
                                 loading="lazy"
                                 referrerPolicy="no-referrer"
                                 onError={(e) => {
                                   if (e.currentTarget.dataset.fallbackApplied) return;
                                   e.currentTarget.dataset.fallbackApplied = '1';
-                                  e.currentTarget.src = fallbackCover;
+                                  e.currentTarget.src = fb;
                                 }}
-                                className="h-full w-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                               />
-                              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#071124]/85 via-[#071124]/15 to-transparent" />
-                              <div className="absolute bottom-2.5 inset-x-3.5 flex items-center justify-between gap-2 text-white">
-                                <span className="text-[11px] font-semibold text-sky-200 truncate">
-                                  {normalizeSubjectBucket(c.subject || c.stage || 'منهج دراسي')}
-                                </span>
-                                <span className="w-7 h-7 rounded-full bg-white text-[#0B1F3A] flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
-                                  <Play className="w-3 h-3 fill-current translate-x-[1px]" />
-                                </span>
+                            </div>
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div dir="auto" className="font-display text-sm font-bold text-[#0E1116] dark:text-white truncate group-hover:text-[#0F766E] dark:group-hover:text-[#2DD4BF] transition-colors bidi-safe">
+                                {c.title}
                               </div>
-                            </button>
-
-                            <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-3.5">
-                              <div className="space-y-2">
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenCourse(c)}
-                                  className="text-right w-full focus:outline-none"
-                                >
-                                  <h3 dir="auto" className="font-extrabold text-[15px] text-[#0B1F3A] dark:text-white group-hover:text-[#2563EB] dark:group-hover:text-sky-300 transition-colors line-clamp-1 bidi-safe">
-                                    {c.title}
-                                  </h3>
-                                </button>
-
-                                {c.description && (
-                                  <p dir="auto" className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed bidi-safe">
-                                    {c.description}
-                                  </p>
-                                )}
-
-                                <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400 pt-0.5">
-                                  <span dir="auto" className="truncate font-semibold text-slate-700 dark:text-slate-200 bidi-safe">
-                                    أ. {c.authorName || 'أكاديمية المنارة'}
-                                  </span>
-                                  <span className="tabular-nums shrink-0 font-semibold">
-                                    {st.doneCount}/{st.lessonsCount} درس
-                                  </span>
-                                </div>
-                              </div>
-
-                              <div className="space-y-3 pt-2.5 border-t border-slate-100 dark:border-slate-800/80">
-                                <div className="space-y-1.5">
-                                  <div className="flex items-center justify-between text-[11px]">
-                                    <span className="text-slate-500 dark:text-slate-400 font-medium">الإنجاز</span>
-                                    <span className="tabular-nums font-extrabold text-[#2563EB] dark:text-sky-400">
-                                      {st.progressPct}%
-                                    </span>
-                                  </div>
-                                  <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                                    <div
-                                      className="h-full rounded-full bg-[#2563EB] dark:bg-sky-400 transition-all duration-300"
-                                      style={{ width: `${st.progressPct}%` }}
-                                    />
-                                  </div>
-                                </div>
-
-                                <div className="flex items-center gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleOpenCourse(c)}
-                                    className="flex-1 py-2.5 px-3 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm shadow-blue-600/15 transition whitespace-nowrap"
-                                  >
-                                    <Play className="w-3.5 h-3.5 fill-current" />
-                                    <span>متابعة التعلم</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setShareCourseTarget(c)}
-                                    title="مشاركة الكورس"
-                                    aria-label="مشاركة الكورس"
-                                    className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 shrink-0 transition"
-                                  >
-                                    <Share2 className="w-4 h-4 text-[#2563EB] dark:text-sky-400" />
-                                  </button>
-                                </div>
+                              <div className="text-[11px] text-[#5C616B] dark:text-neutral-400 flex items-center gap-2 tabular-nums">
+                                <span>{normalizeSubjectBucket(c.subject || c.stage)}</span>
+                                <span aria-hidden="true">·</span>
+                                <span>{st.lessonsCount} درس</span>
+                                <span aria-hidden="true">·</span>
+                                <span className="text-[#0F766E] dark:text-[#2DD4BF] font-semibold">{st.progressPct}%</span>
                               </div>
                             </div>
-                          </article>
+                            <ChevronLeft className="w-4 h-4 text-[#8D929A] dark:text-neutral-500 group-hover:-translate-x-1 group-hover:text-[#0F766E] dark:group-hover:text-[#2DD4BF] transition-all shrink-0" />
+                          </button>
                         );
                       })}
                     </div>
-                  )}
-                </div>
 
-                {/* Upcoming Schedule & Deadlines */}
-                <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200/80 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
-                  <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-                    <h3 className="font-extrabold text-sm sm:text-base text-[#0B1F3A] dark:text-white flex items-center gap-2">
-                      <Calendar className="w-4 h-4 text-[#2563EB] dark:text-sky-400" />
-                      الجدول الزمني للامتحانات والواجبات
+                    <div className="pt-4 mt-auto border-t border-[#DDDBD4] dark:border-white/[0.09] flex items-center justify-between gap-3">
+                      <span className="text-xs text-[#5C616B] dark:text-neutral-400">
+                        اضغط على أي كورس للدخول مباشرة إلى المشغل
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveTab('courses');
+                          setCourseViewMode('catalog');
+                        }}
+                        className="text-xs font-bold text-[#0F766E] dark:text-[#2DD4BF] hover:underline whitespace-nowrap shrink-0"
+                      >
+                        الدليل الكامل
+                      </button>
+                    </div>
+                  </div>
+                </section>
+              ) : (
+                <section className="border border-dashed border-[#CFCEC8] dark:border-white/[0.15] rounded-lg p-12 text-center space-y-4">
+                  <BookOpen className="w-8 h-8 text-[#0F766E] dark:text-[#2DD4BF] mx-auto" />
+                  <h2 className="font-display text-xl font-bold">لم يتم نشر كورسات بعد</h2>
+                  <p className="text-xs text-[#5C616B] dark:text-neutral-400 max-w-md mx-auto">
+                    ابدأ بإنشاء أول كورس من داخل المنصة لإظهاره هنا مباشرة.
+                  </p>
+                  {canManageContent && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab('courses');
+                        setShowCreateCoursePanel(true);
+                      }}
+                      className="inline-flex items-center gap-2 rounded-md bg-[#0E1116] dark:bg-[#14B8A6] text-white dark:text-[#07110F] px-5 py-2.5 text-xs font-bold"
+                    >
+                      <Plus className="w-4 h-4" />
+                      إنشاء كورس جديد
+                    </button>
+                  )}
+                </section>
+              )}
+
+              {/* 3. Hairline Editorial Navigation Strip */}
+              <div className="border-y border-[#DDDBD4] dark:border-white/[0.08] py-3 flex items-center gap-6 overflow-x-auto">
+                {[
+                  { label: 'الحصص المباشرة والحضور', onClick: () => setActiveTab('live') },
+                  {
+                    label: canManageContent || user?.isTeacher ? 'الأوائل ومتابعة الطلاب' : 'لوحة الأوائل وتقرير ولي الأمر',
+                    onClick: () => setActiveTab('students'),
+                  },
+                  { label: 'الواجبات والتصحيح', onClick: () => setActiveTab('assignments') },
+                  { label: 'المكتبة المرجعية', onClick: () => setActiveTab('libraries') },
+                  { label: 'بوابة الامتحانات', onClick: onOpenExamSection },
+                ].map((link) => (
+                  <button
+                    key={link.label}
+                    type="button"
+                    onClick={link.onClick}
+                    className="text-xs sm:text-[13px] font-semibold text-[#4B515B] dark:text-neutral-300 hover:text-[#0F766E] dark:hover:text-[#2DD4BF] whitespace-nowrap shrink-0 transition-colors"
+                  >
+                    {link.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Live Class Broadcast Banner */}
+              <LiveClassDashboardBanner
+                user={user}
+                canManage={Boolean(canManageContent || user?.isTeacher)}
+                onOpenLiveTab={() => setActiveTab('live')}
+                onScheduleClick={() => {
+                  setActiveTab('live');
+                  setLiveCreateNonce((n) => n + 1);
+                }}
+                onNotify={(msg) => setStatusMsg(msg)}
+                onPointsUpdated={(points, level) => onUserStatsUpdate({ points, level })}
+              />
+
+              {/* 4. Criterion-Collection Flagship Courses Gallery */}
+              {dashboardCourses.length > 0 && (
+                <section className="space-y-6">
+                  <div className="flex items-end justify-between gap-4 border-b border-[#DDDBD4] dark:border-white/[0.08] pb-4">
+                    <div>
+                      <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0E1116] dark:text-white">
+                        المكتبة المنهجية الكاملة
+                      </h2>
+                      <p className="text-xs text-[#5C616B] dark:text-neutral-400 mt-1 tabular-nums">
+                        {courses.length} كورسات · {totalVideoLessons} درس فيديو متاح للمشاهدة الفورية
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab('courses');
+                        setCourseViewMode('catalog');
+                      }}
+                      className="text-xs font-bold text-[#0F766E] dark:text-[#2DD4BF] hover:underline flex items-center gap-1 whitespace-nowrap shrink-0"
+                    >
+                      <span>عرض الكل</span>
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 lg:gap-7">
+                    {dashboardCourses.slice(0, 4).map((c, idx) => {
+                      const st = getCourseStats(c);
+                      const fallbackCover = pickCourseFallbackCover(c);
+                      const cover = resolveMediaUrl(c.thumbnailUrl) || fallbackCover;
+                      const num = String(idx + 1).padStart(2, '0');
+                      return (
+                        <article
+                          key={c.id}
+                          className="group flex flex-col justify-between bg-[#FAFAF8] dark:bg-[#10141B] border border-[#E0DFDA] dark:border-white/[0.08] hover:border-[#0F766E] dark:hover:border-[#14B8A6] rounded-lg overflow-hidden transition-colors"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleOpenCourse(c)}
+                            className="relative aspect-[4/3] w-full overflow-hidden bg-[#0E1116] block text-right focus:outline-none"
+                          >
+                            <img
+                              key={cover}
+                              src={cover}
+                              alt={c.title}
+                              loading="lazy"
+                              referrerPolicy="no-referrer"
+                              onError={(e) => {
+                                if (e.currentTarget.dataset.fallbackApplied) return;
+                                e.currentTarget.dataset.fallbackApplied = '1';
+                                e.currentTarget.src = fallbackCover;
+                              }}
+                              className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+                            />
+                            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#090B0E]/75 via-transparent to-transparent" />
+                            <span className="font-mono-num absolute top-3 right-3 text-xs font-extrabold text-white/90 bg-[#090B0E]/65 px-2 py-0.5 rounded">
+                              {num}
+                            </span>
+                            <span className="absolute bottom-3 left-3 w-8 h-8 rounded-full bg-white text-[#0E1116] flex items-center justify-center transition-transform duration-200 group-hover:scale-105">
+                              <Play className="w-3.5 h-3.5 fill-current translate-x-[1px]" />
+                            </span>
+                          </button>
+
+                          <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                            <div className="space-y-1.5">
+                              <div className="text-[11px] font-medium text-[#5C616B] dark:text-neutral-400 flex items-center gap-1.5">
+                                <span>{normalizeSubjectBucket(c.subject || c.stage)}</span>
+                                <span aria-hidden="true" className="text-[#C89B3C]">·</span>
+                                <span className="tabular-nums">{st.lessonsCount} درس</span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenCourse(c)}
+                                className="text-right w-full focus:outline-none"
+                              >
+                                <h3 dir="auto" className="font-display text-[15px] font-bold text-[#0E1116] dark:text-white group-hover:text-[#0F766E] dark:group-hover:text-[#2DD4BF] transition-colors line-clamp-1 bidi-safe">
+                                  {c.title}
+                                </h3>
+                              </button>
+                            </div>
+
+                            <div className="space-y-3 pt-3 border-t border-[#E6E5E0] dark:border-white/[0.07]">
+                              <div className="space-y-1.5">
+                                <div className="flex items-center justify-between text-[11px] tabular-nums">
+                                  <span className="text-[#5C616B] dark:text-neutral-400">
+                                    مكتمل {st.doneCount} من {st.lessonsCount}
+                                  </span>
+                                  <span className="font-bold text-[#0F766E] dark:text-[#2DD4BF]">
+                                    {st.progressPct}%
+                                  </span>
+                                </div>
+                                <div className="h-[2px] w-full bg-[#E4E2DC] dark:bg-white/[0.1] overflow-hidden">
+                                  <div
+                                    className="h-full bg-[#0F766E] dark:bg-[#14B8A6] transition-all duration-300"
+                                    style={{ width: `${st.progressPct}%` }}
+                                  />
+                                </div>
+                              </div>
+
+                              <div className="flex items-center justify-between gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenCourse(c)}
+                                  className="flex-1 py-2 px-3 rounded-md bg-[#0E1116] dark:bg-white hover:bg-[#0F766E] dark:hover:bg-[#2DD4BF] text-white dark:text-[#090B0E] text-xs font-bold transition whitespace-nowrap"
+                                >
+                                  متابعة الدروس
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setShareCourseTarget(c)}
+                                  title="مشاركة الكورس"
+                                  aria-label="مشاركة الكورس"
+                                  className="p-2 rounded-md border border-[#DFDED8] dark:border-white/[0.12] hover:bg-[#ECEBE6] dark:hover:bg-white/[0.08] text-[#3A3F47] dark:text-neutral-200 shrink-0 transition"
+                                >
+                                  <Share2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+
+              {/* 5. Open-Canvas 3-Column Atelier Utility Band */}
+              <section className="border-t border-[#DDDBD4] dark:border-white/[0.09] pt-10 grid lg:grid-cols-12 gap-8 lg:gap-0 lg:divide-x lg:divide-x-reverse lg:divide-[#DDDBD4] dark:lg:divide-white/[0.08]">
+                {/* Column 1: Upcoming Schedule */}
+                <div className="lg:col-span-4 lg:pl-8 space-y-5">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-display text-base font-bold text-[#0E1116] dark:text-white">
+                      الجدول الزمني
                     </h3>
-                    <span className="font-mono-num text-xs font-bold text-slate-500 dark:text-slate-400">
+                    <span className="font-mono-num text-xs text-[#5C616B] dark:text-neutral-400">
                       {scheduleItems.length}
                     </span>
                   </div>
 
                   {scheduleItems.length === 0 ? (
-                    <div className="p-8 text-center space-y-2">
-                      <Calendar className="w-7 h-7 text-slate-400 mx-auto" />
-                      <div className="text-xs font-bold text-slate-700 dark:text-slate-300">لا توجد مهام أو امتحانات مجدولة حالياً</div>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        عند نشر امتحان أو واجب جديد سيظهر تلقائياً في جدولك هنا.
+                    <div className="py-8 border-t border-dashed border-[#D6D4CE] dark:border-white/[0.1] space-y-1.5">
+                      <div className="text-xs font-bold text-[#1D2128] dark:text-neutral-200">
+                        لا توجد امتحانات أو واجبات مجدولة حالياً
+                      </div>
+                      <p className="text-[12px] text-[#5C616B] dark:text-neutral-400 leading-relaxed">
+                        أي امتحان أو واجب جديد سيظهر هنا تلقائياً بترتيب زمني واضح.
                       </p>
                     </div>
                   ) : (
-                    <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {scheduleItems.map((item) => (
-                        <div
-                          key={item.id}
-                          className="px-5 py-3.5 hover:bg-slate-50/70 dark:hover:bg-[#081428]/50 transition-colors flex items-center justify-between gap-3"
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div
-                              className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                                item.kind === 'exam'
-                                  ? 'bg-blue-50 dark:bg-blue-950/70 text-[#2563EB] dark:text-sky-300'
-                                  : 'bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300'
-                              }`}
-                            >
-                              {item.kind === 'exam' ? <Calendar className="w-4 h-4" /> : <FileText className="w-4 h-4" />}
+                    <div className="divide-y divide-[#E4E2DC] dark:divide-white/[0.07] border-t border-[#E4E2DC] dark:border-white/[0.07]">
+                      {scheduleItems.slice(0, 5).map((item) => (
+                        <div key={item.id} className="py-3.5 flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <div dir="auto" className="font-bold text-xs sm:text-[13px] text-[#0E1116] dark:text-white truncate bidi-safe">
+                              {item.title}
                             </div>
-                            <div className="min-w-0">
-                              <div dir="auto" className="font-bold text-xs sm:text-sm text-[#0B1F3A] dark:text-white truncate bidi-safe">
-                                {item.title}
-                              </div>
-                              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                                {item.meta}
-                              </div>
+                            <div className="text-[11px] text-[#5C616B] dark:text-neutral-400 mt-0.5 truncate">
+                              {item.meta}
                             </div>
                           </div>
                           <button
                             type="button"
                             onClick={item.onAction}
-                            className="px-3.5 py-1.5 rounded-xl bg-[#0B1F3A] dark:bg-[#2563EB] hover:bg-blue-700 text-white text-[11px] font-bold whitespace-nowrap shrink-0 transition"
+                            className="px-3 py-1.5 rounded-md border border-[#D4D3CC] dark:border-white/[0.14] hover:border-[#0F766E] hover:text-[#0F766E] dark:hover:border-[#2DD4BF] dark:hover:text-[#2DD4BF] text-[11px] font-bold whitespace-nowrap shrink-0 transition"
                           >
                             {item.actionLabel}
                           </button>
@@ -2539,162 +2604,21 @@ export default function EducationSection({
                     </div>
                   )}
                 </div>
-              </div>
 
-              {/* Secondary 4-Col Column (Left in RTL): Smart AI Card + Motivation Card + Monthly Analytics Curve */}
-              <div className="lg:col-span-4 space-y-5">
-                {/* 1. Smart AI Study Companion Card */}
-                <div className="rounded-2xl bg-[#0B1F3A] text-white border border-[#1E3A5F] p-5 shadow-md space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-extrabold text-sm text-white flex items-center gap-2">
-                      <Sparkles className="w-4 h-4 text-sky-400" />
-                      <span>المساعد الذكي للمذاكرة</span>
-                    </h3>
-                    <span className="text-[11px] font-semibold text-sky-300">متاح دائماً</span>
-                  </div>
-
-                  <div className="flex items-center gap-3.5">
-                    <div className="flex-1 rounded-xl bg-white/10 border border-white/15 p-3.5 text-xs font-medium text-blue-50 leading-relaxed">
-                      اسألني عن أي قانون أو مسألة أو اطلب تلخيصاً فورياً لدرسك.
-                    </div>
-                    <img
-                      src={aiStudyCompanionImg}
-                      alt="المساعد الذكي"
-                      className="h-20 w-20 rounded-xl object-cover shrink-0 border border-white/20"
-                    />
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => onOpenAiWithContext('central', '')}
-                    className="w-full py-2.5 px-4 rounded-xl bg-[#2563EB] hover:bg-blue-500 text-white text-xs font-extrabold flex items-center justify-center gap-2 transition"
-                  >
-                    <MessageSquare className="w-4 h-4" />
-                    <span>بدء محادثة ذكية</span>
-                  </button>
-                </div>
-
-                {/* 2. Motivation Tier Card */}
-                <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-extrabold text-sm text-[#0B1F3A] dark:text-white flex items-center gap-2">
-                      <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
-                      <span>نظام التحفيز</span>
-                    </h3>
-                    <span className="text-xs font-extrabold font-mono-num text-amber-600 dark:text-amber-400">
-                      {user?.points || 0} نقطة
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="space-y-2 flex-1 min-w-0">
-                      <div className="text-xs font-bold text-[#0B1F3A] dark:text-slate-100">
-                        {motivationTier}
-                      </div>
-                      <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-gradient-to-l from-amber-400 to-amber-500 transition-all"
-                          style={{ width: `${motivationPct}%` }}
-                        />
-                      </div>
-                    </div>
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200/80 dark:border-amber-800/50 text-amber-500">
-                      <Award className="w-5 h-5" />
-                    </div>
-                  </div>
-                </div>
-
-                {/* 3. Monthly Activity Curve Card */}
-                <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-extrabold text-sm text-[#0B1F3A] dark:text-white flex items-center gap-2">
-                      <TrendingUp className="w-4 h-4 text-[#2563EB] dark:text-sky-400" />
-                      <span>إحصائياتك هذا الشهر</span>
-                    </h3>
-                    <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                      التقدم الأسبوعي
-                    </span>
-                  </div>
-
-                  {(() => {
-                    const maxV = Math.max(4, ...monthlyActivitySeries.map((m) => m.val));
-                    const w = 280;
-                    const h = 110;
-                    const padX = 24;
-                    const padY = 16;
-                    const stepX = (w - padX * 2) / (monthlyActivitySeries.length - 1);
-                    const coords = monthlyActivitySeries.map((m, idx) => ({
-                      x: padX + idx * stepX,
-                      y: h - padY - (m.val / maxV) * (h - padY * 2),
-                      ...m,
-                    }));
-                    const linePts = coords.map((p) => `${p.x},${p.y}`).join(' ');
-                    const areaPath = `M ${coords[0].x},${h - padY} L ${coords.map((p) => `${p.x},${p.y}`).join(' L ')} L ${coords[coords.length - 1].x},${h - padY} Z`;
-                    return (
-                      <svg viewBox={`0 0 ${w} ${h + 22}`} className="w-full h-36">
-                        <defs>
-                          <linearGradient id="studentMonthGrad" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="#2563EB" stopOpacity="0.28" />
-                            <stop offset="100%" stopColor="#2563EB" stopOpacity="0.02" />
-                          </linearGradient>
-                        </defs>
-                        {[0.33, 0.66, 1].map((r) => {
-                          const gy = h - padY - r * (h - padY * 2);
-                          return (
-                            <line
-                              key={r}
-                              x1={padX}
-                              y1={gy}
-                              x2={w - padX}
-                              y2={gy}
-                              stroke="currentColor"
-                              strokeOpacity="0.1"
-                              strokeDasharray="3 3"
-                            />
-                          );
-                        })}
-                        <path d={areaPath} fill="url(#studentMonthGrad)" />
-                        <polyline
-                          fill="none"
-                          stroke="#2563EB"
-                          strokeWidth="2.5"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          points={linePts}
-                        />
-                        {coords.map((p) => (
-                          <g key={p.label}>
-                            <circle cx={p.x} cy={p.y} r="4" fill="#2563EB" stroke="#FFFFFF" strokeWidth="2" />
-                            <text
-                              x={p.x}
-                              y={h + 14}
-                              textAnchor="middle"
-                              className="fill-slate-500 dark:fill-slate-400 text-[9px]"
-                            >
-                              {p.label}
-                            </text>
-                          </g>
-                        ))}
-                      </svg>
-                    );
-                  })()}
-                </div>
-
-                {/* 4. Daily Study Checklist Card */}
-                <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-3.5">
+                {/* Column 2: Daily Study Checklist */}
+                <div className="lg:col-span-4 lg:px-8 space-y-5">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-extrabold text-sm text-[#0B1F3A] dark:text-white flex items-center gap-2">
-                      <ListChecks className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                      <span>مهام المذاكرة اليومية</span>
+                    <h3 className="font-display text-base font-bold text-[#0E1116] dark:text-white">
+                      مهام المذاكرة اليومية
                     </h3>
-                    <span className="font-mono-num text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                    <span className="font-mono-num text-xs font-bold text-[#0F766E] dark:text-[#2DD4BF]">
                       {studyPlannerMetrics.doneTasks}/{dailyTasks.length}
                     </span>
                   </div>
 
-                  <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                  <div className="h-[2px] w-full bg-[#E4E2DC] dark:bg-white/[0.1] overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-gradient-to-l from-emerald-500 to-teal-400 transition-all"
+                      className="h-full bg-[#0F766E] dark:bg-[#14B8A6] transition-all"
                       style={{ width: `${studyPlannerMetrics.tasksPct}%` }}
                     />
                   </div>
@@ -2716,28 +2640,25 @@ export default function EducationSection({
                       type="text"
                       value={newTaskInput}
                       onChange={(e) => setNewTaskInput(e.target.value)}
-                      placeholder="أضف هدفاً للمذاكرة اليوم..."
-                      className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081428] text-xs text-[#0B1F3A] dark:text-slate-100 focus:outline-none focus:border-[#2563EB]"
+                      placeholder="أضف هدفاً لمذاكرة اليوم..."
+                      className="flex-1 min-w-0 px-3 py-2 rounded-md border border-[#DFDED8] dark:border-white/[0.12] bg-white dark:bg-[#10141B] text-xs text-[#0E1116] dark:text-neutral-100 focus:outline-none focus:border-[#0F766E] dark:focus:border-[#14B8A6]"
                     />
                     <button
                       type="submit"
-                      className="px-3 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-bold shrink-0 transition"
+                      className="px-3.5 py-2 rounded-md bg-[#0E1116] dark:bg-[#14B8A6] hover:bg-[#0F766E] dark:hover:bg-[#2DD4BF] text-white dark:text-[#07110F] text-xs font-bold shrink-0 transition"
                     >
                       إضافة
                     </button>
                   </form>
 
-                  <div className="space-y-2 max-h-52 overflow-y-auto pr-0.5">
+                  <div className="divide-y divide-[#E4E2DC] dark:divide-white/[0.07] max-h-56 overflow-y-auto">
                     {dailyTasks.length === 0 ? (
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center py-2">
-                        لا توجد مهام حالياً، أضف مهمتك الأولى للبدء.
+                      <p className="text-xs text-[#5C616B] dark:text-neutral-400 py-4">
+                        لا توجد مهام مسجلة حالياً.
                       </p>
                     ) : (
                       dailyTasks.map((task) => (
-                        <div
-                          key={task.id}
-                          className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-[#081428] border border-slate-200/70 dark:border-slate-800"
-                        >
+                        <div key={task.id} className="flex items-center justify-between gap-2 py-2.5">
                           <button
                             type="button"
                             onClick={() =>
@@ -2745,21 +2666,21 @@ export default function EducationSection({
                                 prev.map((t) => (t.id === task.id ? { ...t, done: !t.done } : t))
                               )
                             }
-                            className="flex items-center gap-2 text-right flex-1 min-w-0"
+                            className="flex items-center gap-2.5 text-right flex-1 min-w-0"
                           >
                             <CheckCircle2
                               className={`w-4 h-4 shrink-0 transition ${
                                 task.done
-                                  ? 'text-emerald-600 dark:text-emerald-400'
-                                  : 'text-slate-300 dark:text-slate-600'
+                                  ? 'text-[#0F766E] dark:text-[#2DD4BF]'
+                                  : 'text-[#C4C3BC] dark:text-neutral-600'
                               }`}
                             />
                             <span
                               dir="auto"
                               className={`text-xs truncate bidi-safe ${
                                 task.done
-                                  ? 'line-through text-slate-400 dark:text-slate-500'
-                                  : 'font-semibold text-[#0B1F3A] dark:text-slate-100'
+                                  ? 'line-through text-[#8D929A] dark:text-neutral-500'
+                                  : 'font-medium text-[#0E1116] dark:text-neutral-100'
                               }`}
                             >
                               {task.text}
@@ -2770,7 +2691,7 @@ export default function EducationSection({
                             onClick={() =>
                               setDailyTasks((prev) => prev.filter((t) => t.id !== task.id))
                             }
-                            className="p-1 text-slate-400 hover:text-rose-500 transition shrink-0"
+                            className="p-1 text-[#8D929A] hover:text-rose-600 transition shrink-0"
                             title="حذف المهمة"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -2780,181 +2701,190 @@ export default function EducationSection({
                     )}
                   </div>
                 </div>
-              </div>
-            </div>
 
-            {/* Staff / Teacher Analytics Command Panel (Preserved & Styled Consistently) */}
-            {(canManageContent || user?.isTeacher) && (
-              <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200/80 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
-                <div className="p-5 sm:px-6 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800">
-                  <div>
-                    <h3 className="font-extrabold text-base text-[#0B1F3A] dark:text-white">مركز قيادة المدرس والمشرف</h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">إجراءات عاجلة وإدارة سريعة للكورسات والدروس والامتحانات</p>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
+                {/* Column 3: Obsidian AI Study Monolith + Weekly Rhythm */}
+                <div className="lg:col-span-4 lg:pr-8 space-y-6">
+                  <div className="rounded-lg bg-[#0E1116] text-white p-5 space-y-4 border border-white/[0.08]">
+                    <div className="flex items-center gap-4">
+                      <img
+                        src={atelierStudyMonolithImg}
+                        alt="المساعد الذكي للمذاكرة"
+                        className="h-16 w-16 rounded-md object-cover shrink-0 border border-white/10"
+                      />
+                      <div className="space-y-1 min-w-0">
+                        <h3 className="font-display text-sm font-bold text-white">
+                          المساعد الذكي للمذاكرة
+                        </h3>
+                        <p className="text-[11px] text-neutral-400 leading-relaxed">
+                          اطلب تلخيصاً لأي درس أو شرح قانون أو حل تمرين فوراً.
+                        </p>
+                      </div>
+                    </div>
                     <button
                       type="button"
-                      onClick={() => {
-                        setActiveTab('courses');
-                        setCourseViewMode('catalog');
-                        setShowCreateCoursePanel(true);
-                      }}
-                      className="px-3.5 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
+                      onClick={() => onOpenAiWithContext('central', '')}
+                      className="w-full py-2.5 px-4 rounded-md bg-[#14B8A6] hover:bg-[#2DD4BF] text-[#07110F] text-xs font-extrabold flex items-center justify-center gap-2 transition"
                     >
-                      <Plus className="w-3.5 h-3.5" />
-                      إنشاء كورس
+                      <MessageSquare className="w-4 h-4" />
+                      <span>بدء جلسة مذاكرة</span>
                     </button>
-                    {courses[0] && (
+                  </div>
+
+                  {/* Minimalist Weekly Activity Curve */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-display font-bold text-[#0E1116] dark:text-white">
+                        وتيرة التقدم الأسبوعي
+                      </span>
+                      <span className="font-mono-num text-[11px] text-[#C89B3C] font-bold">
+                        {user?.points || 0} نقطة · {motivationTier.replace('أنت في ', '')}
+                      </span>
+                    </div>
+                    {(() => {
+                      const maxV = Math.max(4, ...monthlyActivitySeries.map((m) => m.val));
+                      const w = 280;
+                      const h = 88;
+                      const padX = 20;
+                      const padY = 12;
+                      const stepX = (w - padX * 2) / (monthlyActivitySeries.length - 1);
+                      const coords = monthlyActivitySeries.map((m, idx) => ({
+                        x: padX + idx * stepX,
+                        y: h - padY - (m.val / maxV) * (h - padY * 2),
+                        ...m,
+                      }));
+                      const linePts = coords.map((p) => `${p.x},${p.y}`).join(' ');
+                      const areaPath = `M ${coords[0].x},${h - padY} L ${coords.map((p) => `${p.x},${p.y}`).join(' L ')} L ${coords[coords.length - 1].x},${h - padY} Z`;
+                      return (
+                        <svg viewBox={`0 0 ${w} ${h + 20}`} className="w-full h-28">
+                          <defs>
+                            <linearGradient id="atelierTealGrad" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="0%" stopColor="#0F766E" stopOpacity="0.28" />
+                              <stop offset="100%" stopColor="#0F766E" stopOpacity="0.01" />
+                            </linearGradient>
+                          </defs>
+                          <path d={areaPath} fill="url(#atelierTealGrad)" />
+                          <polyline
+                            fill="none"
+                            stroke="#0F766E"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            points={linePts}
+                          />
+                          {coords.map((p) => (
+                            <g key={p.label}>
+                              <circle cx={p.x} cy={p.y} r="3.5" fill="#14B8A6" stroke="#0E1116" strokeWidth="1.5" />
+                              <text
+                                x={p.x}
+                                y={h + 13}
+                                textAnchor="middle"
+                                className="fill-[#5C616B] dark:fill-neutral-400 text-[9px]"
+                              >
+                                {p.label}
+                              </text>
+                            </g>
+                          ))}
+                        </svg>
+                      );
+                    })()}
+                  </div>
+                </div>
+              </section>
+
+              {/* Staff / Teacher Analytics Command Band (Restyled cleanly in Bone/Obsidian) */}
+              {(canManageContent || user?.isTeacher) && (
+                <section className="border border-[#DDDBD4] dark:border-white/[0.09] bg-[#FAFAF8] dark:bg-[#10141B] rounded-lg overflow-hidden">
+                  <div className="p-5 sm:px-6 flex flex-wrap items-center justify-between gap-4 border-b border-[#E4E2DC] dark:border-white/[0.07]">
+                    <div>
+                      <h3 className="font-display font-bold text-base text-[#0E1116] dark:text-white">
+                        لوحة إدارة المدرس والمشرف
+                      </h3>
+                      <p className="text-xs text-[#5C616B] dark:text-neutral-400 mt-0.5">
+                        إدارة الكورسات والدروس والامتحانات من داخل المنصة مباشرة
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
-                        onClick={() => openCourseStudio(courses[0])}
-                        className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap"
+                        onClick={() => {
+                          setActiveTab('courses');
+                          setCourseViewMode('catalog');
+                          setShowCreateCoursePanel(true);
+                        }}
+                        className="px-3.5 py-2 rounded-md bg-[#0E1116] dark:bg-[#14B8A6] hover:bg-[#0F766E] dark:hover:bg-[#2DD4BF] text-white dark:text-[#07110F] text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition"
                       >
-                        <Edit3 className="w-3.5 h-3.5" />
-                        تعديل أحدث كورس
+                        <Plus className="w-3.5 h-3.5" />
+                        إنشاء كورس
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={onOpenExamSection}
-                      className="px-3.5 py-2 rounded-xl bg-[#0B1F3A] dark:bg-slate-800 hover:bg-blue-900 text-white text-xs font-bold whitespace-nowrap"
-                    >
-                      بوابة الامتحانات والتصحيح اليدوي
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('assignments')}
-                      className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-[#0B1F3A] dark:text-slate-100 text-xs font-bold whitespace-nowrap hover:bg-slate-50 dark:hover:bg-slate-800"
-                    >
-                      مراجعة التسليمات ({teacherAnalytics.pendingSubmissions})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveTab('live');
-                        setLiveCreateNonce((n) => n + 1);
-                      }}
-                      className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
-                    >
-                      <Radio className="w-3.5 h-3.5" />
-                      جدولة حصة مباشرة
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('students')}
-                      className="px-3.5 py-2 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
-                    >
-                      <Users className="w-3.5 h-3.5" />
-                      متابعة الطلاب وتقارير أولياء الأمور
-                    </button>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 divide-x divide-x-reverse divide-slate-100 dark:divide-slate-800 border-b border-slate-100 dark:border-slate-800">
-                  <div className="p-4 sm:px-6">
-                    <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">إجمالي الكورسات</div>
-                    <div className="text-xl font-extrabold font-mono-num text-[#0B1F3A] dark:text-white mt-0.5">{courses.length}</div>
-                  </div>
-                  <div className="p-4 sm:px-6">
-                    <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">إجمالي الطلاب المسجلين</div>
-                    <div className="text-xl font-extrabold font-mono-num text-[#2563EB] dark:text-sky-400 mt-0.5">{teacherAnalytics.totalStudents}</div>
-                  </div>
-                  <div className="p-4 sm:px-6">
-                    <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">واجبات بانتظار التصحيح</div>
-                    <div className="text-xl font-extrabold font-mono-num text-amber-600 dark:text-amber-400 mt-0.5">{teacherAnalytics.pendingSubmissions}</div>
-                  </div>
-                  <div className="p-4 sm:px-6">
-                    <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">الاختبارات المنشورة</div>
-                    <div className="text-xl font-extrabold font-mono-num text-emerald-700 dark:text-emerald-400 mt-0.5">{exams.length}</div>
-                  </div>
-                </div>
-
-                <div className="p-5 sm:px-6 space-y-3">
-                  <div className="flex items-center justify-between text-xs font-bold">
-                    <span className="text-[#0B1F3A] dark:text-white">أداء الكورسات (الدروس والمسجلون)</span>
-                    <span className="text-slate-500 dark:text-slate-400">بيانات حية</span>
-                  </div>
-                  {teacherAnalytics.courseSeries.length === 0 ? (
-                    <div className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
-                      أضف أول كورس لعرض منحنى الأداء هنا تلقائياً.
+                      {courses[0] && (
+                        <button
+                          type="button"
+                          onClick={() => openCourseStudio(courses[0])}
+                          className="px-3.5 py-2 rounded-md border border-[#C89B3C]/60 bg-[#FFFBF0] dark:bg-[#C89B3C]/12 text-[#8C6818] dark:text-[#F2D57E] text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          تعديل أحدث كورس
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={onOpenExamSection}
+                        className="px-3.5 py-2 rounded-md border border-[#DFDED8] dark:border-white/[0.12] hover:bg-[#ECEBE6] dark:hover:bg-white/[0.06] text-xs font-bold whitespace-nowrap transition"
+                      >
+                        الامتحانات والتصحيح
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('assignments')}
+                        className="px-3.5 py-2 rounded-md border border-[#DFDED8] dark:border-white/[0.12] hover:bg-[#ECEBE6] dark:hover:bg-white/[0.06] text-xs font-bold whitespace-nowrap transition"
+                      >
+                        التسليمات ({teacherAnalytics.pendingSubmissions})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveTab('live');
+                          setLiveCreateNonce((n) => n + 1);
+                        }}
+                        className="px-3.5 py-2 rounded-md bg-rose-700 hover:bg-rose-600 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition"
+                      >
+                        <Radio className="w-3.5 h-3.5" />
+                        جدولة حصة
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('students')}
+                        className="px-3.5 py-2 rounded-md border border-[#0F766E]/35 dark:border-[#14B8A6]/35 bg-[#E6F4F1] dark:bg-[#14B8A6]/12 text-[#0F766E] dark:text-[#2DD4BF] text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition"
+                      >
+                        <Users className="w-3.5 h-3.5" />
+                        متابعة الطلاب
+                      </button>
                     </div>
-                  ) : (
-                    <div className="w-full overflow-x-auto">
-                      {(() => {
-                        const pts = teacherAnalytics.courseSeries;
-                        const maxVal = Math.max(4, ...pts.map((p) => Math.max(p.students, p.lessons)));
-                        const w = 520;
-                        const h = 150;
-                        const padX = 36;
-                        const padY = 20;
-                        const stepX = pts.length > 1 ? (w - padX * 2) / (pts.length - 1) : 0;
-                        const coords = pts.map((p, idx) => {
-                          const x = pts.length === 1 ? w / 2 : padX + idx * stepX;
-                          const y = h - padY - ((Math.max(p.students, p.lessons) / maxVal) * (h - padY * 2));
-                          return { x, y, ...p };
-                        });
-                        const polyPoints = coords.map((c) => `${c.x},${c.y}`).join(' ');
-                        const areaPath =
-                          coords.length > 1
-                            ? `M ${coords[0].x},${h - padY} L ${coords.map((c) => `${c.x},${c.y}`).join(' L ')} L ${coords[coords.length - 1].x},${h - padY} Z`
-                            : '';
-                        return (
-                          <svg viewBox={`0 0 ${w} ${h + 24}`} className="w-full min-w-[360px] h-44">
-                            <defs>
-                              <linearGradient id="teacherAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0%" stopColor="#2563EB" stopOpacity="0.32" />
-                                <stop offset="100%" stopColor="#2563EB" stopOpacity="0.02" />
-                              </linearGradient>
-                            </defs>
-                            {[0.25, 0.5, 0.75, 1].map((r) => {
-                              const gy = h - padY - r * (h - padY * 2);
-                              return (
-                                <line
-                                  key={r}
-                                  x1={padX}
-                                  y1={gy}
-                                  x2={w - padX}
-                                  y2={gy}
-                                  stroke="currentColor"
-                                  strokeOpacity="0.12"
-                                  strokeDasharray="3 3"
-                                />
-                              );
-                            })}
-                            {areaPath && <path d={areaPath} fill="url(#teacherAreaGrad)" />}
-                            {coords.length > 1 && (
-                              <polyline
-                                fill="none"
-                                stroke="#2563EB"
-                                strokeWidth="2.5"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                points={polyPoints}
-                              />
-                            )}
-                            {coords.map((c) => (
-                              <g key={c.id}>
-                                <circle cx={c.x} cy={c.y} r="4.5" fill="#2563EB" stroke="#FFFFFF" strokeWidth="2" />
-                                <text
-                                  x={c.x}
-                                  y={h + 14}
-                                  textAnchor="middle"
-                                  className="fill-slate-500 dark:fill-slate-400 text-[10px]"
-                                >
-                                  {c.label}
-                                </text>
-                              </g>
-                            ))}
-                          </svg>
-                        );
-                      })()}
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 divide-x divide-x-reverse divide-[#E4E2DC] dark:divide-white/[0.07]">
+                    <div className="p-4 sm:px-6">
+                      <div className="text-[11px] font-medium text-[#5C616B] dark:text-neutral-400">إجمالي الكورسات</div>
+                      <div className="text-xl font-extrabold font-mono-num text-[#0E1116] dark:text-white mt-0.5">{courses.length}</div>
                     </div>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+                    <div className="p-4 sm:px-6">
+                      <div className="text-[11px] font-medium text-[#5C616B] dark:text-neutral-400">الطلاب المسجلون</div>
+                      <div className="text-xl font-extrabold font-mono-num text-[#0F766E] dark:text-[#2DD4BF] mt-0.5">{teacherAnalytics.totalStudents}</div>
+                    </div>
+                    <div className="p-4 sm:px-6">
+                      <div className="text-[11px] font-medium text-[#5C616B] dark:text-neutral-400">واجبات بانتظار التصحيح</div>
+                      <div className="text-xl font-extrabold font-mono-num text-[#B45309] dark:text-[#E5B95C] mt-0.5">{teacherAnalytics.pendingSubmissions}</div>
+                    </div>
+                    <div className="p-4 sm:px-6">
+                      <div className="text-[11px] font-medium text-[#5C616B] dark:text-neutral-400">الاختبارات المنشورة</div>
+                      <div className="text-xl font-extrabold font-mono-num text-[#0E1116] dark:text-white mt-0.5">{exams.length}</div>
+                    </div>
+                  </div>
+                </section>
+              )}
+            </div>
+          );
+        })()}
 
         {/* TAB 1: CLEAN EDITORIAL LMS COURSES SYSTEM */}
         {activeTab === 'courses' && (
@@ -2970,16 +2900,16 @@ export default function EducationSection({
                   if (!resumeCourse) return null;
                   const rStats = getCourseStats(resumeCourse);
                   return (
-                    <div className="rounded-2xl bg-[#0B1F3A] text-white p-4 sm:px-6 flex flex-wrap items-center justify-between gap-4 border border-slate-800/60">
-                      <div className="min-w-0 space-y-1 flex-1">
-                        <div className="text-[11px] font-semibold text-sky-300">
+                    <div className="rounded-lg bg-[#0E1116] text-white p-5 sm:px-6 flex flex-wrap items-center justify-between gap-4 border border-white/[0.08]">
+                      <div className="min-w-0 space-y-1.5 flex-1">
+                        <div className="text-[11px] font-medium text-[#2DD4BF]">
                           أكمل من حيث توقفت · {normalizeSubjectBucket(resumeCourse.subject || resumeCourse.stage)}
                         </div>
-                        <h3 dir="auto" className="text-base font-extrabold truncate bidi-safe">{resumeCourse.title}</h3>
-                        <div className="flex items-center gap-3 text-xs text-slate-300 tabular-nums">
+                        <h3 dir="auto" className="font-display text-base sm:text-lg font-bold truncate bidi-safe">{resumeCourse.title}</h3>
+                        <div className="flex items-center gap-3 text-xs text-neutral-300 tabular-nums">
                           <span>{rStats.doneCount} من {rStats.lessonsCount} درس</span>
-                          <div className="w-28 h-1.5 rounded-full bg-white/20 overflow-hidden">
-                            <div className="h-full bg-sky-400 rounded-full" style={{ width: `${rStats.progressPct}%` }} />
+                          <div className="w-28 h-[2px] bg-white/20 overflow-hidden">
+                            <div className="h-full bg-[#14B8A6]" style={{ width: `${rStats.progressPct}%` }} />
                           </div>
                           <span className="font-bold text-white">{rStats.progressPct}%</span>
                         </div>
@@ -2987,7 +2917,7 @@ export default function EducationSection({
                       <button
                         type="button"
                         onClick={() => handleOpenCourse(resumeCourse)}
-                        className="px-4 py-2 rounded-xl bg-white hover:bg-slate-100 text-[#0B1F3A] text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition"
+                        className="px-5 py-2.5 rounded-md bg-white hover:bg-[#E6F4F1] text-[#0E1116] text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition"
                       >
                         <Play className="w-3.5 h-3.5 fill-current" />
                         متابعة الآن
@@ -2996,15 +2926,15 @@ export default function EducationSection({
                   );
                 })()}
 
-                {/* Clean 2-Tier Catalog Header & Filter Surface */}
-                <div className="bg-white dark:bg-[#0C1930] border border-slate-200/80 dark:border-slate-800/90 rounded-2xl p-4 sm:p-6 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
+                {/* Clean 2-Tier Architectural Catalog Header */}
+                <div className="border-b border-[#DDDBD4] dark:border-white/[0.09] pb-6 space-y-5">
+                  <div className="flex flex-wrap items-end justify-between gap-4">
                     <div>
-                      <h2 className="font-extrabold text-lg sm:text-xl text-[#0B1F3A] dark:text-white tracking-tight">
+                      <h2 className="font-display font-extrabold text-2xl sm:text-3xl text-[#0E1116] dark:text-white tracking-tight">
                         دليل الكورسات والدروس
                       </h2>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
-                        {visibleCourses.length} كورس · {allSubjectNames.length} مادة دراسية · {courses.reduce((s, c) => s + getCourseStats(c).lessonsCount, 0)} درس متاح
+                      <p className="text-xs text-[#5C616B] dark:text-neutral-400 mt-1.5 tabular-nums">
+                        {visibleCourses.length} كورس · {allSubjectNames.length} مادة دراسية · {courses.reduce((s, c) => s + getCourseStats(c).lessonsCount, 0)} درس فيديو متاح
                       </p>
                     </div>
 
@@ -3514,14 +3444,14 @@ export default function EducationSection({
                             setDraggingCourseId(null);
                             setDragOverCourseId(null);
                           }}
-                          className={`group bg-white dark:bg-[#0D1E3A] border rounded-2xl overflow-hidden shadow-xs transition-all ${
+                          className={`group bg-[#FAFAF8] dark:bg-[#10141B] border rounded-lg overflow-hidden transition-colors ${
                             isReorderingCourses
                               ? isDragOver
-                                ? 'border-[#2563EB] ring-2 ring-[#2563EB]/40 scale-[1.01]'
+                                ? 'border-[#0F766E] dark:border-[#14B8A6] ring-2 ring-[#0F766E]/35 scale-[1.01]'
                                 : isDragged
-                                  ? 'opacity-50 border-blue-400 border-dashed'
-                                  : 'border-blue-200 dark:border-blue-800/80 cursor-grab active:cursor-grabbing'
-                              : 'border-slate-200/90 dark:border-slate-800 hover:border-[#2563EB] dark:hover:border-sky-400 hover:shadow-xl'
+                                  ? 'opacity-50 border-[#0F766E] border-dashed'
+                                  : 'border-[#CFCEC8] dark:border-white/[0.15] cursor-grab active:cursor-grabbing'
+                              : 'border-[#E0DFDA] dark:border-white/[0.08] hover:border-[#0F766E] dark:hover:border-[#14B8A6]'
                           } ${
                             courseListLayout === 'list' ? 'flex flex-col sm:flex-row items-stretch' : 'flex flex-col justify-between'
                           }`}

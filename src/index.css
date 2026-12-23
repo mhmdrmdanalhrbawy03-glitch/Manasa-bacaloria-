@@ -4,15 +4,15 @@
 /* Semantic Platform Accent Theme Tokens */
 :root,
 :root[data-accent="royal"] {
-  --manara-accent: #1D4ED8;
-  --manara-accent-hover: #1E40AF;
-  --manara-accent-soft: #EFF6FF;
-  --manara-accent-glow: rgba(29, 78, 216, 0.2);
-  --manara-gold: #C9A227;
-  --manara-surface-light: #F6F8FB;
-  --manara-surface-dark: #07101F;
-  --manara-sidebar: #091529;
-  --manara-ring: rgba(29, 78, 216, 0.4);
+  --manara-accent: #0F766E;
+  --manara-accent-hover: #0D5E58;
+  --manara-accent-soft: #E6F4F1;
+  --manara-accent-glow: rgba(15, 118, 110, 0.22);
+  --manara-gold: #C89B3C;
+  --manara-surface-light: #F5F5F2;
+  --manara-surface-dark: #090B0E;
+  --manara-sidebar: #0C0F14;
+  --manara-ring: rgba(15, 118, 110, 0.42);
 }
 
 :root[data-accent="emerald"] {
@@ -53,7 +53,7 @@
 
 @layer base {
   html {
-    font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+    font-family: 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
     scroll-behavior: smooth;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -87,6 +87,7 @@
   }
 
   h1, h2, h3 {
+    font-family: 'Alexandria', 'IBM Plex Sans Arabic', sans-serif;
     text-wrap: balance;
   }
 
@@ -123,10 +124,29 @@ video::cue {
   letter-spacing: 0 !important;
 }
 
+.font-display {
+  font-family: 'Alexandria', 'IBM Plex Sans Arabic', sans-serif;
+  letter-spacing: 0 !important;
+}
+
 .font-mono-num {
-  font-family: 'Cairo', system-ui, sans-serif;
+  font-family: 'Alexandria', 'IBM Plex Mono', sans-serif;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0 !important;
+}
+
+.atelier-grid-bg {
+  background-image:
+    linear-gradient(to left, rgba(14, 17, 22, 0.032) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(14, 17, 22, 0.032) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
+.dark .atelier-grid-bg {
+  background-image:
+    linear-gradient(to left, rgba(255, 255, 255, 0.028) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.028) 1px, transparent 1px);
+  background-size: 64px 64px;
 }
 
 .font-code-ltr {

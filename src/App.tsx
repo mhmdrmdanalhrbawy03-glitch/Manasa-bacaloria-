@@ -397,7 +397,10 @@ export default function App() {
 
   // Font sync from OWNER config
   useEffect(() => {
-    const family = platformConfig.theme.fontFamily === 'Amiri' ? "'Amiri', serif" : "'Cairo', sans-serif";
+    const family =
+      platformConfig.theme.fontFamily === 'Amiri'
+        ? "'Amiri', serif"
+        : "'IBM Plex Sans Arabic', 'Cairo', sans-serif";
     document.body.style.fontFamily = family;
   }, [platformConfig.theme.fontFamily]);
 
@@ -866,29 +869,29 @@ export default function App() {
   const sectionShellClass: Record<MainSectionKey, string> = darkMode
     ? {
         quran: 'bg-[#042419] text-[#FAF6EC]',
-        education: 'bg-[var(--manara-surface-dark)] text-slate-100',
-        games: 'bg-[var(--manara-surface-dark)] text-slate-100',
-        files: 'bg-[var(--manara-surface-dark)] text-slate-100',
+        education: 'bg-[#090B0E] text-[#F4F5F7]',
+        games: 'bg-[#090B0E] text-[#F4F5F7]',
+        files: 'bg-[#090B0E] text-[#F4F5F7]',
       }
     : {
         quran: 'bg-[#F7F3E9] text-[#0B2E1E]',
-        education: 'bg-[var(--manara-surface-light)] text-[#0B1F3A]',
-        games: 'bg-[var(--manara-surface-light)] text-[#0B1F3A]',
-        files: 'bg-[var(--manara-surface-light)] text-[#0B1F3A]',
+        education: 'bg-[#F5F5F2] text-[#0E1116]',
+        games: 'bg-[#F5F5F2] text-[#0E1116]',
+        files: 'bg-[#F5F5F2] text-[#0E1116]',
       };
 
   const sectionHeaderAccent: Record<MainSectionKey, string> = darkMode
     ? {
         quran: 'border-[#D4AF37]/20 bg-[#052B1E]/95 text-[#FAF6EC]',
-        education: 'border-slate-800/90 bg-[#0A172D]/95 text-slate-100',
-        games: 'border-slate-800/90 bg-[#0A172D]/95 text-slate-100',
-        files: 'border-slate-800/90 bg-[#0A172D]/95 text-slate-100',
+        education: 'border-white/[0.07] bg-[#090B0E]/92 backdrop-blur-md text-[#F4F5F7]',
+        games: 'border-white/[0.07] bg-[#090B0E]/92 backdrop-blur-md text-[#F4F5F7]',
+        files: 'border-white/[0.07] bg-[#090B0E]/92 backdrop-blur-md text-[#F4F5F7]',
       }
     : {
         quran: 'border-[#D4AF37]/25 bg-white/95 text-[#0B2E1E]',
-        education: 'border-slate-200/80 bg-white/95 text-[#0B1F3A]',
-        games: 'border-slate-200/80 bg-white/95 text-[#0B1F3A]',
-        files: 'border-slate-200/80 bg-white/95 text-[#0B1F3A]',
+        education: 'border-[#E0DFDA] bg-[#F5F5F2]/92 backdrop-blur-md text-[#0E1116]',
+        games: 'border-[#E0DFDA] bg-[#F5F5F2]/92 backdrop-blur-md text-[#0E1116]',
+        files: 'border-[#E0DFDA] bg-[#F5F5F2]/92 backdrop-blur-md text-[#0E1116]',
       };
 
   const isLightEdu = !darkMode;
@@ -1062,16 +1065,16 @@ export default function App() {
             </div>
           )}
 
-          {/* Clean Top Header Bar */}
-          <header className={`sticky top-0 z-30 h-[68px] border-b transition-colors ${sectionHeaderAccent[activeSection]}`}>
-            <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-4 sm:gap-8 px-4 sm:px-6 lg:px-8">
-              {/* Right Zone (Start in RTL): Mobile Menu + Clean Search Input Trigger */}
+          {/* Minimal Architectural Header Bar */}
+          <header className={`sticky top-0 z-30 h-[64px] border-b transition-colors ${sectionHeaderAccent[activeSection]}`}>
+            <div className="mx-auto flex h-full max-w-[1480px] items-center justify-between gap-4 sm:gap-8 px-4 sm:px-6 lg:px-10">
+              {/* Right Zone (Start in RTL): Mobile Menu + Razor Search Trigger */}
               <div className="flex items-center gap-3 flex-1 min-w-0">
                 <button
                   type="button"
                   onClick={() => setMobileDrawerOpen(true)}
-                  className={`lg:hidden flex h-9 w-9 items-center justify-center rounded-xl transition shrink-0 ${
-                    isLightEdu ? 'text-slate-700 hover:bg-slate-100' : 'text-slate-200 hover:bg-white/10'
+                  className={`lg:hidden flex h-9 w-9 items-center justify-center rounded-md transition shrink-0 ${
+                    isLightEdu ? 'text-[#0E1116] hover:bg-[#E7E6E1]' : 'text-neutral-200 hover:bg-white/10'
                   }`}
                   aria-label="فتح القائمة الجانبية"
                 >
@@ -1081,19 +1084,19 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setSearchOpen(true)}
-                  className={`hidden sm:flex items-center justify-between gap-3 w-full max-w-md h-10 rounded-xl border px-3.5 text-[13px] transition-colors ${
+                  className={`hidden sm:flex items-center justify-between gap-3 w-full max-w-md h-9 rounded-md border px-3 text-[13px] transition-colors ${
                     isLightEdu
-                      ? 'border-slate-200/90 bg-slate-50/90 text-slate-500 hover:border-slate-300 hover:bg-slate-100/80 hover:text-slate-700'
-                      : 'border-white/[0.08] bg-white/[0.05] text-slate-300 hover:border-white/[0.16] hover:bg-white/[0.08] hover:text-white'
+                      ? 'border-[#DFDED8] bg-white text-[#5C616B] hover:border-[#BFC0BA] hover:text-[#0E1116]'
+                      : 'border-white/[0.08] bg-white/[0.04] text-neutral-300 hover:border-white/[0.18] hover:text-white'
                   }`}
                   title="البحث الشامل (Ctrl+K)"
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
-                    <Search className="h-4 w-4 shrink-0 opacity-65" />
-                    <span className="truncate font-medium">ابحث عن كورس أو درس أو مدرس...</span>
+                    <Search className="h-3.5 w-3.5 shrink-0 opacity-65" />
+                    <span className="truncate font-medium">ابحث عن كورس أو درس أو امتحان...</span>
                   </span>
-                  <kbd className={`font-code-ltr hidden md:inline-block rounded-md px-1.5 py-0.5 text-[10px] font-medium shrink-0 ${
-                    isLightEdu ? 'bg-white border border-slate-200 text-slate-500' : 'bg-white/10 text-slate-300'
+                  <kbd className={`font-code-ltr hidden md:inline-block rounded px-1.5 py-0.5 text-[10px] font-medium shrink-0 ${
+                    isLightEdu ? 'bg-[#F1F1ED] text-[#5C616B]' : 'bg-white/10 text-neutral-300'
                   }`}>
                     ⌘K
                   </kbd>
@@ -1122,32 +1125,32 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => handleOpenAi('central', '')}
-                    className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors shrink-0 ${
+                    className={`flex h-9 w-9 items-center justify-center rounded-md border transition-colors shrink-0 ${
                       isLightEdu
-                        ? 'bg-[#EAF2FF] text-[#2563EB] hover:bg-[#DCE9FF]'
-                        : 'bg-sky-500/15 text-sky-300 hover:bg-sky-500/25'
+                        ? 'border-[#DFDED8] bg-[#E6F4F1] text-[#0F766E] hover:bg-[#D5ECE7]'
+                        : 'border-[#14B8A6]/30 bg-[#14B8A6]/15 text-[#2DD4BF] hover:bg-[#14B8A6]/25'
                     }`}
                     title="المساعد الذكي"
                     aria-label="المساعد الذكي"
                   >
-                    <Bot className="h-5 w-5" />
+                    <Bot className="h-4 w-4" />
                   </button>
                 )}
 
                 <button
                   type="button"
                   onClick={() => setNotificationsOpen(true)}
-                  className={`relative flex h-10 w-10 items-center justify-center rounded-full transition-colors shrink-0 ${
+                  className={`relative flex h-9 w-9 items-center justify-center rounded-md transition-colors shrink-0 ${
                     isLightEdu
-                      ? 'bg-[#F4F7FB] text-slate-700 hover:bg-[#E7EEF7]'
-                      : 'bg-white/[0.06] text-slate-200 hover:bg-white/[0.12]'
+                      ? 'text-[#3A3F47] hover:bg-[#E7E6E1]'
+                      : 'text-neutral-300 hover:bg-white/[0.08]'
                   }`}
                   title="الإشعارات والتنبيهات"
                   aria-label="الإشعارات والتنبيهات"
                 >
-                  <Bell className="h-[19px] w-[19px]" />
+                  <Bell className="h-[18px] w-[18px]" />
                   {unreadNotifications > 0 && (
-                    <span className="tabular-nums absolute -top-0.5 -left-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white shadow-sm ring-2 ring-white dark:ring-[#0A172D]">
+                    <span className="tabular-nums absolute -top-0.5 -left-0.5 flex h-[17px] min-w-[17px] items-center justify-center rounded bg-rose-600 px-1 text-[10px] font-bold text-white ring-2 ring-[#F5F5F2] dark:ring-[#090B0E]">
                       {unreadNotifications > 99 ? '99+' : unreadNotifications}
                     </span>
                   )}
@@ -1157,32 +1160,32 @@ export default function App() {
                   type="button"
                   onMouseEnter={() => loadStudyToolsDrawer().catch(() => {})}
                   onClick={() => setStudyToolsOpen(true)}
-                  className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors shrink-0 ${
+                  className={`flex h-9 w-9 items-center justify-center rounded-md transition-colors shrink-0 ${
                     isLightEdu
-                      ? 'bg-[#F4F7FB] text-slate-700 hover:bg-[#E7EEF7]'
-                      : 'bg-white/[0.06] text-sky-300 hover:bg-white/[0.12]'
+                      ? 'text-[#3A3F47] hover:bg-[#E7E6E1]'
+                      : 'text-neutral-300 hover:bg-white/[0.08]'
                   }`}
                   title="حقيبة المذاكرة (مؤقت التركيز وملاحظاتك)"
                   aria-label="حقيبة المذاكرة"
                 >
-                  <Timer className="h-[18px] w-[18px]" />
+                  <Timer className="h-[17px] w-[17px]" />
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setDarkMode((d) => !d)}
-                  className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors shrink-0 ${
+                  className={`flex h-9 w-9 items-center justify-center rounded-md transition-colors shrink-0 ${
                     isLightEdu
-                      ? 'bg-[#F4F7FB] text-slate-600 hover:bg-[#E7EEF7] hover:text-slate-900'
-                      : 'bg-white/[0.06] text-amber-300 hover:bg-white/[0.12]'
+                      ? 'text-[#3A3F47] hover:bg-[#E7E6E1]'
+                      : 'text-[#E5B95C] hover:bg-white/[0.08]'
                   }`}
                   title={darkMode ? 'الوضع النهاري' : 'الوضع الليلي'}
                   aria-label={darkMode ? 'الوضع النهاري' : 'الوضع الليلي'}
                 >
-                  {darkMode ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
+                  {darkMode ? <Sun className="h-[17px] w-[17px]" /> : <Moon className="h-[17px] w-[17px]" />}
                 </button>
 
-                <div className={`hidden sm:block h-7 w-px mx-1 ${isLightEdu ? 'bg-slate-200/90' : 'bg-white/10'}`} />
+                <div className={`hidden sm:block h-6 w-px mx-1 ${isLightEdu ? 'bg-[#DDDBD4]' : 'bg-white/10'}`} />
 
                 {user ? (
                   <div ref={userMenuRef} className="relative shrink-0">
@@ -1191,13 +1194,13 @@ export default function App() {
                       onClick={() => setUserMenuOpen((v) => !v)}
                       aria-expanded={userMenuOpen}
                       aria-haspopup="menu"
-                      className={`flex items-center gap-2.5 rounded-full py-1 pl-2.5 pr-1 transition-colors ${
+                      className={`flex items-center gap-2.5 rounded-md py-1 pl-2 pr-1 transition-colors ${
                         userMenuOpen
                           ? isLightEdu
-                            ? 'bg-slate-100'
+                            ? 'bg-[#E7E6E1]'
                             : 'bg-white/10'
                           : isLightEdu
-                            ? 'hover:bg-slate-100/90'
+                            ? 'hover:bg-[#E7E6E1]/80'
                             : 'hover:bg-white/[0.07]'
                       }`}
                     >
@@ -1206,10 +1209,10 @@ export default function App() {
                           src={sanitizeMediaSrc(user.avatarUrl)}
                           alt={user.displayName}
                           referrerPolicy="no-referrer"
-                          className="h-10 w-10 shrink-0 rounded-full object-cover ring-2 ring-slate-200/80 dark:ring-white/15"
+                          className="h-8 w-8 shrink-0 rounded-md object-cover"
                         />
                       ) : (
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#2563EB] to-[#1E40AF] text-sm font-extrabold text-white shadow-sm">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#0E1116] dark:bg-[#14B8A6] text-xs font-extrabold text-white dark:text-[#07110F]">
                           {Array.from(user.displayName || 'م')[0] || 'م'}
                         </div>
                       )}

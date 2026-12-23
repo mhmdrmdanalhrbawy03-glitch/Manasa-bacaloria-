@@ -95,30 +95,33 @@ function ManaraCrest({ isQuran }: { isQuran: boolean }) {
       <rect
         width="36"
         height="36"
-        rx="11"
-        fill={isQuran ? '#0F5132' : 'var(--manara-accent)'}
+        rx="6"
+        fill={isQuran ? '#0F5132' : '#0E1116'}
+      />
+      <rect
+        x="1.5"
+        y="1.5"
+        width="33"
+        height="33"
+        rx="5"
+        stroke={isQuran ? '#E6C25C' : '#C89B3C'}
+        strokeOpacity="0.45"
+        strokeWidth="1"
       />
       <path
-        d="M18 7.5L23.5 14H12.5L18 7.5Z"
-        fill={isQuran ? '#E6C25C' : '#FFFFFF'}
-        fillOpacity={isQuran ? '1' : '0.96'}
+        d="M18 7L24 14.5H12L18 7Z"
+        fill={isQuran ? '#E6C25C' : '#14B8A6'}
       />
       <path
-        d="M14.5 14H21.5L23 26.5H13L14.5 14Z"
+        d="M14.5 14.5H21.5L23 27.5H13L14.5 14.5Z"
         fill="#FFFFFF"
-        fillOpacity="0.22"
-      />
-      <path
-        d="M10.5 27.5C13 25.8 15.5 25.4 18 26.5C20.5 25.4 23 25.8 25.5 27.5"
-        stroke={isQuran ? '#E6C25C' : '#FFFFFF'}
-        strokeWidth="2"
-        strokeLinecap="round"
+        fillOpacity="0.92"
       />
       <circle
         cx="18"
-        cy="17.5"
-        r="1.9"
-        fill={isQuran ? '#E6C25C' : '#FFFFFF'}
+        cy="19"
+        r="1.7"
+        fill={isQuran ? '#0F5132' : '#0E1116'}
       />
     </svg>
   );
@@ -173,8 +176,8 @@ export default function ManaraSidebar({
       ? 'bg-[#062B1E] border-[#D4AF37]/20 text-[#FAF6EC]'
       : 'bg-[#FFFCF5] border-[#D4AF37]/30 text-[#123324]'
     : darkMode
-      ? 'bg-[#0B1426] border-white/[0.08] text-slate-100'
-      : 'bg-white border-slate-200/90 text-slate-800';
+      ? 'bg-[#0C0F14] border-white/[0.08] text-[#F4F5F7]'
+      : 'bg-[#FAFAF8] border-[#E0DFDA] text-[#0E1116]';
 
   const dividerClass = isQuran
     ? darkMode
@@ -182,45 +185,47 @@ export default function ManaraSidebar({
       : 'border-[#D4AF37]/20'
     : darkMode
       ? 'border-white/[0.07]'
-      : 'border-slate-200/80';
+      : 'border-[#E6E5E0]';
 
   const mutedText = isQuran
     ? darkMode
       ? 'text-[#E6C25C]/70'
       : 'text-[#4F6B5D]'
     : darkMode
-      ? 'text-slate-400'
-      : 'text-slate-500';
+      ? 'text-neutral-400'
+      : 'text-[#5C616B]';
 
   const subtleSurface = isQuran
     ? darkMode
       ? 'bg-white/[0.05] hover:bg-white/[0.09] border-[#D4AF37]/15 text-[#FAF6EC]'
       : 'bg-[#F4EEE0] hover:bg-[#ECE3CE] border-[#D4AF37]/25 text-[#123324]'
     : darkMode
-      ? 'bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.07] text-slate-200'
-      : 'bg-slate-50 hover:bg-slate-100 border-slate-200/80 text-slate-700';
+      ? 'bg-white/[0.03] hover:bg-white/[0.08] border-white/[0.08] text-neutral-200'
+      : 'bg-[#F1F1ED] hover:bg-[#E7E6E1] border-[#E0DFDA] text-[#1D2128]';
 
   const activeAccentBg = isQuran
     ? darkMode
       ? 'bg-[#D4AF37] text-[#062B1E]'
       : 'bg-[#0F5132] text-[#FFFCF5]'
-    : 'bg-[var(--manara-accent)] text-white';
+    : darkMode
+      ? 'bg-[#14B8A6] text-[#07110F]'
+      : 'bg-[#0E1116] text-white';
 
   const activeSoftRow = isQuran
     ? darkMode
       ? 'bg-[#D4AF37]/15 text-[#F2D57E] font-bold'
       : 'bg-[#0F5132]/10 text-[#0F5132] font-bold'
     : darkMode
-      ? 'bg-sky-500/15 text-sky-300 font-bold'
-      : 'bg-[var(--manara-accent-soft)] text-[var(--manara-accent)] font-bold';
+      ? 'bg-[#14B8A6]/12 text-[#2DD4BF] font-bold'
+      : 'bg-[#E6F4F1] text-[#0F766E] font-bold';
 
   const idleRow = isQuran
     ? darkMode
       ? 'text-[#FAF6EC]/78 hover:bg-white/[0.06] hover:text-white font-semibold'
       : 'text-[#284738] hover:bg-[#F3ECE0] hover:text-[#0B2E1E] font-semibold'
     : darkMode
-      ? 'text-slate-300 hover:bg-white/[0.06] hover:text-white font-semibold'
-      : 'text-slate-600 hover:bg-slate-100/90 hover:text-slate-900 font-semibold';
+      ? 'text-neutral-300 hover:bg-white/[0.05] hover:text-white font-medium'
+      : 'text-[#4B515B] hover:bg-[#EFEFEA] hover:text-[#0E1116] font-medium';
 
   const userPoints = Number(user?.points || 0);
   const rankLabel =
@@ -326,13 +331,13 @@ export default function ManaraSidebar({
 
   const renderPanelContent = (compact: boolean, isMobile: boolean) => (
     <div
-      className={`flex h-full flex-col overflow-hidden rounded-2xl border ${
-        isMobile ? 'rounded-none rounded-l-2xl border-y-0 border-r-0 shadow-2xl' : 'shadow-[0_1px_2px_rgba(15,23,42,0.04)]'
+      className={`flex h-full flex-col overflow-hidden ${
+        isMobile ? 'border-l shadow-2xl' : 'border-l'
       } ${shellSurface}`}
     >
       {/* 1. Brand Header + Rail Collapse */}
       <div
-        className={`flex h-[68px] shrink-0 items-center border-b ${dividerClass} ${
+        className={`flex h-[64px] shrink-0 items-center border-b ${dividerClass} ${
           compact ? 'justify-center px-2' : 'justify-between gap-2 px-4'
         }`}
       >
@@ -772,11 +777,11 @@ export default function ManaraSidebar({
 
   return (
     <>
-      {/* Persistent Floating Inset Desktop Sidebar (Right-anchored RTL) */}
+      {/* Persistent Flush Architectural Desktop Rail (Right-anchored RTL) */}
       <aside
         aria-label="الشريط الجانبي للمنصة"
-        className={`hidden lg:flex shrink-0 flex-col sticky top-0 h-screen ps-3 pe-0 py-3 z-30 transition-[width] duration-150 ${
-          collapsed ? 'w-[86px]' : 'w-[272px]'
+        className={`hidden lg:flex shrink-0 flex-col sticky top-0 h-screen z-30 transition-[width] duration-150 ${
+          collapsed ? 'w-[80px]' : 'w-[260px]'
         }`}
       >
         {renderPanelContent(collapsed, false)}
