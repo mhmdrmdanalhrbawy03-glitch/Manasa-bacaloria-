@@ -20,7 +20,7 @@ export function DynamicBackdrop({ variant, className = '' }: DynamicBackdropProp
         {/* Top-left rotating Rub el Hizb Mandala */}
         <svg
           viewBox="0 0 260 260"
-          className="absolute -left-12 -top-12 h-64 w-64 text-[#D4AF37]/30 animate-orbit-slow"
+          className="absolute -left-12 -top-12 h-64 w-64 text-[#C89B3C]/30 animate-orbit-slow"
         >
           <circle cx="130" cy="130" r="112" fill="none" stroke="currentColor" strokeWidth="1.2" strokeDasharray="6 6" />
           <circle cx="130" cy="130" r="88" fill="none" stroke="currentColor" strokeWidth="1" />
@@ -114,7 +114,7 @@ export function DynamicBackdrop({ variant, className = '' }: DynamicBackdropProp
       {/* Architectural Faceted Vault Geometry */}
       <svg
         viewBox="0 0 240 240"
-        className="absolute -left-8 -top-10 h-64 w-64 text-[#D4AF37]/30 animate-float-slow"
+        className="absolute -left-8 -top-10 h-64 w-64 text-[#C89B3C]/30 animate-float-slow"
       >
         <rect x="40" y="40" width="160" height="160" rx="22" fill="none" stroke="currentColor" strokeWidth="1.3" />
         <rect x="64" y="64" width="112" height="112" rx="14" fill="none" stroke="currentColor" strokeWidth="1.2" transform="rotate(15 120 120)" />

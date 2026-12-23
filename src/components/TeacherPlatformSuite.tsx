@@ -259,7 +259,7 @@ export function LiveClassDashboardBanner({
       className={`rounded-2xl border p-4 sm:px-5 flex flex-wrap items-center justify-between gap-4 transition ${
         isLive
           ? 'bg-gradient-to-l from-rose-700 via-rose-600 to-amber-600 text-white border-rose-500/40 shadow-md shadow-rose-900/15'
-          : 'bg-white dark:bg-[#0D1E3A] border-slate-200/90 dark:border-slate-800 text-[#0B1F3A] dark:text-white'
+          : 'bg-white dark:bg-[#0F1319] border-slate-200/90 dark:border-slate-800 text-[#11151B] dark:text-white'
       }`}
     >
       <div className="flex items-center gap-3.5 min-w-0">
@@ -267,7 +267,7 @@ export function LiveClassDashboardBanner({
           className={`h-11 w-11 rounded-xl flex items-center justify-center shrink-0 ${
             isLive
               ? 'bg-white/20 text-white'
-              : 'bg-blue-50 dark:bg-sky-500/15 text-[#2563EB] dark:text-sky-400'
+              : 'bg-blue-50 dark:bg-sky-500/15 text-[#0F766E] dark:text-[#14B8A6]'
           }`}
         >
           {isLive ? <Radio className="w-5 h-5 animate-pulse" /> : <Video className="w-5 h-5" />}
@@ -276,7 +276,7 @@ export function LiveClassDashboardBanner({
           {featured ? (
             <>
               <div className="text-xs font-semibold flex flex-wrap items-center gap-2 opacity-90">
-                <span className={isLive ? 'font-extrabold text-white' : 'font-bold text-[#2563EB] dark:text-sky-400'}>
+                <span className={isLive ? 'font-extrabold text-white' : 'font-bold text-[#0F766E] dark:text-[#14B8A6]'}>
                   {isLive ? 'بث مباشر الآن' : 'الحصة المباشرة القادمة'}
                 </span>
                 <span aria-hidden="true">·</span>
@@ -314,7 +314,7 @@ export function LiveClassDashboardBanner({
             className={`px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap transition ${
               isLive
                 ? 'bg-white text-rose-700 hover:bg-rose-50'
-                : 'bg-[#2563EB] text-white hover:bg-blue-700'
+                : 'bg-[#0F766E] text-white hover:bg-[#0D655E]'
             }`}
           >
             <ExternalLink className="w-3.5 h-3.5" />
@@ -326,7 +326,7 @@ export function LiveClassDashboardBanner({
             type="button"
             onClick={handleJoinAttend}
             className={`px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap transition ${
-              isLive ? 'bg-white text-rose-700 hover:bg-rose-50' : 'bg-[#2563EB] text-white hover:bg-blue-700'
+              isLive ? 'bg-white text-rose-700 hover:bg-rose-50' : 'bg-[#0F766E] text-white hover:bg-[#0D655E]'
             }`}
           >
             <UserCheck className="w-3.5 h-3.5" />
@@ -537,9 +537,9 @@ export function LiveClassesPanel({
 
   return (
     <div className="space-y-6">
-      <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-white dark:bg-[#0F1319] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
-          <h2 className="text-lg sm:text-xl font-extrabold text-[#0B1F3A] dark:text-white flex items-center gap-2">
+          <h2 className="text-lg sm:text-xl font-extrabold text-[#11151B] dark:text-white flex items-center gap-2">
             <Radio className="w-5 h-5 text-rose-500" />
             جدول الحصص المباشرة والحضور
           </h2>
@@ -551,13 +551,13 @@ export function LiveClassesPanel({
         <div className="flex flex-wrap items-center gap-3">
           <div className="text-xs text-slate-600 dark:text-slate-300 flex items-center gap-2">
             <span>حضورك المسجل:</span>
-            <span className="font-extrabold font-mono-num text-[#2563EB] dark:text-sky-400">{myAttendanceCount} حصة</span>
+            <span className="font-extrabold font-mono-num text-[#0F766E] dark:text-[#14B8A6]">{myAttendanceCount} حصة</span>
           </div>
           {canManage && (
             <button
               type="button"
               onClick={() => setShowForm((s) => !s)}
-              className="px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap transition"
+              className="px-4 py-2 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap transition"
             >
               <Plus className="w-4 h-4" />
               {showForm ? 'إغلاق النموذج' : 'جدولة حصة مباشرة'}
@@ -570,10 +570,10 @@ export function LiveClassesPanel({
       {canManage && showForm && (
         <form
           onSubmit={handleCreate}
-          className="bg-white dark:bg-[#0D1E3A] border border-blue-200 dark:border-sky-800/70 rounded-2xl p-5 sm:p-6 space-y-4"
+          className="bg-white dark:bg-[#0F1319] border border-blue-200 dark:border-sky-800/70 rounded-2xl p-5 sm:p-6 space-y-4"
         >
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-            <h3 className="font-extrabold text-sm text-[#0B1F3A] dark:text-white">بيانات الحصة المباشرة الجديدة</h3>
+            <h3 className="font-extrabold text-sm text-[#11151B] dark:text-white">بيانات الحصة المباشرة الجديدة</h3>
             <button type="button" onClick={() => setShowForm(false)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
               <X className="w-4 h-4" />
             </button>
@@ -709,14 +709,14 @@ export function LiveClassesPanel({
                 type="checkbox"
                 checked={form.notifyStudents}
                 onChange={(e) => setForm((p) => ({ ...p, notifyStudents: e.target.checked }))}
-                className="rounded border-slate-300 text-[#2563EB]"
+                className="rounded border-slate-300 text-[#0F766E]"
               />
               إرسال إشعار فوري لجميع الطلاب بهذه الحصة
             </label>
             <button
               type="submit"
               disabled={saving}
-              className="px-5 py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-extrabold disabled:opacity-60 transition"
+              className="px-5 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white text-xs font-extrabold disabled:opacity-60 transition"
             >
               {saving ? 'جارٍ الحفظ...' : 'نشر الحصة المباشرة'}
             </button>
@@ -725,7 +725,7 @@ export function LiveClassesPanel({
       )}
 
       {/* Segmented filter tabs */}
-      <div className="flex flex-wrap items-center gap-1.5 bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-800 rounded-xl p-1.5 w-fit">
+      <div className="flex flex-wrap items-center gap-1.5 bg-white dark:bg-[#0F1319] border border-slate-200 dark:border-slate-800 rounded-xl p-1.5 w-fit">
         {[
           { id: 'all', label: `الكل (${classes.length})` },
           { id: 'live', label: `مباشر الآن (${liveCount})` },
@@ -738,7 +738,7 @@ export function LiveClassesPanel({
             onClick={() => setFilter(item.id as any)}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap ${
               filter === item.id
-                ? 'bg-[#2563EB] text-white'
+                ? 'bg-[#0F766E] text-white'
                 : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
@@ -749,13 +749,13 @@ export function LiveClassesPanel({
 
       {/* Live Classes List */}
       {loading && classes.length === 0 ? (
-        <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-800 rounded-2xl p-10 text-center text-sm text-slate-500">
+        <div className="bg-white dark:bg-[#0F1319] border border-slate-200 dark:border-slate-800 rounded-2xl p-10 text-center text-sm text-slate-500">
           جارٍ تحميل جدول الحصص المباشرة...
         </div>
       ) : filtered.length === 0 ? (
-        <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-800 rounded-2xl p-12 text-center space-y-2">
+        <div className="bg-white dark:bg-[#0F1319] border border-slate-200 dark:border-slate-800 rounded-2xl p-12 text-center space-y-2">
           <Video className="w-9 h-9 text-slate-400 mx-auto" />
-          <div className="font-bold text-sm text-[#0B1F3A] dark:text-white">لا توجد حصص ضمن هذا التصنيف حالياً</div>
+          <div className="font-bold text-sm text-[#11151B] dark:text-white">لا توجد حصص ضمن هذا التصنيف حالياً</div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             {canManage ? 'اضغط على «جدولة حصة مباشرة» لإضافة أول موعد بث لطلابك.' : 'ستظهر هنا مواعيد الحصص المباشرة فور إعلان المعلم عنها.'}
           </p>
@@ -770,7 +770,7 @@ export function LiveClassesPanel({
             return (
               <div
                 key={lc.id}
-                className={`bg-white dark:bg-[#0D1E3A] rounded-2xl border p-5 flex flex-col justify-between gap-4 transition ${
+                className={`bg-white dark:bg-[#0F1319] rounded-2xl border p-5 flex flex-col justify-between gap-4 transition ${
                   isLive
                     ? 'border-rose-400 dark:border-rose-500/70 shadow-sm shadow-rose-500/10'
                     : 'border-slate-200 dark:border-slate-800'
@@ -785,7 +785,7 @@ export function LiveClassesPanel({
                             ? 'text-rose-600 dark:text-rose-400'
                             : isEnded
                               ? 'text-slate-500'
-                              : 'text-[#2563EB] dark:text-sky-400'
+                              : 'text-[#0F766E] dark:text-[#14B8A6]'
                         }`}
                       >
                         {isLive ? '● مباشر الآن' : isEnded ? 'انتهت' : formatCountdownLabel(lc.scheduledAt, nowMs)}
@@ -803,7 +803,7 @@ export function LiveClassesPanel({
                     )}
                   </div>
 
-                  <h3 className="text-base font-extrabold text-[#0B1F3A] dark:text-white leading-snug">{lc.title}</h3>
+                  <h3 className="text-base font-extrabold text-[#11151B] dark:text-white leading-snug">{lc.title}</h3>
 
                   <div className="text-xs text-slate-600 dark:text-slate-300 flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span>{lc.teacherName}</span>
@@ -839,7 +839,7 @@ export function LiveClassesPanel({
                         className={`px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap transition ${
                           isLive
                             ? 'bg-rose-600 hover:bg-rose-700 text-white'
-                            : 'bg-[#2563EB] hover:bg-blue-700 text-white'
+                            : 'bg-[#0F766E] hover:bg-[#0D655E] text-white'
                         }`}
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
@@ -851,7 +851,7 @@ export function LiveClassesPanel({
                         type="button"
                         onClick={() => handleAttend(lc)}
                         disabled={lc.myAttended}
-                        className="px-3.5 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-700 disabled:bg-emerald-600 text-white text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap transition"
+                        className="px-3.5 py-2 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] disabled:bg-emerald-600 text-white text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap transition"
                       >
                         <UserCheck className="w-3.5 h-3.5" />
                         {lc.myAttended ? 'حضورك مسجل' : 'سجّل حضوري (+10 نقطة)'}
@@ -862,7 +862,7 @@ export function LiveClassesPanel({
                         href={safeRec}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="px-3.5 py-2 rounded-xl bg-[#0B1F3A] dark:bg-sky-600 hover:bg-blue-900 text-white text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap"
+                        className="px-3.5 py-2 rounded-xl bg-[#11151B] dark:bg-sky-600 hover:bg-blue-900 text-white text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap"
                       >
                         <Film className="w-3.5 h-3.5" />
                         مشاهدة التسجيل
@@ -933,9 +933,9 @@ export function LiveClassesPanel({
       {/* End + Add Recording Modal */}
       {recordingModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-700 rounded-2xl p-5 space-y-4">
+          <div className="w-full max-w-md bg-white dark:bg-[#0F1319] border border-slate-200 dark:border-slate-700 rounded-2xl p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-extrabold text-sm text-[#0B1F3A] dark:text-white">إنهاء الحصة وإضافة رابط التسجيل</h3>
+              <h3 className="font-extrabold text-sm text-[#11151B] dark:text-white">إنهاء الحصة وإضافة رابط التسجيل</h3>
               <button type="button" onClick={() => setRecordingModal(null)} className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
                 <X className="w-4 h-4" />
               </button>
@@ -962,7 +962,7 @@ export function LiveClassesPanel({
               <button
                 type="button"
                 onClick={() => handleStatusChange(recordingModal, 'ended', recordingInput.trim())}
-                className="px-4 py-2 rounded-xl bg-[#2563EB] text-white text-xs font-extrabold"
+                className="px-4 py-2 rounded-xl bg-[#0F766E] text-white text-xs font-extrabold"
               >
                 حفظ وإنهاء الحصة
               </button>
@@ -974,10 +974,10 @@ export function LiveClassesPanel({
       {/* Attendance Roster Modal (Staff) */}
       {rosterClass && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-lg max-h-[82vh] bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden flex flex-col">
+          <div className="w-full max-w-lg max-h-[82vh] bg-white dark:bg-[#0F1319] border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden flex flex-col">
             <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
               <div>
-                <h3 className="font-extrabold text-sm text-[#0B1F3A] dark:text-white">سجل الحضور — {rosterClass.title}</h3>
+                <h3 className="font-extrabold text-sm text-[#11151B] dark:text-white">سجل الحضور — {rosterClass.title}</h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">إجمالي المسجلين: {rosterClass.attendeesCount} طالب</p>
               </div>
               <button type="button" onClick={() => setRosterClass(null)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
@@ -994,7 +994,7 @@ export function LiveClassesPanel({
                     className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-[#081428] px-3.5 py-2.5 text-xs"
                   >
                     <div className="min-w-0">
-                      <div className="font-bold text-[#0B1F3A] dark:text-white truncate">{att.userName}</div>
+                      <div className="font-bold text-[#11151B] dark:text-white truncate">{att.userName}</div>
                       <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">
                         {att.userAiId} · {att.bacTrack || 'الثانية باكالوريا'}
                       </div>
@@ -1168,7 +1168,7 @@ export function LessonQAPanel({
           value={newQuestion}
           onChange={(e) => setNewQuestion(e.target.value)}
           placeholder="اسأل المعلم عن أي نقطة في هذا الدرس وسيصلك إشعار عند الرد..."
-          className="w-full bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm dark:text-white focus:outline-none focus:border-[#2563EB]"
+          className="w-full bg-white dark:bg-[#0F1319] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm dark:text-white focus:outline-none focus:border-[#0F766E]"
         />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
@@ -1176,14 +1176,14 @@ export function LessonQAPanel({
               type="checkbox"
               checked={tagTimestamp}
               onChange={(e) => setTagTimestamp(e.target.checked)}
-              className="rounded border-slate-300 text-[#2563EB]"
+              className="rounded border-slate-300 text-[#0F766E]"
             />
             إرفاق توقيت الفيديو الحالي مع السؤال
           </label>
           <button
             type="submit"
             disabled={submitting}
-            className="px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-extrabold flex items-center gap-1.5 disabled:opacity-60 transition"
+            className="px-4 py-2 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white text-xs font-extrabold flex items-center gap-1.5 disabled:opacity-60 transition"
           >
             <Send className="w-3.5 h-3.5" />
             {submitting ? 'جارٍ الإرسال...' : 'إرسال السؤال'}
@@ -1211,7 +1211,7 @@ export function LessonQAPanel({
                 <div className="flex items-start justify-between gap-3">
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                      <span className="font-bold text-[#0B1F3A] dark:text-white">{q.authorName}</span>
+                      <span className="font-bold text-[#11151B] dark:text-white">{q.authorName}</span>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono-num">{formatArabicDateTime(q.createdAt)}</span>
                       {q.timestampSec !== undefined && (
@@ -1220,7 +1220,7 @@ export function LessonQAPanel({
                           <button
                             type="button"
                             onClick={() => onSeekTo(q.timestampSec!)}
-                            className="font-mono-num font-bold text-[#2563EB] dark:text-sky-400 hover:underline"
+                            className="font-mono-num font-bold text-[#0F766E] dark:text-[#14B8A6] hover:underline"
                           >
                             عند {formatTimeMMSS(q.timestampSec)}
                           </button>
@@ -1251,11 +1251,11 @@ export function LessonQAPanel({
                         className={`rounded-xl p-3 text-xs space-y-1 ${
                           r.isTeacherReply
                             ? 'bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800/70'
-                            : 'bg-slate-50 dark:bg-[#0D1E3A] border border-slate-100 dark:border-slate-800'
+                            : 'bg-slate-50 dark:bg-[#0F1319] border border-slate-100 dark:border-slate-800'
                         }`}
                       >
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className={`font-extrabold ${r.isTeacherReply ? 'text-emerald-800 dark:text-emerald-300' : 'text-[#0B1F3A] dark:text-white'}`}>
+                          <span className={`font-extrabold ${r.isTeacherReply ? 'text-emerald-800 dark:text-emerald-300' : 'text-[#11151B] dark:text-white'}`}>
                             {r.authorName}
                           </span>
                           {r.isTeacherReply && (
@@ -1282,7 +1282,7 @@ export function LessonQAPanel({
                       onClick={() => handleUpvote(q.id)}
                       className={`px-2.5 py-1 rounded-lg border flex items-center gap-1 font-bold transition ${
                         upvoted
-                          ? 'bg-blue-50 dark:bg-sky-500/15 border-blue-300 dark:border-sky-500 text-[#2563EB] dark:text-sky-300'
+                          ? 'bg-blue-50 dark:bg-sky-500/15 border-blue-300 dark:border-sky-500 text-[#0F766E] dark:text-[#5EEAD4]'
                           : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                       }`}
                     >
@@ -1326,7 +1326,7 @@ export function LessonQAPanel({
                       value={replyDrafts[q.id] || ''}
                       onChange={(e) => setReplyDrafts((p) => ({ ...p, [q.id]: e.target.value }))}
                       placeholder={canModerate ? 'اكتب إجابتك الرسمية كمعلم...' : 'اكتب ردك لمساعدة زميلك...'}
-                      className="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1E3A] dark:text-white text-xs"
+                      className="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0F1319] dark:text-white text-xs"
                     />
                     <button
                       type="button"
@@ -1443,9 +1443,9 @@ export function StudentTrackingAndHonorPanel({
 
   return (
     <div className="space-y-6">
-      <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-white dark:bg-[#0F1319] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
-          <h2 className="text-lg sm:text-xl font-extrabold text-[#0B1F3A] dark:text-white flex items-center gap-2">
+          <h2 className="text-lg sm:text-xl font-extrabold text-[#11151B] dark:text-white flex items-center gap-2">
             <Trophy className="w-5 h-5 text-amber-500" />
             أوائل المنصة وتقرير متابعة ولي الأمر
           </h2>
@@ -1460,7 +1460,7 @@ export function StudentTrackingAndHonorPanel({
             onClick={() => setSubView('honor')}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap ${
               subView === 'honor'
-                ? 'bg-white dark:bg-[#0D1E3A] text-[#0B1F3A] dark:text-white shadow-xs'
+                ? 'bg-white dark:bg-[#0F1319] text-[#11151B] dark:text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-300'
             }`}
           >
@@ -1472,7 +1472,7 @@ export function StudentTrackingAndHonorPanel({
               onClick={() => setSubView('tracking')}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap ${
                 subView === 'tracking'
-                  ? 'bg-white dark:bg-[#0D1E3A] text-[#0B1F3A] dark:text-white shadow-xs'
+                  ? 'bg-white dark:bg-[#0F1319] text-[#11151B] dark:text-white shadow-xs'
                   : 'text-slate-600 dark:text-slate-300'
               }`}
             >
@@ -1485,9 +1485,9 @@ export function StudentTrackingAndHonorPanel({
       {/* VIEW A: Honor Roll + Personal Parent Report */}
       {subView === 'honor' && (
         <div className="grid lg:grid-cols-12 gap-6 items-start">
-          <div className="lg:col-span-7 bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+          <div className="lg:col-span-7 bg-white dark:bg-[#0F1319] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
             <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <h3 className="font-extrabold text-sm sm:text-base text-[#0B1F3A] dark:text-white flex items-center gap-2">
+              <h3 className="font-extrabold text-sm sm:text-base text-[#11151B] dark:text-white flex items-center gap-2">
                 <Award className="w-5 h-5 text-amber-500" />
                 لوحة الشرف — أوائل المنصة
               </h3>
@@ -1512,7 +1512,7 @@ export function StudentTrackingAndHonorPanel({
                           #{st.rank}
                         </div>
                         <div className="min-w-0">
-                          <div className="font-bold text-sm text-[#0B1F3A] dark:text-white truncate">
+                          <div className="font-bold text-sm text-[#11151B] dark:text-white truncate">
                             {st.displayName} {isMe ? '(أنت)' : ''}
                           </div>
                           <div className="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-1.5">
@@ -1525,7 +1525,7 @@ export function StudentTrackingAndHonorPanel({
                         </div>
                       </div>
                       <div className="text-left shrink-0">
-                        <div className="font-extrabold font-mono-num text-sm text-[#2563EB] dark:text-sky-400">{st.points}</div>
+                        <div className="font-extrabold font-mono-num text-sm text-[#0F766E] dark:text-[#14B8A6]">{st.points}</div>
                         <div className="text-[10px] text-slate-500 dark:text-slate-400">نقطة</div>
                       </div>
                     </div>
@@ -1535,10 +1535,10 @@ export function StudentTrackingAndHonorPanel({
             )}
           </div>
 
-          <div className="lg:col-span-5 bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4">
+          <div className="lg:col-span-5 bg-white dark:bg-[#0F1319] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-extrabold text-sm sm:text-base text-[#0B1F3A] dark:text-white flex items-center gap-2">
-                <GraduationCap className="w-5 h-5 text-[#2563EB] dark:text-sky-400" />
+              <h3 className="font-extrabold text-sm sm:text-base text-[#11151B] dark:text-white flex items-center gap-2">
+                <GraduationCap className="w-5 h-5 text-[#0F766E] dark:text-[#14B8A6]" />
                 بطاقة تقرير ولي الأمر
               </h3>
               {myReport?.rank && (
@@ -1552,11 +1552,11 @@ export function StudentTrackingAndHonorPanel({
                 <div className="rounded-xl bg-slate-50 dark:bg-[#081428] border border-slate-100 dark:border-slate-800 p-4 space-y-2.5 text-xs">
                   <div className="flex justify-between">
                     <span className="text-slate-500 dark:text-slate-400">الطالب</span>
-                    <span className="font-bold text-[#0B1F3A] dark:text-white">{myReport.displayName}</span>
+                    <span className="font-bold text-[#11151B] dark:text-white">{myReport.displayName}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-500 dark:text-slate-400">كود الطالب</span>
-                    <span className="font-mono-num font-bold text-[#2563EB] dark:text-sky-400">{myReport.aiId}</span>
+                    <span className="font-mono-num font-bold text-[#0F766E] dark:text-[#14B8A6]">{myReport.aiId}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-500 dark:text-slate-400">الدروس المكتملة</span>
@@ -1616,28 +1616,28 @@ export function StudentTrackingAndHonorPanel({
         <div className="space-y-4">
           {summary && (
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
+              <div className="bg-white dark:bg-[#0F1319] border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
                 <div className="text-xs text-slate-500 dark:text-slate-400">إجمالي الطلاب النشطين</div>
-                <div className="text-2xl font-extrabold font-mono-num text-[#0B1F3A] dark:text-white mt-1">{summary.totalStudents}</div>
+                <div className="text-2xl font-extrabold font-mono-num text-[#11151B] dark:text-white mt-1">{summary.totalStudents}</div>
               </div>
-              <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
+              <div className="bg-white dark:bg-[#0F1319] border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
                 <div className="text-xs text-slate-500 dark:text-slate-400">متوسط حضور المباشر</div>
-                <div className="text-2xl font-extrabold font-mono-num text-[#2563EB] dark:text-sky-400 mt-1">{summary.avgAttendance}</div>
+                <div className="text-2xl font-extrabold font-mono-num text-[#0F766E] dark:text-[#14B8A6] mt-1">{summary.avgAttendance}</div>
               </div>
-              <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
+              <div className="bg-white dark:bg-[#0F1319] border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
                 <div className="text-xs text-slate-500 dark:text-slate-400">متوسط الامتحانات</div>
                 <div className="text-2xl font-extrabold font-mono-num text-emerald-700 dark:text-emerald-400 mt-1">
                   {summary.avgExamScore !== null ? `${summary.avgExamScore}%` : '—'}
                 </div>
               </div>
-              <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
+              <div className="bg-white dark:bg-[#0F1319] border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
                 <div className="text-xs text-slate-500 dark:text-slate-400">إجمالي الدروس المشاهدة</div>
                 <div className="text-2xl font-extrabold font-mono-num text-amber-600 dark:text-amber-400 mt-1">{summary.totalWatchedLessons}</div>
               </div>
             </div>
           )}
 
-          <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+          <div className="bg-white dark:bg-[#0F1319] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
             <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-3">
               <div className="relative flex-1 min-w-[220px]">
                 <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
@@ -1682,13 +1682,13 @@ export function StudentTrackingAndHonorPanel({
                     filteredStudents.map((s) => (
                       <tr key={s.uid} className="hover:bg-slate-50/70 dark:hover:bg-white/3">
                         <td className="py-3 px-4">
-                          <div className="font-bold text-[#0B1F3A] dark:text-white">{s.displayName}</div>
+                          <div className="font-bold text-[#11151B] dark:text-white">{s.displayName}</div>
                           <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">
                             {s.aiId} · {s.bacTrack}
                           </div>
                         </td>
                         <td className="py-3 px-3 font-mono-num font-bold">{s.watchedLessons}</td>
-                        <td className="py-3 px-3 font-mono-num font-bold text-[#2563EB] dark:text-sky-400">{s.attendanceCount}</td>
+                        <td className="py-3 px-3 font-mono-num font-bold text-[#0F766E] dark:text-[#14B8A6]">{s.attendanceCount}</td>
                         <td className="py-3 px-3 font-mono-num font-bold text-emerald-700 dark:text-emerald-400">
                           {s.examAvgPct !== null ? `${s.examAvgPct}% (${s.examsCount})` : '—'}
                         </td>
@@ -1712,7 +1712,7 @@ export function StudentTrackingAndHonorPanel({
                                 setNotifyTitle('متابعة وتشجيع من المعلم');
                                 setNotifyBody('');
                               }}
-                              className="px-2.5 py-1.5 rounded-lg bg-blue-50 dark:bg-sky-500/15 text-[#2563EB] dark:text-sky-300 font-bold hover:bg-blue-100 inline-flex items-center gap-1"
+                              className="px-2.5 py-1.5 rounded-lg bg-blue-50 dark:bg-sky-500/15 text-[#0F766E] dark:text-[#5EEAD4] font-bold hover:bg-blue-100 inline-flex items-center gap-1"
                               title="إرسال تنبيه للطالب"
                             >
                               <Bell className="w-3.5 h-3.5" />
@@ -1735,10 +1735,10 @@ export function StudentTrackingAndHonorPanel({
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <form
             onSubmit={handleSendStudentNotify}
-            className="w-full max-w-md bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-700 rounded-2xl p-5 space-y-4"
+            className="w-full max-w-md bg-white dark:bg-[#0F1319] border border-slate-200 dark:border-slate-700 rounded-2xl p-5 space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h3 className="font-extrabold text-sm text-[#0B1F3A] dark:text-white">
+              <h3 className="font-extrabold text-sm text-[#11151B] dark:text-white">
                 إرسال رسالة متابعة إلى {notifyTarget.displayName}
               </h3>
               <button type="button" onClick={() => setNotifyTarget(null)} className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
@@ -1770,7 +1770,7 @@ export function StudentTrackingAndHonorPanel({
               <button
                 type="submit"
                 disabled={sendingNotify}
-                className="px-4 py-2 rounded-xl bg-[#2563EB] text-white text-xs font-extrabold disabled:opacity-60"
+                className="px-4 py-2 rounded-xl bg-[#0F766E] text-white text-xs font-extrabold disabled:opacity-60"
               >
                 {sendingNotify ? 'جارٍ الإرسال...' : 'إرسال الإشعار'}
               </button>

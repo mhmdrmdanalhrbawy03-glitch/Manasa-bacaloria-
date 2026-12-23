@@ -145,7 +145,7 @@ export default function NotificationsModal({
   const categoryIcon = (cat?: string, priority?: string) => {
     if (priority === 'urgent') return <AlertCircle className="h-4 w-4 text-rose-500" />;
     if (cat === 'support' || cat === 'report') return <Headphones className="h-4 w-4 text-sky-500" />;
-    if (cat === 'exam' || cat === 'assignment' || cat === 'course') return <BookOpen className="h-4 w-4 text-blue-600 dark:text-sky-400" />;
+    if (cat === 'exam' || cat === 'assignment' || cat === 'course') return <BookOpen className="h-4 w-4 text-[#0F766E] dark:text-[#14B8A6]" />;
     if (cat === 'broadcast' || cat === 'admin') return <ShieldCheck className="h-4 w-4 text-amber-500" />;
     return <Bell className="h-4 w-4 text-slate-500 dark:text-slate-400" />;
   };
@@ -160,11 +160,11 @@ export default function NotificationsModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#060E1F]/70 p-4 backdrop-blur-sm">
-      <div className="animate-modal-pop flex max-h-[86vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-[#0B1F3A] shadow-2xl dark:border-white/10 dark:bg-[#0B162C] dark:text-slate-100">
+      <div className="animate-modal-pop flex max-h-[86vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-[#11151B] shadow-2xl dark:border-white/10 dark:bg-[#0D1016] dark:text-slate-100">
         {/* Clean Header */}
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-white/10">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EFF6FF] text-[#2563EB] dark:bg-blue-500/15 dark:text-sky-300">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EFF6FF] text-[#0F766E] dark:bg-blue-500/15 dark:text-[#5EEAD4]">
               <Bell className="h-4 w-4" />
             </div>
             <div>
@@ -179,7 +179,7 @@ export default function NotificationsModal({
               <button
                 type="button"
                 onClick={markAllRead}
-                className="flex items-center gap-1.5 rounded-xl bg-[#EFF6FF] hover:bg-blue-100 px-3 py-1.5 text-xs font-bold text-[#2563EB] dark:bg-blue-500/15 dark:text-sky-300 dark:hover:bg-blue-500/25 transition"
+                className="flex items-center gap-1.5 rounded-xl bg-[#EFF6FF] hover:bg-blue-100 px-3 py-1.5 text-xs font-bold text-[#0F766E] dark:bg-blue-500/15 dark:text-[#5EEAD4] dark:hover:bg-blue-500/25 transition"
               >
                 <CheckCheck className="h-3.5 w-3.5" />
                 <span>تحديد الكل كمقروء</span>
@@ -205,7 +205,7 @@ export default function NotificationsModal({
               onClick={() => setFilter(t.id)}
               className={`rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap transition ${
                 filter === t.id
-                  ? 'bg-[#2563EB] text-white'
+                  ? 'bg-[#0F766E] text-white'
                   : 'text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-white/10'
               }`}
             >
@@ -225,7 +225,7 @@ export default function NotificationsModal({
               {activeBanners.slice(0, 3).map((b) => (
                 <div
                   key={b.id}
-                  className="flex items-start justify-between gap-3 rounded-xl border border-blue-200/80 bg-[#EFF6FF]/60 p-3.5 dark:border-blue-500/25 dark:bg-blue-950/30"
+                  className="flex items-start justify-between gap-3 rounded-xl border border-blue-200/80 bg-[#EFF6FF]/60 p-3.5 dark:border-[#0F766E]/25 dark:bg-blue-950/30"
                 >
                   <div className="min-w-0">
                     <div dir="auto" className="text-xs font-extrabold bidi-safe">
@@ -242,7 +242,7 @@ export default function NotificationsModal({
                         onNavigate(b.linkSection as MainSectionKey | 'support' | 'community');
                         onClose();
                       }}
-                      className="inline-flex items-center gap-1 rounded-lg bg-[#2563EB] px-2.5 py-1 text-[11px] font-bold text-white shrink-0"
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#0F766E] px-2.5 py-1 text-[11px] font-bold text-white shrink-0"
                     >
                       <span>{b.ctaLabel}</span>
                       <ArrowLeft className="h-3 w-3" />
@@ -299,7 +299,7 @@ export default function NotificationsModal({
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
-                          {!n.isRead && <span className="h-2 w-2 rounded-full bg-[#2563EB] shrink-0" />}
+                          {!n.isRead && <span className="h-2 w-2 rounded-full bg-[#0F766E] shrink-0" />}
                           <span dir="auto" className="text-xs font-extrabold bidi-safe truncate">
                             {n.title}
                           </span>
@@ -318,7 +318,7 @@ export default function NotificationsModal({
                           {n.senderName && <span>{n.senderName} ·</span>}
                           <span>{new Date(n.createdAt).toLocaleString('ar-EG')}</span>
                           {n.linkSection && n.linkSection !== 'all' && onNavigate && (
-                            <span className="inline-flex items-center gap-0.5 font-bold text-[#2563EB] dark:text-sky-400">
+                            <span className="inline-flex items-center gap-0.5 font-bold text-[#0F766E] dark:text-[#14B8A6]">
                               <span>فتح القسم</span>
                               <ArrowLeft className="h-3 w-3" />
                             </span>
@@ -335,7 +335,7 @@ export default function NotificationsModal({
                           markSingleRead(n);
                         }}
                         title="تحديد كمقروء"
-                        className="rounded-lg p-1.5 text-slate-400 hover:bg-blue-100 hover:text-[#2563EB] dark:hover:bg-white/10 dark:hover:text-sky-300 shrink-0"
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-blue-100 hover:text-[#0F766E] dark:hover:bg-white/10 dark:hover:text-sky-300 shrink-0"
                       >
                         <Check className="h-3.5 w-3.5" />
                       </button>

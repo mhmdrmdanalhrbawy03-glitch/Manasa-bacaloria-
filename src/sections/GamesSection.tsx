@@ -35,6 +35,7 @@ import {
   hasVerifiedFirebaseAuth,
   syncTournamentToFirestore,
 } from '../lib/firestoreSync';
+import atelierLogicArcadeImg from '../assets/images/atelier_logic_arcade_1798053154615.jpg';
 import type { UserProfile } from '../types';
 import {
   CAMPAIGN_STAGES,
@@ -169,7 +170,7 @@ function LevelNavigator({ total, current, completed, onSelect, accent = 'blue' }
   const doneBg =
     accent === 'emerald'
       ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35'
-      : 'bg-sky-500/15 text-blue-700 dark:text-sky-300 border-sky-500/35';
+      : 'bg-sky-500/15 text-[#0A534D] dark:text-[#5EEAD4] border-sky-500/35';
 
   return (
     <div className="space-y-2">
@@ -179,7 +180,7 @@ function LevelNavigator({ total, current, completed, onSelect, accent = 'blue' }
             type="button"
             disabled={current <= 1}
             onClick={() => onSelect(Math.max(1, current - 1))}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081326] disabled:opacity-40 hover:border-blue-500"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081326] disabled:opacity-40 hover:border-[#0F766E]"
             aria-label="المرحلة السابقة"
           >
             <ChevronRight className="h-4 w-4" />
@@ -191,7 +192,7 @@ function LevelNavigator({ total, current, completed, onSelect, accent = 'blue' }
             type="button"
             disabled={current >= total}
             onClick={() => onSelect(Math.min(total, current + 1))}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081326] disabled:opacity-40 hover:border-blue-500"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081326] disabled:opacity-40 hover:border-[#0F766E]"
             aria-label="المرحلة التالية"
           >
             <ChevronLeft className="h-4 w-4" />
@@ -201,7 +202,7 @@ function LevelNavigator({ total, current, completed, onSelect, accent = 'blue' }
         <button
           type="button"
           onClick={() => setExpanded((e) => !e)}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081326] px-2.5 py-1.5 text-[11px] font-bold hover:border-blue-500"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081326] px-2.5 py-1.5 text-[11px] font-bold hover:border-[#0F766E]"
         >
           <span className="tabular-nums">مكتمل {completed.length}/{total}</span>
           {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
@@ -209,7 +210,7 @@ function LevelNavigator({ total, current, completed, onSelect, accent = 'blue' }
       </div>
 
       {expanded && (
-        <div className="grid grid-cols-8 gap-1.5 rounded-2xl bg-[#F4F7FB] dark:bg-[#081326] border border-slate-200/70 dark:border-slate-800 p-2.5 max-h-44 overflow-y-auto">
+        <div className="grid grid-cols-8 gap-1.5 rounded-2xl bg-[#F5F5F2] dark:bg-[#081326] border border-slate-200/70 dark:border-slate-800 p-2.5 max-h-44 overflow-y-auto">
           {Array.from({ length: total }, (_, i) => i + 1).map((lv) => {
             const isActive = lv === current;
             const isDone = completed.includes(lv);
@@ -226,7 +227,7 @@ function LevelNavigator({ total, current, completed, onSelect, accent = 'blue' }
                     ? `${activeBg} border-transparent shadow-sm`
                     : isDone
                       ? doneBg
-                      : 'bg-white dark:bg-[#0D1B34] border-slate-200/80 dark:border-slate-700/70 text-slate-600 dark:text-slate-300 hover:border-blue-500'
+                      : 'bg-white dark:bg-[#0F1319] border-slate-200/80 dark:border-slate-700/70 text-slate-600 dark:text-slate-300 hover:border-[#0F766E]'
                 }`}
               >
                 {lv}
@@ -663,53 +664,63 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
   );
 
   return (
-    <div className="min-h-screen bg-[#F4F7FB] dark:bg-[#060E1E] text-[#0B1F3A] dark:text-slate-100 pb-14 transition-colors">
+    <div className="min-h-screen bg-[#F5F5F2] dark:bg-[#090B0E] text-[#11151B] dark:text-[#F2F2ED] pb-14 transition-colors">
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
-        {/* Hero Level & XP Command Banner */}
-        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-l from-[#08152B] via-[#0F2C63] to-[#1D4ED8] text-white p-6 sm:p-7 shadow-lg shadow-blue-950/15">
-          <div className="relative z-10 flex flex-wrap items-center justify-between gap-6">
-            <div className="space-y-2 max-w-2xl">
-              <div className="flex items-center gap-2 text-xs font-semibold text-sky-200">
-                <Gamepad2 className="h-4 w-4" />
-                <span>ساحة الألعاب التعليمية</span>
-                <span aria-hidden="true">·</span>
-                <span>نظام المستويات والتحديات</span>
+        {/* Obsidian Cinema Editorial Strategy Arcade Banner */}
+        <section className="relative overflow-hidden rounded-[22px] border border-[#DCDCD5] dark:border-white/10 bg-[#090B0E] text-white min-h-[220px] flex items-end">
+          <img
+            src={atelierLogicArcadeImg}
+            alt="ساحة الألعاب والتحديات الذهنية"
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 h-full w-full object-cover object-center opacity-70"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#090B0E]/95 via-[#090B0E]/60 to-[#090B0E]/20" />
+          <div className="absolute inset-0 bg-gradient-to-l from-[#090B0E]/90 via-[#090B0E]/45 to-transparent" />
+
+          <div className="relative z-10 w-full p-6 sm:p-8 flex flex-wrap items-end justify-between gap-6">
+            <div className="space-y-2.5 max-w-2xl">
+              <div className="text-[11px] font-semibold text-[#E7C677]">
+                ساحة المنطق والتحديات الذهنية · نظام المستويات
               </div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight [text-wrap:balance]">
+              <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-[#F7F7F4] [text-wrap:balance]">
                 نافس، ارتقِ بمستواك، واجمع النجوم
               </h1>
-              <p className="text-xs sm:text-sm text-sky-100/85 leading-relaxed">
-                أكثر من 32 مرحلة متدرجة في كل لعبة: مسار التحديات، سباق الحساب، الذاكرة، المتاهات، وألغاز الكلمات والأرقام مع حفظ تلقائي.
+              <p className="text-xs sm:text-sm text-[#D6DBD9] leading-relaxed max-w-xl">
+                أكثر من 32 مرحلة متدرجة: مسار التحديات، سباق الحساب السريع، الذاكرة، المتاهات، وألغاز الكلمات والأرقام مع حفظ تلقائي.
               </p>
 
               {/* Level XP Progress Bar */}
               <div className="pt-2 max-w-md space-y-1.5">
                 <div className="flex items-center justify-between text-xs font-bold">
-                  <span className="text-amber-300">المستوى {gameLevel} · {rankTitle}</span>
-                  <span className="tabular-nums text-sky-100">{xpInCurrentLevel} / 200 XP</span>
+                  <span className="text-[#E7C677]">المستوى {gameLevel} · {rankTitle}</span>
+                  <span className="font-mono tabular-nums text-[#CCFBF1]">{xpInCurrentLevel} / 200 XP</span>
                 </div>
-                <div className="h-2.5 w-full rounded-full bg-white/15 overflow-hidden">
+                <div className="h-1.5 w-full rounded-full bg-white/15 overflow-hidden">
                   <div
-                    className="h-full rounded-full bg-gradient-to-l from-amber-300 via-sky-300 to-[#60A5FA] transition-all duration-300"
+                    className="h-full rounded-full bg-gradient-to-l from-[#C89B3C] to-[#14B8A6] transition-all duration-300"
                     style={{ width: `${xpPct}%` }}
                   />
                 </div>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 shrink-0">
-              <div className="rounded-2xl bg-white/10 border border-white/15 px-4 py-3 text-center min-w-[100px]">
-                <div className="text-xl font-extrabold tabular-nums text-amber-300">{totalStarsEarned}/{CAMPAIGN_STAGES.length * 3}</div>
-                <div className="text-[11px] text-sky-100/85 flex items-center justify-center gap-1 mt-0.5">
-                  <Star className="h-3 w-3 fill-amber-300 text-amber-300" />
-                  النجوم
+            <div className="flex flex-wrap items-center gap-4 shrink-0">
+              <div className="border-r border-white/15 pr-4 text-right min-w-[92px]">
+                <div className="font-display text-2xl font-extrabold tabular-nums text-[#E7C677]">
+                  {totalStarsEarned}/{CAMPAIGN_STAGES.length * 3}
+                </div>
+                <div className="text-[11px] text-[#B8C0CC] flex items-center gap-1 mt-0.5">
+                  <Star className="h-3 w-3 fill-[#C89B3C] text-[#C89B3C]" />
+                  <span>النجوم</span>
                 </div>
               </div>
-              <div className="rounded-2xl bg-white/10 border border-white/15 px-4 py-3 text-center min-w-[92px]">
-                <div className="text-xl font-extrabold tabular-nums">{progress.bestStreak}</div>
-                <div className="text-[11px] text-sky-100/85 flex items-center justify-center gap-1 mt-0.5">
-                  <Flame className="h-3 w-3 text-orange-300" />
-                  أطول سلسلة
+              <div className="border-r border-white/15 pr-4 text-right min-w-[84px]">
+                <div className="font-display text-2xl font-extrabold tabular-nums text-[#F5F5F2]">
+                  {progress.bestStreak}
+                </div>
+                <div className="text-[11px] text-[#B8C0CC] flex items-center gap-1 mt-0.5">
+                  <Flame className="h-3 w-3 text-[#14B8A6]" />
+                  <span>أطول سلسلة</span>
                 </div>
               </div>
               <div className="flex flex-col gap-2">
@@ -720,14 +731,14 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                     setFriendChallengeCode(code);
                     navigator.clipboard?.writeText(`انضم لتحدي المنارة برمز: ${code}`).catch(() => {});
                   }}
-                  className="rounded-xl bg-white text-[#0B1F3A] hover:bg-sky-50 px-4 py-2 text-xs font-extrabold whitespace-nowrap transition"
+                  className="rounded-xl bg-[#C89B3C] text-[#141006] hover:bg-[#D8AD50] px-4 py-2 text-xs font-extrabold whitespace-nowrap transition-colors"
                 >
                   تحدي صديق
                 </button>
                 <button
                   type="button"
                   onClick={() => updateProgress((p) => ({ ...p, soundEnabled: !p.soundEnabled }))}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white/12 hover:bg-white/20 px-3 py-1.5 text-[11px] font-semibold text-white transition"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] hover:bg-white/[0.12] px-3 py-1.5 text-[11px] font-semibold text-[#E5E5DF] transition-colors"
                 >
                   {progress.soundEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
                   <span>{progress.soundEnabled ? 'الصوت مفعّل' : 'الصوت مكتوم'}</span>
@@ -737,8 +748,8 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
           </div>
         </section>
 
-        {/* Clean Segmented Tabs Bar */}
-        <div className="flex items-center gap-1 overflow-x-auto rounded-2xl bg-white dark:bg-[#0D1B34] border border-slate-200/80 dark:border-slate-800 p-1.5">
+        {/* Clean Hairline Segmented Tabs Bar */}
+        <div className="flex items-center gap-1 overflow-x-auto border-b border-[#E2E2DC] dark:border-white/[0.08]">
           {[
             { id: 'campaign', label: 'المستويات والتحديات', icon: Compass },
             { id: 'arena', label: 'المسابقات الحرة', icon: Zap },
@@ -753,10 +764,10 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                 key={t.id}
                 type="button"
                 onClick={() => setActiveTab(t.id as GamesTab)}
-                className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-[13px] font-bold whitespace-nowrap shrink-0 transition-colors ${
+                className={`flex items-center gap-2 border-b-2 px-4 py-3 text-xs sm:text-[13px] font-bold whitespace-nowrap shrink-0 transition-colors ${
                   active
-                    ? 'bg-manara-accent text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06]'
+                    ? 'border-[#0F766E] dark:border-[#14B8A6] text-[#0F766E] dark:text-[#14B8A6]'
+                    : 'border-transparent text-[#5A626E] dark:text-[#9CA3AF] hover:text-[#11151B] dark:hover:text-white'
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
@@ -796,7 +807,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
               : CAMPAIGN_STAGES.filter((s) => s.world === selectedWorld);
           return (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white dark:bg-[#0D1B34] border border-slate-200/80 dark:border-slate-800 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white dark:bg-[#0F1319] border border-slate-200/80 dark:border-slate-800 p-3">
                 <div className="flex flex-wrap items-center gap-1.5">
                   {worlds.map((w) => (
                     <button
@@ -827,7 +838,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                       key={stage.id}
                       className={`group rounded-3xl border overflow-hidden flex flex-col justify-between transition-all ${
                         unlocked
-                          ? 'bg-white dark:bg-[#0D1B34] border-slate-200/80 dark:border-slate-800 card-interactive shadow-sm'
+                          ? 'bg-white dark:bg-[#0F1319] border-slate-200/80 dark:border-slate-800 card-interactive shadow-sm'
                           : 'bg-slate-100/80 dark:bg-[#091224] border-slate-200/60 dark:border-slate-800/60 opacity-85'
                       }`}
                     >
@@ -862,7 +873,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                                 />
                               ))}
                             </div>
-                            <span className="tabular-nums font-bold text-manara-accent dark:text-sky-400">
+                            <span className="tabular-nums font-bold text-manara-accent dark:text-[#14B8A6]">
                               +{stage.xpReward} XP · {stage.timePerQuestion}ث
                             </span>
                           </div>
@@ -904,7 +915,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
         {/* TAB 2: ACTIVE QUIZ / FREE ARENA */}
         {activeTab === 'arena' && (
           <div className="grid lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-4 rounded-3xl bg-white dark:bg-[#0D1B34] border border-slate-200/80 dark:border-slate-800 p-5 space-y-4 h-fit">
+            <div className="lg:col-span-4 rounded-3xl bg-white dark:bg-[#0F1319] border border-slate-200/80 dark:border-slate-800 p-5 space-y-4 h-fit">
               <h2 className="text-base font-extrabold">اختيار التخصص الحر</h2>
               <div className="flex flex-wrap gap-1.5">
                 {categories.map((cat) => (
@@ -946,10 +957,10 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
               </button>
             </div>
 
-            <div className="lg:col-span-8 rounded-3xl bg-white dark:bg-[#0D1B34] border border-slate-200/80 dark:border-slate-800 p-6 flex flex-col justify-center min-h-[380px]">
+            <div className="lg:col-span-8 rounded-3xl bg-white dark:bg-[#0F1319] border border-slate-200/80 dark:border-slate-800 p-6 flex flex-col justify-center min-h-[380px]">
               {quizState === 'MENU' && (
                 <div className="text-center space-y-3 py-8">
-                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EAF2FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-sky-400">
+                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EAF2FF] dark:bg-blue-500/15 text-[#0F766E] dark:text-[#14B8A6]">
                     <Target className="h-7 w-7" />
                   </div>
                   <h3 className="text-xl font-extrabold">جاهز للتحدي المعرفي؟</h3>
@@ -986,7 +997,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                           {timeLeft}ث
                         </span>
                       )}
-                      <span className="text-manara-accent dark:text-sky-400">النقاط: {quizScore}</span>
+                      <span className="text-manara-accent dark:text-[#14B8A6]">النقاط: {quizScore}</span>
                       {combo >= 2 && <span className="text-amber-600 dark:text-amber-400">سلسلة {combo}×</span>}
                     </div>
                   </div>
@@ -995,15 +1006,15 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                   {runQuestions[quizIndex].mode === 'image' && (
                     <div className="flex justify-center py-2">
                       {runQuestions[quizIndex].visualHint === 'triangle' ? (
-                        <svg width="110" height="96" viewBox="0 0 100 90" className="text-[#2563EB] dark:text-sky-400">
+                        <svg width="110" height="96" viewBox="0 0 100 90" className="text-[#0F766E] dark:text-[#14B8A6]">
                           <polygon points="50,8 92,82 8,82" fill="none" stroke="currentColor" strokeWidth="3.5" />
                         </svg>
                       ) : runQuestions[quizIndex].visualHint === 'square' ? (
-                        <svg width="104" height="96" viewBox="0 0 100 96" className="text-[#2563EB] dark:text-sky-400">
+                        <svg width="104" height="96" viewBox="0 0 100 96" className="text-[#0F766E] dark:text-[#14B8A6]">
                           <rect x="18" y="16" width="64" height="64" fill="none" stroke="currentColor" strokeWidth="3.5" />
                         </svg>
                       ) : (
-                        <svg width="110" height="96" viewBox="0 0 100 90" className="text-[#2563EB] dark:text-sky-400">
+                        <svg width="110" height="96" viewBox="0 0 100 90" className="text-[#0F766E] dark:text-[#14B8A6]">
                           <polygon points="50,5 90,27 90,63 50,85 10,63 10,27" fill="none" stroke="currentColor" strokeWidth="3.5" />
                         </svg>
                       )}
@@ -1047,7 +1058,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                           className={`rounded-2xl border p-4 text-right text-sm font-bold transition-all ${
                             hidden
                               ? 'opacity-25 border-dashed cursor-not-allowed'
-                              : 'border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#081326] hover:border-[#2563EB] dark:hover:border-sky-400 active:scale-[0.99]'
+                              : 'border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#081326] hover:border-[#0F766E] dark:hover:border-sky-400 active:scale-[0.99]'
                           }`}
                         >
                           {ch}
@@ -1105,7 +1116,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                       );
                     })}
                   </div>
-                  <div className="text-lg font-extrabold tabular-nums text-manara-accent dark:text-sky-400">
+                  <div className="text-lg font-extrabold tabular-nums text-manara-accent dark:text-[#14B8A6]">
                     +{quizScore} نقطة
                   </div>
                   <div className="flex flex-wrap items-center justify-center gap-3">
@@ -1143,10 +1154,10 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
         {activeTab === 'puzzles' && (
           <div className="grid md:grid-cols-2 gap-6">
             {/* SPEED MATH SPRINT (32 LEVELS) */}
-            <div className="rounded-3xl bg-white dark:bg-[#0D1B34] border border-slate-200/80 dark:border-slate-800 p-5 space-y-4">
+            <div className="rounded-3xl bg-white dark:bg-[#0F1319] border border-slate-200/80 dark:border-slate-800 p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Calculator className="h-5 w-5 text-[#2563EB] dark:text-sky-400" />
+                  <Calculator className="h-5 w-5 text-[#0F766E] dark:text-[#14B8A6]" />
                   <h3 className="text-base font-extrabold">سباق الحساب السريع (32 مرحلة)</h3>
                 </div>
                 <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums font-bold">
@@ -1166,7 +1177,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
               />
 
               {!mathActive ? (
-                <div className="rounded-2xl bg-[#F4F7FB] dark:bg-[#081326] p-6 text-center space-y-3">
+                <div className="rounded-2xl bg-[#F5F5F2] dark:bg-[#081326] p-6 text-center space-y-3">
                   <div className="text-sm font-bold">
                     {mathScore > 0 ? `أحسنت! نتيجتك الأخيرة: ${mathScore} نقطة` : `المرحلة ${mathLevel}: أجب عن أكبر عدد من العمليات خلال 30 ثانية`}
                   </div>
@@ -1193,11 +1204,11 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                     <span className={mathTime <= 7 ? 'text-rose-500' : 'text-slate-600 dark:text-slate-300'}>
                       الوقت المتبقي: {mathTime}ث
                     </span>
-                    <span className="text-manara-accent dark:text-sky-400">
+                    <span className="text-manara-accent dark:text-[#14B8A6]">
                       النقاط: {mathScore} {mathCombo >= 2 ? `· سلسلة ${mathCombo}×` : ''}
                     </span>
                   </div>
-                  <div className="rounded-2xl bg-[#F4F7FB] dark:bg-[#081326] py-5 text-center text-2xl font-extrabold font-code-ltr">
+                  <div className="rounded-2xl bg-[#F5F5F2] dark:bg-[#081326] py-5 text-center text-2xl font-extrabold font-code-ltr">
                     {mathProblem.text}
                   </div>
                   <div className="grid grid-cols-2 gap-2.5">
@@ -1218,7 +1229,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                           }
                           setMathProblem(generateMathProblemForLevel(mathLevel));
                         }}
-                        className="rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#081326] hover:border-[#2563EB] py-3 text-base font-extrabold tabular-nums transition active:scale-95"
+                        className="rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#081326] hover:border-[#0F766E] py-3 text-base font-extrabold tabular-nums transition active:scale-95"
                       >
                         {val}
                       </button>
@@ -1229,7 +1240,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
             </div>
 
             {/* MULTI-LEVEL MEMORY MATCH (32 LEVELS) */}
-            <div className="rounded-3xl bg-white dark:bg-[#0D1B34] border border-slate-200/80 dark:border-slate-800 p-5 space-y-4">
+            <div className="rounded-3xl bg-white dark:bg-[#0F1319] border border-slate-200/80 dark:border-slate-800 p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Brain className="h-5 w-5 text-emerald-500" />
@@ -1270,8 +1281,8 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                       c.matched
                         ? 'bg-emerald-500 text-white'
                         : c.flipped
-                          ? 'bg-[#2563EB] text-white'
-                          : 'bg-[#F4F7FB] dark:bg-[#081326] border border-slate-200 dark:border-slate-700 text-slate-400 hover:border-[#2563EB]'
+                          ? 'bg-[#0F766E] text-white'
+                          : 'bg-[#F5F5F2] dark:bg-[#081326] border border-slate-200 dark:border-slate-700 text-slate-400 hover:border-[#0F766E]'
                     }`}
                   >
                     {c.flipped || c.matched ? c.sym : '؟'}
@@ -1299,7 +1310,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
             </div>
 
             {/* MULTI-LEVEL INTERACTIVE MAZE (32 GUARANTEED-SOLVABLE MAZES) */}
-            <div className="rounded-3xl bg-white dark:bg-[#0D1B34] border border-slate-200/80 dark:border-slate-800 p-5 space-y-4">
+            <div className="rounded-3xl bg-white dark:bg-[#0F1319] border border-slate-200/80 dark:border-slate-800 p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-base font-extrabold">{currentMaze.name}</h3>
                 <div className="flex items-center gap-2 text-xs tabular-nums">
@@ -1308,7 +1319,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                   <button
                     type="button"
                     onClick={() => resetMaze(mazeIdx)}
-                    className="text-[#2563EB] dark:text-sky-400 font-bold underline"
+                    className="text-[#0F766E] dark:text-[#14B8A6] font-bold underline"
                   >
                     إعادة
                   </button>
@@ -1341,12 +1352,12 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                         key={`${r}-${c}`}
                         className={`${cellSize} rounded-lg flex items-center justify-center font-bold transition-colors ${
                           isPlayer
-                            ? 'bg-[#2563EB] text-white shadow-sm'
+                            ? 'bg-[#0F766E] text-white shadow-sm'
                             : cell === 1
                               ? 'bg-slate-800 dark:bg-slate-950'
                               : cell === 2
                                 ? 'bg-emerald-500 text-white'
-                                : 'bg-[#F4F7FB] dark:bg-[#10203E]'
+                                : 'bg-[#F5F5F2] dark:bg-[#10203E]'
                         }`}
                       >
                         {isPlayer ? '●' : cell === 2 ? '⚑' : cell === 3 && !starPicked ? '★' : ''}
@@ -1408,10 +1419,10 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
 
             {/* WORD & NUMBER MULTI-LEVEL PUZZLES (32 EACH) + TIMELINE & MATCHING */}
             <div className="space-y-5">
-              <div className="rounded-3xl bg-white dark:bg-[#0D1B34] border border-slate-200/80 dark:border-slate-800 p-5 space-y-4">
+              <div className="rounded-3xl bg-white dark:bg-[#0F1319] border border-slate-200/80 dark:border-slate-800 p-5 space-y-4">
                 <h3 className="text-base font-extrabold">ألغاز الكلمات والأرقام (32 مرحلة لكل لعبة)</h3>
 
-                <div className="rounded-2xl bg-[#F4F7FB] dark:bg-[#081326] p-3.5 space-y-2.5">
+                <div className="rounded-2xl bg-[#F5F5F2] dark:bg-[#081326] p-3.5 space-y-2.5">
                   <LevelNavigator
                     total={WORD_PUZZLES.length}
                     current={wordIdx + 1}
@@ -1429,7 +1440,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                       value={wordGuess}
                       onChange={(e) => setWordGuess(e.target.value)}
                       placeholder="اكتب الكلمة..."
-                      className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1B34] px-3 py-2 text-xs outline-none focus:border-[#2563EB]"
+                      className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F1319] px-3 py-2 text-xs outline-none focus:border-[#0F766E]"
                     />
                     <button
                       type="button"
@@ -1458,7 +1469,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                   {wordFeedback && <div className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">{wordFeedback}</div>}
                 </div>
 
-                <div className="rounded-2xl bg-[#F4F7FB] dark:bg-[#081326] p-3.5 space-y-2.5">
+                <div className="rounded-2xl bg-[#F5F5F2] dark:bg-[#081326] p-3.5 space-y-2.5">
                   <LevelNavigator
                     total={NUMBER_PUZZLES.length}
                     current={numIdx + 1}
@@ -1477,7 +1488,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                       value={numGuess}
                       onChange={(e) => setNumGuess(e.target.value)}
                       placeholder="الرقم التالي..."
-                      className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1B34] px-3 py-2 text-xs tabular-nums outline-none focus:border-[#2563EB]"
+                      className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F1319] px-3 py-2 text-xs tabular-nums outline-none focus:border-[#0F766E]"
                     />
                     <button
                       type="button"
@@ -1503,11 +1514,11 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                       تحقق
                     </button>
                   </div>
-                  {numFeedback && <div className="text-xs font-semibold text-[#2563EB] dark:text-sky-400">{numFeedback}</div>}
+                  {numFeedback && <div className="text-xs font-semibold text-[#0F766E] dark:text-[#14B8A6]">{numFeedback}</div>}
                 </div>
               </div>
 
-              <div className="rounded-3xl bg-white dark:bg-[#0D1B34] border border-slate-200/80 dark:border-slate-800 p-5 space-y-3">
+              <div className="rounded-3xl bg-white dark:bg-[#0F1319] border border-slate-200/80 dark:border-slate-800 p-5 space-y-3">
                 <h3 className="text-sm font-extrabold">ترتيب التاريخ والمطابقة</h3>
                 <div className="flex flex-wrap gap-1.5">
                   {historicalEvents.map((ev) => (
@@ -1527,7 +1538,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                       className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
                         timelineOrder.includes(ev.id)
                           ? 'bg-manara-accent text-white'
-                          : 'bg-[#F4F7FB] dark:bg-[#081326] border border-slate-200 dark:border-slate-700'
+                          : 'bg-[#F5F5F2] dark:bg-[#081326] border border-slate-200 dark:border-slate-700'
                       }`}
                     >
                       {ev.label}
@@ -1552,7 +1563,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                             ? 'bg-emerald-500 text-white'
                             : matchLeft === m.left
                               ? 'bg-manara-accent text-white'
-                              : 'bg-[#F4F7FB] dark:bg-[#081326]'
+                              : 'bg-[#F5F5F2] dark:bg-[#081326]'
                         }`}
                       >
                         {m.left}
@@ -1577,7 +1588,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                             playTone(200, 110, progress.soundEnabled);
                           }
                         }}
-                        className="w-full rounded-lg bg-[#F4F7FB] dark:bg-[#081326] border border-slate-200 dark:border-slate-700 hover:border-[#2563EB] px-2.5 py-2 text-right"
+                        className="w-full rounded-lg bg-[#F5F5F2] dark:bg-[#081326] border border-slate-200 dark:border-slate-700 hover:border-[#0F766E] px-2.5 py-2 text-right"
                       >
                         {m.right}
                       </button>
@@ -1593,7 +1604,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
         {activeTab === 'tournaments' && (
           <div className="grid lg:grid-cols-12 gap-6">
             <div className="lg:col-span-7 space-y-5">
-              <div className="rounded-3xl bg-white dark:bg-[#0D1B34] border border-slate-200/80 dark:border-slate-800 p-5 space-y-4">
+              <div className="rounded-3xl bg-white dark:bg-[#0F1319] border border-slate-200/80 dark:border-slate-800 p-5 space-y-4">
                 <h2 className="text-base font-extrabold">البطولات والمسابقات الجماعية</h2>
                 {tournaments.length === 0 ? (
                   <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
@@ -1602,7 +1613,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                 ) : (
                   <div className="space-y-3">
                     {tournaments.map((t) => (
-                      <div key={t.id} className="rounded-2xl bg-[#F4F7FB] dark:bg-[#081326] border border-slate-200/70 dark:border-slate-800 p-4 space-y-3">
+                      <div key={t.id} className="rounded-2xl bg-[#F5F5F2] dark:bg-[#081326] border border-slate-200/70 dark:border-slate-800 p-4 space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
                             <div className="font-extrabold text-sm">{t.title}</div>
@@ -1628,8 +1639,8 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                         </div>
                         <div className="grid grid-cols-2 gap-2 text-xs">
                           {(t.teams || []).map((tm: any, idx: number) => (
-                            <div key={idx} className="rounded-xl bg-white dark:bg-[#0D1B34] p-2.5 border border-slate-200/60 dark:border-slate-800">
-                              <div className="font-bold text-[#2563EB] dark:text-sky-400 tabular-nums">
+                            <div key={idx} className="rounded-xl bg-white dark:bg-[#0F1319] p-2.5 border border-slate-200/60 dark:border-slate-800">
+                              <div className="font-bold text-[#0F766E] dark:text-[#14B8A6] tabular-nums">
                                 {tm.name} ({tm.members?.length || 0})
                               </div>
                               <div className="text-slate-500 dark:text-slate-400 mt-1 truncate">
@@ -1644,7 +1655,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                 )}
               </div>
 
-              <div className="rounded-3xl bg-white dark:bg-[#0D1B34] border border-slate-200/80 dark:border-slate-800 p-5 space-y-3">
+              <div className="rounded-3xl bg-white dark:bg-[#0F1319] border border-slate-200/80 dark:border-slate-800 p-5 space-y-3">
                 <h3 className="text-sm font-extrabold">إنشاء بطولة جديدة</h3>
                 <div className="flex flex-wrap gap-2">
                   <input
@@ -1652,7 +1663,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                     value={newTournTitle}
                     onChange={(e) => setNewTournTitle(e.target.value)}
                     placeholder="عنوان البطولة..."
-                    className="flex-1 min-w-[180px] rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#081326] px-3.5 py-2 text-xs outline-none focus:border-[#2563EB]"
+                    className="flex-1 min-w-[180px] rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#081326] px-3.5 py-2 text-xs outline-none focus:border-[#0F766E]"
                   />
                   <select
                     value={newTournMode}
@@ -1685,7 +1696,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
               </div>
             </div>
 
-            <div className="lg:col-span-5 rounded-3xl bg-white dark:bg-[#0D1B34] border border-slate-200/80 dark:border-slate-800 p-5 space-y-3 h-fit">
+            <div className="lg:col-span-5 rounded-3xl bg-white dark:bg-[#0F1319] border border-slate-200/80 dark:border-slate-800 p-5 space-y-3 h-fit">
               <h3 className="text-base font-extrabold">سجل المباريات</h3>
               {matches.length === 0 ? (
                 <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
@@ -1713,16 +1724,16 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
         {/* TAB 5: REWARD SHOP & LEADERBOARD */}
         {activeTab === 'shop_board' && (
           <div className="grid lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-6 rounded-3xl bg-white dark:bg-[#0D1B34] border border-slate-200/80 dark:border-slate-800 p-5 space-y-4">
+            <div className="lg:col-span-6 rounded-3xl bg-white dark:bg-[#0F1319] border border-slate-200/80 dark:border-slate-800 p-5 space-y-4">
               <h2 className="text-base font-extrabold">متجر المكافآت الافتراضي</h2>
               <div className="grid sm:grid-cols-2 gap-3">
                 {rewardShop.map((rw) => {
                   const owned = (user?.ownedRewards || []).includes(rw.id);
                   return (
-                    <div key={rw.id} className="rounded-2xl bg-[#F4F7FB] dark:bg-[#081326] border border-slate-200/70 dark:border-slate-800 p-4 flex flex-col justify-between gap-3">
+                    <div key={rw.id} className="rounded-2xl bg-[#F5F5F2] dark:bg-[#081326] border border-slate-200/70 dark:border-slate-800 p-4 flex flex-col justify-between gap-3">
                       <div>
                         <div className="font-extrabold text-sm">{rw.name}</div>
-                        <div className="text-xs text-[#2563EB] dark:text-sky-400 mt-0.5 font-semibold tabular-nums">
+                        <div className="text-xs text-[#0F766E] dark:text-[#14B8A6] mt-0.5 font-semibold tabular-nums">
                           {rw.category} · {rw.cost} نقطة
                         </div>
                         <p className="text-xs text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">{rw.description}</p>
@@ -1755,7 +1766,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
               </div>
             </div>
 
-            <div className="lg:col-span-6 rounded-3xl bg-white dark:bg-[#0D1B34] border border-slate-200/80 dark:border-slate-800 p-5 space-y-4">
+            <div className="lg:col-span-6 rounded-3xl bg-white dark:bg-[#0F1319] border border-slate-200/80 dark:border-slate-800 p-5 space-y-4">
               <h2 className="text-base font-extrabold">لوحة المتصدرين</h2>
               {leaderboard.length === 0 ? (
                 <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
@@ -1786,7 +1797,7 @@ export default function GamesSection({ user, onRequireAuth, onUserStatsUpdate }:
                           </div>
                         </div>
                       </div>
-                      <span className="tabular-nums font-extrabold text-manara-accent dark:text-sky-400 shrink-0">
+                      <span className="tabular-nums font-extrabold text-manara-accent dark:text-[#14B8A6] shrink-0">
                         {u.points} نقطة
                       </span>
                     </div>

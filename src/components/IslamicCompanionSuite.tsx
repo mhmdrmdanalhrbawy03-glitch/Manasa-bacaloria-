@@ -249,14 +249,14 @@ export default function IslamicCompanionSuite({ mode }: IslamicCompanionSuitePro
     const weekdays = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
     return (
       <div className="grid lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-8 bg-white dark:bg-[#073726] border border-[#D4AF37]/30 rounded-3xl p-5 sm:p-6 space-y-5 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#D4AF37]/20 pb-4">
+        <div className="lg:col-span-8 bg-white dark:bg-[#073726] border border-[#C89B3C]/30 rounded-3xl p-5 sm:p-6 space-y-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#C89B3C]/20 pb-4">
             <div>
-              <div className="text-xs font-bold text-[#8A6708] dark:text-[#F5D061] flex items-center gap-1.5">
+              <div className="text-xs font-bold text-[#8A6708] dark:text-[#E7C677] flex items-center gap-1.5">
                 <Calendar className="w-4 h-4" />
                 التقويم الهجري (أم القرى)
               </div>
-              <h2 className="text-xl font-extrabold text-[#063B28] dark:text-white mt-0.5">
+              <h2 className="text-xl font-extrabold text-[#0F766E] dark:text-white mt-0.5">
                 {calendarDays.title}
               </h2>
               <p className="text-xs text-[#0B4F37]/80 dark:text-emerald-100/80 mt-0.5">
@@ -267,7 +267,7 @@ export default function IslamicCompanionSuite({ mode }: IslamicCompanionSuitePro
               <button
                 type="button"
                 onClick={() => setMonthOffset((m) => m - 1)}
-                className="p-2 rounded-xl border border-[#D4AF37]/35 hover:bg-[#FAF6EC] dark:hover:bg-[#0B4F37]"
+                className="p-2 rounded-xl border border-[#C89B3C]/35 hover:bg-[#FAF6EC] dark:hover:bg-[#0B4F37]"
                 aria-label="الشهر السابق"
               >
                 <ChevronRight className="w-4 h-4" />
@@ -275,14 +275,14 @@ export default function IslamicCompanionSuite({ mode }: IslamicCompanionSuitePro
               <button
                 type="button"
                 onClick={() => setMonthOffset(0)}
-                className="px-3 py-1.5 rounded-xl bg-[#063B28] text-[#F5D061] text-xs font-bold"
+                className="px-3 py-1.5 rounded-xl bg-[#0F766E] text-[#E7C677] text-xs font-bold"
               >
                 اليوم
               </button>
               <button
                 type="button"
                 onClick={() => setMonthOffset((m) => m + 1)}
-                className="p-2 rounded-xl border border-[#D4AF37]/35 hover:bg-[#FAF6EC] dark:hover:bg-[#0B4F37]"
+                className="p-2 rounded-xl border border-[#C89B3C]/35 hover:bg-[#FAF6EC] dark:hover:bg-[#0B4F37]"
                 aria-label="الشهر التالي"
               >
                 <ChevronLeft className="w-4 h-4" />
@@ -290,7 +290,7 @@ export default function IslamicCompanionSuite({ mode }: IslamicCompanionSuitePro
             </div>
           </div>
 
-          <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-bold text-[#8A6708] dark:text-[#F5D061]">
+          <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-bold text-[#8A6708] dark:text-[#E7C677]">
             {weekdays.map((w) => (
               <div key={w} className="py-1.5">{w}</div>
             ))}
@@ -311,10 +311,10 @@ export default function IslamicCompanionSuite({ mode }: IslamicCompanionSuitePro
                   title={d.occasion ? `${d.occasion.title}: ${d.occasion.note}` : undefined}
                   className={`h-14 sm:h-16 rounded-2xl border p-1.5 flex flex-col items-center justify-center transition ${
                     isToday
-                      ? 'bg-[#063B28] border-[#D4AF37] text-[#F5D061] shadow-sm'
+                      ? 'bg-[#0F766E] border-[#C89B3C] text-[#E7C677] shadow-sm'
                       : d.occasion
-                        ? 'bg-[#D4AF37]/15 border-[#D4AF37]/50 text-[#063B28] dark:text-[#F5D061]'
-                        : 'bg-[#FAF6EC]/80 dark:bg-[#042419]/60 border-[#D4AF37]/15 text-[#063B28] dark:text-white'
+                        ? 'bg-[#C89B3C]/15 border-[#C89B3C]/50 text-[#0F766E] dark:text-[#E7C677]'
+                        : 'bg-[#FAF6EC]/80 dark:bg-[#090B0E]/60 border-[#C89B3C]/15 text-[#0F766E] dark:text-white'
                   }`}
                 >
                   <span className="text-sm sm:text-base font-extrabold tabular-nums leading-none">{d.hijri.day}</span>
@@ -327,17 +327,17 @@ export default function IslamicCompanionSuite({ mode }: IslamicCompanionSuitePro
           </div>
         </div>
 
-        <div className="lg:col-span-4 bg-white dark:bg-[#073726] border border-[#D4AF37]/30 rounded-3xl p-5 space-y-4 h-fit">
-          <h3 className="font-extrabold text-base text-[#063B28] dark:text-[#F5D061] flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-[#D4AF37]" />
+        <div className="lg:col-span-4 bg-white dark:bg-[#073726] border border-[#C89B3C]/30 rounded-3xl p-5 space-y-4 h-fit">
+          <h3 className="font-extrabold text-base text-[#0F766E] dark:text-[#E7C677] flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-[#C89B3C]" />
             المناسبات الإسلامية في العام الهجري
           </h3>
-          <div className="divide-y divide-[#D4AF37]/15">
+          <div className="divide-y divide-[#C89B3C]/15">
             {ISLAMIC_OCCASIONS.map((ev) => (
               <div key={`${ev.month}-${ev.day}`} className="py-2.5 space-y-0.5">
                 <div className="flex items-center justify-between text-xs font-extrabold">
-                  <span className="text-[#063B28] dark:text-white">{ev.title}</span>
-                  <span className="tabular-nums text-[#8A6708] dark:text-[#F5D061]">
+                  <span className="text-[#0F766E] dark:text-white">{ev.title}</span>
+                  <span className="tabular-nums text-[#8A6708] dark:text-[#E7C677]">
                     {ev.day} / {ev.month} هـ
                   </span>
                 </div>
@@ -356,7 +356,7 @@ export default function IslamicCompanionSuite({ mode }: IslamicCompanionSuitePro
     return (
       <div className="grid lg:grid-cols-12 gap-6">
         <div className="lg:col-span-8 space-y-4">
-          <div className="flex flex-wrap gap-1.5 bg-white dark:bg-[#073726] border border-[#D4AF37]/25 rounded-2xl p-2">
+          <div className="flex flex-wrap gap-1.5 bg-white dark:bg-[#073726] border border-[#C89B3C]/25 rounded-2xl p-2">
             {ADHKAR_CATEGORIES.map((cat) => (
               <button
                 key={cat.id}
@@ -364,7 +364,7 @@ export default function IslamicCompanionSuite({ mode }: IslamicCompanionSuitePro
                 onClick={() => setAdhkarCat(cat.id)}
                 className={`px-3 py-2 rounded-xl text-xs font-bold transition ${
                   adhkarCat === cat.id
-                    ? 'bg-[#063B28] text-[#F5D061]'
+                    ? 'bg-[#0F766E] text-[#E7C677]'
                     : 'text-[#0B4F37] dark:text-emerald-100 hover:bg-[#FAF6EC] dark:hover:bg-[#0B4F37]'
                 }`}
               >
@@ -384,21 +384,21 @@ export default function IslamicCompanionSuite({ mode }: IslamicCompanionSuitePro
                   className={`rounded-2xl border p-5 space-y-3 transition ${
                     finished
                       ? 'bg-emerald-50/80 dark:bg-[#0B4F37]/70 border-emerald-500/40'
-                      : 'bg-white dark:bg-[#073726] border-[#D4AF37]/25'
+                      : 'bg-white dark:bg-[#073726] border-[#C89B3C]/25'
                   }`}
                 >
-                  <p className="font-quran text-xl sm:text-2xl leading-loose text-[#063B28] dark:text-white">
+                  <p className="font-quran text-xl sm:text-2xl leading-loose text-[#0F766E] dark:text-white">
                     {item.text}
                   </p>
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#D4AF37]/15">
-                    <span className="text-[11px] font-semibold text-[#8A6708] dark:text-[#F5D061]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#C89B3C]/15">
+                    <span className="text-[11px] font-semibold text-[#8A6708] dark:text-[#E7C677]">
                       المصدر: {item.source}
                     </span>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => copyText(key, item.text)}
-                        className="p-2 rounded-xl border border-[#D4AF37]/30 hover:bg-[#FAF6EC] dark:hover:bg-[#042419]"
+                        className="p-2 rounded-xl border border-[#C89B3C]/30 hover:bg-[#FAF6EC] dark:hover:bg-[#090B0E]"
                         aria-label="نسخ الذكر"
                       >
                         {copiedId === key ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
@@ -409,7 +409,7 @@ export default function IslamicCompanionSuite({ mode }: IslamicCompanionSuitePro
                         className={`px-4 py-2 rounded-xl text-xs font-extrabold tabular-nums transition active:scale-95 ${
                           finished
                             ? 'bg-emerald-600 text-white'
-                            : 'bg-[#063B28] text-[#F5D061] hover:bg-[#0B4F37]'
+                            : 'bg-[#0F766E] text-[#E7C677] hover:bg-[#0B4F37]'
                         }`}
                       >
                         {finished ? 'اكتمل الذكر ✓ (إعادة)' : `اضغط للتكرار (${done} / ${item.count})`}
@@ -423,8 +423,8 @@ export default function IslamicCompanionSuite({ mode }: IslamicCompanionSuitePro
         </div>
 
         {/* Digital Tasbeeh Counter */}
-        <div className="lg:col-span-4 bg-white dark:bg-[#073726] border border-[#D4AF37]/30 rounded-3xl p-5 space-y-4 h-fit sticky top-20 text-center">
-          <h3 className="font-extrabold text-base text-[#063B28] dark:text-[#F5D061]">المسبحة الإلكترونية</h3>
+        <div className="lg:col-span-4 bg-white dark:bg-[#073726] border border-[#C89B3C]/30 rounded-3xl p-5 space-y-4 h-fit sticky top-20 text-center">
+          <h3 className="font-extrabold text-base text-[#0F766E] dark:text-[#E7C677]">المسبحة الإلكترونية</h3>
           <div className="flex flex-wrap justify-center gap-1.5">
             {['سبحان الله', 'الحمد لله', 'الله أكبر', 'لا إله إلا الله', 'أستغفر الله العظيم', 'اللهم صل على محمد'].map((ph) => (
               <button
@@ -435,7 +435,7 @@ export default function IslamicCompanionSuite({ mode }: IslamicCompanionSuitePro
                   setTasbeehCount(0);
                 }}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
-                  tasbeehPhrase === ph ? 'bg-[#D4AF37] text-[#042419]' : 'bg-[#FAF6EC] dark:bg-[#042419] text-[#0B4F37] dark:text-emerald-100'
+                  tasbeehPhrase === ph ? 'bg-[#C89B3C] text-[#090B0E]' : 'bg-[#FAF6EC] dark:bg-[#090B0E] text-[#0B4F37] dark:text-emerald-100'
                 }`}
               >
                 {ph}
@@ -456,7 +456,7 @@ export default function IslamicCompanionSuite({ mode }: IslamicCompanionSuitePro
                 return nt;
               });
             }}
-            className="mx-auto flex h-44 w-44 flex-col items-center justify-center rounded-full bg-gradient-to-br from-[#063B28] to-[#0B4F37] border-4 border-[#D4AF37] text-[#F5D061] shadow-xl active:scale-95 transition-transform"
+            className="mx-auto flex h-44 w-44 flex-col items-center justify-center rounded-full bg-gradient-to-br from-[#0F766E] to-[#0B4F37] border-4 border-[#C89B3C] text-[#E7C677] shadow-xl active:scale-95 transition-transform"
           >
             <span className="text-4xl font-extrabold tabular-nums">{tasbeehCount}</span>
             <span className="text-xs font-bold mt-1 text-emerald-100">{tasbeehPhrase}</span>
@@ -469,7 +469,7 @@ export default function IslamicCompanionSuite({ mode }: IslamicCompanionSuitePro
                 key={g}
                 type="button"
                 onClick={() => { setTasbeehGoal(g); setTasbeehCount(0); }}
-                className={`px-3 py-1 rounded-lg font-bold ${tasbeehGoal === g ? 'bg-[#063B28] text-[#F5D061]' : 'bg-[#FAF6EC] dark:bg-[#042419]'}`}
+                className={`px-3 py-1 rounded-lg font-bold ${tasbeehGoal === g ? 'bg-[#0F766E] text-[#E7C677]' : 'bg-[#FAF6EC] dark:bg-[#090B0E]'}`}
               >
                 {g === 0 ? 'مفتوح' : g}
               </button>
@@ -477,14 +477,14 @@ export default function IslamicCompanionSuite({ mode }: IslamicCompanionSuitePro
             <button
               type="button"
               onClick={() => setTasbeehCount(0)}
-              className="p-1.5 rounded-lg border border-[#D4AF37]/30"
+              className="p-1.5 rounded-lg border border-[#C89B3C]/30"
               title="تصفير العداد"
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          <div className="text-xs text-[#0B4F37]/80 dark:text-emerald-100/80 tabular-nums pt-2 border-t border-[#D4AF37]/15">
+          <div className="text-xs text-[#0B4F37]/80 dark:text-emerald-100/80 tabular-nums pt-2 border-t border-[#C89B3C]/15">
             مجموع تسبيحاتك المحفوظة: <strong>{tasbeehTotal}</strong>
           </div>
         </div>
@@ -497,7 +497,7 @@ export default function IslamicCompanionSuite({ mode }: IslamicCompanionSuitePro
     const topics = ['الكل', 'النية والإخلاص', 'طلب العلم', 'الأخلاق والمعاملة', 'العمل والمثابرة', 'العبادات والذكر', 'المفضلة'];
     return (
       <div className="space-y-5">
-        <div className="bg-white dark:bg-[#073726] border border-[#D4AF37]/25 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-white dark:bg-[#073726] border border-[#C89B3C]/25 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="relative flex-1 min-w-[200px]">
             <Search className="w-4 h-4 text-[#8A6708] absolute right-3 top-1/2 -translate-y-1/2" />
             <input
@@ -505,7 +505,7 @@ export default function IslamicCompanionSuite({ mode }: IslamicCompanionSuitePro
               value={hadithSearch}
               onChange={(e) => setHadithSearch(e.target.value)}
               placeholder="ابحث في الأحاديث النبوية أو الشرح..."
-              className="w-full pr-9 pl-3 py-2 rounded-xl bg-[#FAF6EC] dark:bg-[#042419] border border-[#D4AF37]/25 text-xs outline-none"
+              className="w-full pr-9 pl-3 py-2 rounded-xl bg-[#FAF6EC] dark:bg-[#090B0E] border border-[#C89B3C]/25 text-xs outline-none"
             />
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -515,7 +515,7 @@ export default function IslamicCompanionSuite({ mode }: IslamicCompanionSuitePro
                 type="button"
                 onClick={() => setHadithTopic(tp)}
                 className={`px-2.5 py-1.5 rounded-lg text-xs font-bold ${
-                  hadithTopic === tp ? 'bg-[#063B28] text-[#F5D061]' : 'bg-[#FAF6EC] dark:bg-[#042419] text-[#0B4F37] dark:text-emerald-100'
+                  hadithTopic === tp ? 'bg-[#0F766E] text-[#E7C677]' : 'bg-[#FAF6EC] dark:bg-[#090B0E] text-[#0B4F37] dark:text-emerald-100'
                 }`}
               >
                 {tp}
@@ -533,9 +533,9 @@ export default function IslamicCompanionSuite({ mode }: IslamicCompanionSuitePro
             {filteredHadiths.map((h) => {
               const saved = savedHadiths.includes(h.id);
               return (
-                <article key={h.id} className="rounded-2xl bg-white dark:bg-[#073726] border border-[#D4AF37]/25 p-5 space-y-3 flex flex-col justify-between">
+                <article key={h.id} className="rounded-2xl bg-white dark:bg-[#073726] border border-[#C89B3C]/25 p-5 space-y-3 flex flex-col justify-between">
                   <div className="space-y-2.5">
-                    <div className="flex items-center justify-between text-[11px] font-bold text-[#8A6708] dark:text-[#F5D061]">
+                    <div className="flex items-center justify-between text-[11px] font-bold text-[#8A6708] dark:text-[#E7C677]">
                       <span>{h.topic} · {h.source}</span>
                       <div className="flex items-center gap-1.5">
                         <button
@@ -553,20 +553,20 @@ export default function IslamicCompanionSuite({ mode }: IslamicCompanionSuitePro
                         <button
                           type="button"
                           onClick={() => copyText(h.id, `${h.text} — (${h.source})`)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-[#D4AF37]"
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-[#C89B3C]"
                           title="نسخ الحديث"
                         >
                           {copiedId === h.id ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
                         </button>
                       </div>
                     </div>
-                    <p className="font-quran text-xl leading-relaxed text-[#063B28] dark:text-white">
+                    <p className="font-quran text-xl leading-relaxed text-[#0F766E] dark:text-white">
                       «{h.text}»
                     </p>
                     <p className="text-xs text-[#0B4F37]/80 dark:text-emerald-100/80">الراوي: {h.narrator}</p>
                   </div>
-                  <div className="rounded-xl bg-[#FAF6EC] dark:bg-[#042419] p-3 text-xs text-[#063B28] dark:text-emerald-100 leading-relaxed">
-                    <strong className="text-[#8A6708] dark:text-[#F5D061]">الفائدة العملية: </strong>
+                  <div className="rounded-xl bg-[#FAF6EC] dark:bg-[#090B0E] p-3 text-xs text-[#0F766E] dark:text-emerald-100 leading-relaxed">
+                    <strong className="text-[#8A6708] dark:text-[#E7C677]">الفائدة العملية: </strong>
                     {h.benefit}
                   </div>
                 </article>
@@ -580,13 +580,13 @@ export default function IslamicCompanionSuite({ mode }: IslamicCompanionSuitePro
 
   // === SEERAH TIMELINE ===
   return (
-    <div className="bg-white dark:bg-[#073726] border border-[#D4AF37]/30 rounded-3xl p-5 sm:p-7 space-y-5">
-      <div className="border-b border-[#D4AF37]/20 pb-4">
-        <div className="text-xs font-bold text-[#8A6708] dark:text-[#F5D061] flex items-center gap-1.5">
+    <div className="bg-white dark:bg-[#073726] border border-[#C89B3C]/30 rounded-3xl p-5 sm:p-7 space-y-5">
+      <div className="border-b border-[#C89B3C]/20 pb-4">
+        <div className="text-xs font-bold text-[#8A6708] dark:text-[#E7C677] flex items-center gap-1.5">
           <History className="w-4 h-4" />
           السيرة النبوية الشريفة
         </div>
-        <h2 className="text-xl font-extrabold text-[#063B28] dark:text-white mt-0.5">
+        <h2 className="text-xl font-extrabold text-[#0F766E] dark:text-white mt-0.5">
           رحلة النور من المولد إلى حجة الوداع
         </h2>
         <p className="text-xs text-[#0B4F37]/80 dark:text-emerald-100/80 mt-1">
@@ -598,28 +598,28 @@ export default function IslamicCompanionSuite({ mode }: IslamicCompanionSuitePro
         {SEERAH_TIMELINE.map((st, idx) => {
           const open = openSeerahId === st.id;
           return (
-            <div key={st.id} className="rounded-2xl border border-[#D4AF37]/25 overflow-hidden bg-[#FAF6EC]/60 dark:bg-[#042419]/60">
+            <div key={st.id} className="rounded-2xl border border-[#C89B3C]/25 overflow-hidden bg-[#FAF6EC]/60 dark:bg-[#090B0E]/60">
               <button
                 type="button"
                 onClick={() => setOpenSeerahId(open ? '' : st.id)}
                 className="w-full px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 text-right hover:bg-[#FAF6EC] dark:hover:bg-[#0B4F37]/50 transition"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#063B28] text-[#F5D061] text-xs font-extrabold tabular-nums">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#0F766E] text-[#E7C677] text-xs font-extrabold tabular-nums">
                     {idx + 1}
                   </span>
                   <div className="min-w-0">
-                    <div className="text-sm font-extrabold text-[#063B28] dark:text-white truncate">{st.title}</div>
-                    <div className="text-[11px] font-semibold text-[#8A6708] dark:text-[#F5D061]">{st.period}</div>
+                    <div className="text-sm font-extrabold text-[#0F766E] dark:text-white truncate">{st.title}</div>
+                    <div className="text-[11px] font-semibold text-[#8A6708] dark:text-[#E7C677]">{st.period}</div>
                   </div>
                 </div>
-                <ScrollText className={`w-4 h-4 shrink-0 transition-transform ${open ? 'text-[#D4AF37]' : 'opacity-50'}`} />
+                <ScrollText className={`w-4 h-4 shrink-0 transition-transform ${open ? 'text-[#C89B3C]' : 'opacity-50'}`} />
               </button>
               {open && (
-                <div className="px-5 pb-4 pt-1 space-y-2.5 text-xs sm:text-sm leading-relaxed border-t border-[#D4AF37]/15">
-                  <p className="text-[#063B28] dark:text-emerald-50">{st.summary}</p>
-                  <div className="rounded-xl bg-white dark:bg-[#073726] border border-[#D4AF37]/20 p-3 text-xs">
-                    <strong className="text-[#8A6708] dark:text-[#F5D061]">العبرة التربوية: </strong>
+                <div className="px-5 pb-4 pt-1 space-y-2.5 text-xs sm:text-sm leading-relaxed border-t border-[#C89B3C]/15">
+                  <p className="text-[#0F766E] dark:text-emerald-50">{st.summary}</p>
+                  <div className="rounded-xl bg-white dark:bg-[#073726] border border-[#C89B3C]/20 p-3 text-xs">
+                    <strong className="text-[#8A6708] dark:text-[#E7C677]">العبرة التربوية: </strong>
                     {st.lesson}
                   </div>
                 </div>

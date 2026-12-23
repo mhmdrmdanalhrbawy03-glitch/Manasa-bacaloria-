@@ -263,8 +263,8 @@ export function CreateCourseStudioModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
-      <div className="w-full max-w-3xl bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col">
-        <div className="px-5 py-4 bg-[#0B1F3A] text-white flex items-center justify-between gap-3 shrink-0">
+      <div className="w-full max-w-3xl bg-white dark:bg-[#0F1319] border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col">
+        <div className="px-5 py-4 bg-[#11151B] text-white flex items-center justify-between gap-3 shrink-0">
           <div>
             <h3 className="font-extrabold text-base flex items-center gap-2">
               <GraduationCap className="w-5 h-5 text-sky-400" />
@@ -293,7 +293,7 @@ export function CreateCourseStudioModal({
           )}
 
           <div className="space-y-3">
-            <div className="font-extrabold text-sm text-[#0B1F3A] dark:text-white border-b border-slate-100 dark:border-slate-800 pb-2">
+            <div className="font-extrabold text-sm text-[#11151B] dark:text-white border-b border-slate-100 dark:border-slate-800 pb-2">
               1. هوية الكورس والغلاف
             </div>
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
@@ -369,7 +369,7 @@ export function CreateCourseStudioModal({
             {/* Pricing & Access Mode */}
             <div className="rounded-xl border border-amber-300/60 dark:border-amber-500/35 bg-amber-50/45 dark:bg-amber-500/10 p-3.5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-bold text-[#0B1F3A] dark:text-amber-200">نوع الكورس والتسعير</span>
+                <span className="font-bold text-[#11151B] dark:text-amber-200">نوع الكورس والتسعير</span>
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
@@ -483,7 +483,7 @@ export function CreateCourseStudioModal({
                       ? 'صورة مرفوعة جاهزة (أو الصق رابطاً بديلاً)'
                       : 'https://example.com/cover.jpg'
                   }
-                  className="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1E3A] dark:text-slate-100 text-left"
+                  className="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F1319] dark:text-slate-100 text-left"
                 />
                 <label className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold cursor-pointer whitespace-nowrap shrink-0">
                   {processingImages ? 'جاري الضغط...' : 'رفع صورة غلاف'}
@@ -528,7 +528,7 @@ export function CreateCourseStudioModal({
           </div>
 
           <div className="space-y-3">
-            <div className="font-extrabold text-sm text-[#0B1F3A] dark:text-white border-b border-slate-100 dark:border-slate-800 pb-2">
+            <div className="font-extrabold text-sm text-[#11151B] dark:text-white border-b border-slate-100 dark:border-slate-800 pb-2">
               2. الوحدة الأولى والدرس الافتتاحي (يمكنك تعديله لاحقاً من الاستوديو)
             </div>
             <div className="grid sm:grid-cols-4 gap-2.5">
@@ -566,7 +566,7 @@ export function CreateCourseStudioModal({
                 placeholder="رابط فيديو الدرس الأول (اختياري)..."
                 className="flex-1 min-w-[200px] px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081428] dark:text-slate-100 text-left"
               />
-              <label className="px-3.5 py-2.5 rounded-xl bg-slate-900 dark:bg-blue-600 text-white font-bold cursor-pointer flex items-center gap-1.5 whitespace-nowrap">
+              <label className="px-3.5 py-2.5 rounded-xl bg-slate-900 dark:bg-[#0F766E] text-white font-bold cursor-pointer flex items-center gap-1.5 whitespace-nowrap">
                 <Upload className="w-3.5 h-3.5" />
                 {uploadingVideo ? 'جاري الرفع...' : 'رفع فيديو محمي'}
                 <input
@@ -595,7 +595,7 @@ export function CreateCourseStudioModal({
                   value={form.lessonThumbnailUrl.startsWith('data:') ? '' : form.lessonThumbnailUrl}
                   onChange={(e) => setForm({ ...form, lessonThumbnailUrl: e.target.value })}
                   placeholder="https://example.com/lesson-card.jpg"
-                  className="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1E3A] dark:text-slate-100 text-left"
+                  className="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F1319] dark:text-slate-100 text-left"
                 />
                 <label className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold cursor-pointer whitespace-nowrap shrink-0">
                   {processingImages ? 'جاري الضغط...' : 'رفع صورة للدرس'}
@@ -633,10 +633,10 @@ export function CreateCourseStudioModal({
             <div className="rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-[#081428]/80 p-3 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
-                  <ImageIcon className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+                  <ImageIcon className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
                   صور السبورة والشرائح ({form.lessonImages.length}/8)
                 </span>
-                <label className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold cursor-pointer">
+                <label className="px-3 py-1.5 rounded-lg bg-[#0F766E] hover:bg-blue-500 text-white font-bold cursor-pointer">
                   {processingImages ? 'جاري الضغط...' : '+ إرفاق صور'}
                   <input
                     type="file"
@@ -682,7 +682,7 @@ export function CreateCourseStudioModal({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2.5 rounded-xl bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold whitespace-nowrap"
+            className="px-4 py-2.5 rounded-xl bg-white dark:bg-[#0F1319] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold whitespace-nowrap"
           >
             إلغاء
           </button>
@@ -699,7 +699,7 @@ export function CreateCourseStudioModal({
               type="button"
               disabled={saving || uploadingVideo || processingImages}
               onClick={() => submitCreate(true)}
-              className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap disabled:opacity-50"
+              className="px-5 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap disabled:opacity-50"
             >
               <Layers className="w-4 h-4" />
               <span>{saving ? 'جاري الإنشاء...' : 'نشر وفتح استوديو الدروس'}</span>
@@ -1370,11 +1370,11 @@ export function CourseCurriculumStudioDrawer({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-hidden">
-      <div className="w-full max-w-6xl h-[92vh] bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+      <div className="w-full max-w-6xl h-[92vh] bg-white dark:bg-[#0F1319] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
         {/* Top Studio Bar */}
         <div className="px-4 sm:px-6 py-3.5 bg-[#07152B] text-white flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-blue-600/20 border border-blue-400/30 flex items-center justify-center text-sky-300 shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-[#0F766E]/20 border border-blue-400/30 flex items-center justify-center text-sky-300 shrink-0">
               <Layers className="w-5 h-5" />
             </div>
             <div className="min-w-0">
@@ -1424,8 +1424,8 @@ export function CourseCurriculumStudioDrawer({
                 }}
                 className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-between transition ${
                   selection.kind === 'course'
-                    ? 'bg-blue-600 text-white shadow-sm'
-                    : 'bg-white dark:bg-[#0D1E3A] text-[#0B1F3A] dark:text-slate-100 border border-slate-200 dark:border-slate-700 hover:border-blue-400'
+                    ? 'bg-[#0F766E] text-white shadow-sm'
+                    : 'bg-white dark:bg-[#0F1319] text-[#11151B] dark:text-slate-100 border border-slate-200 dark:border-slate-700 hover:border-blue-400'
                 }`}
               >
                 <span className="flex items-center gap-2">
@@ -1447,13 +1447,13 @@ export function CourseCurriculumStudioDrawer({
                     }
                   }}
                   placeholder="أضف وحدة جديدة..."
-                  className="flex-1 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1E3A] dark:text-slate-100 text-xs"
+                  className="flex-1 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F1319] dark:text-slate-100 text-xs"
                 />
                 <button
                   type="button"
                   disabled={saving || newUnitTitle.trim().length < 2}
                   onClick={handleAddUnit}
-                  className="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold whitespace-nowrap disabled:opacity-40"
+                  className="px-3 py-2 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white text-xs font-bold whitespace-nowrap disabled:opacity-40"
                 >
                   + وحدة
                 </button>
@@ -1469,7 +1469,7 @@ export function CourseCurriculumStudioDrawer({
                 units.map((u: any, uIdx: number) => (
                   <div
                     key={u.id}
-                    className="rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#0D1E3A] overflow-hidden"
+                    className="rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#0F1319] overflow-hidden"
                   >
                     <div className="px-3 py-2 bg-slate-100/80 dark:bg-[#11264A] border-b border-slate-200 dark:border-slate-700/70 flex items-center justify-between gap-2">
                       {editingUnitId === u.id ? (
@@ -1478,19 +1478,19 @@ export function CourseCurriculumStudioDrawer({
                             type="text"
                             value={editingUnitTitle}
                             onChange={(e) => setEditingUnitTitle(e.target.value)}
-                            className="flex-1 px-2 py-1 rounded-lg border border-blue-500 bg-white dark:bg-[#081428] dark:text-white text-xs"
+                            className="flex-1 px-2 py-1 rounded-lg border border-[#0F766E] bg-white dark:bg-[#081428] dark:text-white text-xs"
                           />
                           <button
                             type="button"
                             onClick={() => handleRenameUnit(u.id)}
-                            className="p-1.5 rounded-lg bg-blue-600 text-white"
+                            className="p-1.5 rounded-lg bg-[#0F766E] text-white"
                           >
                             <Check className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       ) : (
                         <div className="min-w-0 flex-1">
-                          <div dir="auto" className="font-extrabold text-xs text-[#0B1F3A] dark:text-white truncate bidi-safe">
+                          <div dir="auto" className="font-extrabold text-xs text-[#11151B] dark:text-white truncate bidi-safe">
                             {uIdx + 1}. {u.title}
                           </div>
                         </div>
@@ -1502,7 +1502,7 @@ export function CourseCurriculumStudioDrawer({
                           onClick={() => handleMoveUnit(uIdx, -1)}
                           disabled={uIdx === 0}
                           title="تحريك لأعلى"
-                          className="p-1 rounded text-slate-500 hover:text-blue-600 disabled:opacity-30"
+                          className="p-1 rounded text-slate-500 hover:text-[#0F766E] disabled:opacity-30"
                         >
                           <ArrowUp className="w-3.5 h-3.5" />
                         </button>
@@ -1511,7 +1511,7 @@ export function CourseCurriculumStudioDrawer({
                           onClick={() => handleMoveUnit(uIdx, 1)}
                           disabled={uIdx === units.length - 1}
                           title="تحريك لأسفل"
-                          className="p-1 rounded text-slate-500 hover:text-blue-600 disabled:opacity-30"
+                          className="p-1 rounded text-slate-500 hover:text-[#0F766E] disabled:opacity-30"
                         >
                           <ArrowDown className="w-3.5 h-3.5" />
                         </button>
@@ -1545,7 +1545,7 @@ export function CourseCurriculumStudioDrawer({
                             key={ls.id}
                             className={`rounded-lg px-2.5 py-2 flex items-center justify-between gap-2 text-xs transition ${
                               isSelected
-                                ? 'bg-blue-600 text-white font-bold'
+                                ? 'bg-[#0F766E] text-white font-bold'
                                 : 'bg-slate-50 dark:bg-[#081428] text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-slate-800/70'
                             }`}
                           >
@@ -1593,8 +1593,8 @@ export function CourseCurriculumStudioDrawer({
                         onClick={() => openNewLessonEditor(u.id)}
                         className={`w-full py-1.5 px-2.5 rounded-lg border border-dashed text-xs font-bold flex items-center justify-center gap-1 transition ${
                           selection.kind === 'new_lesson' && selection.unitId === u.id
-                            ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-sky-300'
-                            : 'border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-blue-500 hover:text-blue-600'
+                            ? 'border-[#0F766E] bg-[#0F766E]/10 dark:bg-[#14B8A6]/15/60 text-[#0A534D] dark:text-[#5EEAD4]'
+                            : 'border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-[#0F766E] hover:text-[#0F766E]'
                         }`}
                       >
                         <Plus className="w-3.5 h-3.5" />
@@ -1626,8 +1626,8 @@ export function CourseCurriculumStudioDrawer({
               <form onSubmit={handleSaveCourseMetadata} className="space-y-4 text-xs">
                 <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
                   <div>
-                    <h4 className="font-extrabold text-base text-[#0B1F3A] dark:text-white flex items-center gap-2">
-                      <BookOpen className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+                    <h4 className="font-extrabold text-base text-[#11151B] dark:text-white flex items-center gap-2">
+                      <BookOpen className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
                       تعديل بيانات وغلاف الكورس
                     </h4>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -1733,7 +1733,7 @@ export function CourseCurriculumStudioDrawer({
                 {/* Course Pricing & Payment Mode */}
                 <div className="rounded-xl border border-amber-300/70 dark:border-amber-500/35 bg-amber-50/45 dark:bg-amber-500/10 p-3.5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="font-bold text-[#0B1F3A] dark:text-amber-200">
+                    <div className="font-bold text-[#11151B] dark:text-amber-200">
                       نظام الاشتراك والتسعير (مجاني / مدفوع)
                     </div>
                     <div className="grid grid-cols-2 gap-1.5">
@@ -1866,7 +1866,7 @@ export function CourseCurriculumStudioDrawer({
                           ? 'صورة مرفوعة حالياً (أو الصق رابطاً بديلاً)'
                           : 'https://example.com/cover.jpg'
                       }
-                      className="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1E3A] dark:text-slate-100 text-left"
+                      className="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F1319] dark:text-slate-100 text-left"
                     />
                     <label className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold cursor-pointer whitespace-nowrap">
                       {processingImages ? 'جاري الضغط...' : 'تغيير الغلاف'}
@@ -1906,7 +1906,7 @@ export function CourseCurriculumStudioDrawer({
                   <button
                     type="submit"
                     disabled={saving || processingImages}
-                    className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold flex items-center gap-2 disabled:opacity-50"
+                    className="px-6 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-extrabold flex items-center gap-2 disabled:opacity-50"
                   >
                     <Save className="w-4 h-4" />
                     {saving ? 'جاري الحفظ...' : 'حفظ تعديلات الكورس'}
@@ -1917,8 +1917,8 @@ export function CourseCurriculumStudioDrawer({
               <form onSubmit={handleSaveLessonForm} className="space-y-4 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
                   <div>
-                    <h4 className="font-extrabold text-base text-[#0B1F3A] dark:text-white flex items-center gap-2">
-                      <Film className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+                    <h4 className="font-extrabold text-base text-[#11151B] dark:text-white flex items-center gap-2">
+                      <Film className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
                       {selection.kind === 'new_lesson' ? 'إضافة درس جديد' : 'تعديل محتوى الدرس'}
                     </h4>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -1975,7 +1975,7 @@ export function CourseCurriculumStudioDrawer({
                       placeholder="https://..."
                       className="flex-1 min-w-[200px] px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081428] dark:text-slate-100 text-left"
                     />
-                    <label className="px-3.5 py-2.5 rounded-xl bg-slate-900 dark:bg-blue-600 text-white font-bold cursor-pointer flex items-center gap-1.5 whitespace-nowrap">
+                    <label className="px-3.5 py-2.5 rounded-xl bg-slate-900 dark:bg-[#0F766E] text-white font-bold cursor-pointer flex items-center gap-1.5 whitespace-nowrap">
                       <Upload className="w-3.5 h-3.5" />
                       {uploadingVideo ? 'جاري الرفع...' : 'رفع فيديو'}
                       <input
@@ -1995,7 +1995,7 @@ export function CourseCurriculumStudioDrawer({
 
                 <div className="rounded-xl border border-amber-300/60 dark:border-amber-600/40 bg-amber-50/50 dark:bg-[#081428]/90 p-3 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-bold text-[#0B1F3A] dark:text-amber-300 flex items-center gap-1.5">
+                    <span className="font-bold text-[#11151B] dark:text-amber-300 flex items-center gap-1.5">
                       <ImageIcon className="w-4 h-4 text-amber-500" />
                       صورة بطاقة الدرس (تُعرض في بطاقات الدروس والغلاف)
                     </span>
@@ -2030,7 +2030,7 @@ export function CourseCurriculumStudioDrawer({
                     value={lessonDraft.thumbnailUrl.startsWith('data:') ? '' : lessonDraft.thumbnailUrl}
                     onChange={(e) => setLessonDraft((p) => ({ ...p, thumbnailUrl: e.target.value }))}
                     placeholder="https://example.com/lesson-cover.jpg"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1E3A] dark:text-slate-100 text-left"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F1319] dark:text-slate-100 text-left"
                   />
                   {sanitizeMediaSrc(lessonDraft.thumbnailUrl) && (
                     <img
@@ -2045,11 +2045,11 @@ export function CourseCurriculumStudioDrawer({
                 <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-[#081428]/80 p-3 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
-                      <ImageIcon className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+                      <ImageIcon className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
                       صور السبورة والشرائح ({lessonDraft.images.length}/12)
                     </span>
                     <div className="flex items-center gap-2">
-                      <label className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold cursor-pointer">
+                      <label className="px-3 py-1.5 rounded-lg bg-[#0F766E] hover:bg-blue-500 text-white font-bold cursor-pointer">
                         {processingImages ? 'جاري الضغط...' : '+ رفع صور السبورة'}
                         <input
                           type="file"
@@ -2096,7 +2096,7 @@ export function CourseCurriculumStudioDrawer({
 
                 <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-[#081428]/80 p-3 space-y-2.5">
                   <div className="font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
-                    <Sparkles className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+                    <Sparkles className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
                     بطاقات المراجعة اليدوية ({lessonDraft.flashcards.length})
                   </div>
                   <div className="grid sm:grid-cols-12 gap-2">
@@ -2105,14 +2105,14 @@ export function CourseCurriculumStudioDrawer({
                       value={flashFront}
                       onChange={(e) => setFlashFront(e.target.value)}
                       placeholder="السؤال / المفهوم"
-                      className="sm:col-span-5 px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1E3A] dark:text-slate-100"
+                      className="sm:col-span-5 px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F1319] dark:text-slate-100"
                     />
                     <input
                       type="text"
                       value={flashBack}
                       onChange={(e) => setFlashBack(e.target.value)}
                       placeholder="الإجابة المختصرة"
-                      className="sm:col-span-5 px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1E3A] dark:text-slate-100"
+                      className="sm:col-span-5 px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F1319] dark:text-slate-100"
                     />
                     <button
                       type="button"
@@ -2125,7 +2125,7 @@ export function CourseCurriculumStudioDrawer({
                         setFlashFront('');
                         setFlashBack('');
                       }}
-                      className="sm:col-span-2 py-2 px-3 rounded-lg bg-[#0B1F3A] dark:bg-blue-600 text-white font-bold"
+                      className="sm:col-span-2 py-2 px-3 rounded-lg bg-[#11151B] dark:bg-[#0F766E] text-white font-bold"
                     >
                       + بطاقة
                     </button>
@@ -2133,9 +2133,9 @@ export function CourseCurriculumStudioDrawer({
                   {lessonDraft.flashcards.length > 0 && (
                     <div className="space-y-1.5">
                       {lessonDraft.flashcards.map((fc, i) => (
-                        <div key={i} className="p-2 rounded-lg bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2">
+                        <div key={i} className="p-2 rounded-lg bg-white dark:bg-[#0F1319] border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2">
                           <div className="min-w-0">
-                            <span className="font-bold text-[#0B1F3A] dark:text-white">{fc.front}</span>
+                            <span className="font-bold text-[#11151B] dark:text-white">{fc.front}</span>
                             <span className="mx-1.5 text-slate-400">←</span>
                             <span className="text-slate-600 dark:text-slate-300">{fc.back}</span>
                           </div>
@@ -2182,7 +2182,7 @@ export function CourseCurriculumStudioDrawer({
                 {/* Files & Exams Attachments Section */}
                 <div className="rounded-xl border border-emerald-300/60 dark:border-emerald-700/50 bg-emerald-50/40 dark:bg-[#081428]/85 p-3.5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-bold text-[#0B1F3A] dark:text-emerald-300 flex items-center gap-1.5">
+                    <span className="font-bold text-[#11151B] dark:text-emerald-300 flex items-center gap-1.5">
                       <FileText className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                       ملفات وامتحانات مرفقة مع الدرس ({lessonDraft.attachments.length}/20)
                     </span>
@@ -2244,7 +2244,7 @@ export function CourseCurriculumStudioDrawer({
                       value={linkAttTitle}
                       onChange={(e) => setLinkAttTitle(e.target.value)}
                       placeholder="اسم الملف أو الملخص (مثال: سلسلة تمارين 1)"
-                      className="sm:col-span-5 px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1E3A] dark:text-slate-100"
+                      className="sm:col-span-5 px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F1319] dark:text-slate-100"
                     />
                     <input
                       type="url"
@@ -2252,7 +2252,7 @@ export function CourseCurriculumStudioDrawer({
                       value={linkAttUrl}
                       onChange={(e) => setLinkAttUrl(e.target.value)}
                       placeholder="https://drive.google.com/..."
-                      className="sm:col-span-5 px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1E3A] dark:text-slate-100 text-left"
+                      className="sm:col-span-5 px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F1319] dark:text-slate-100 text-left"
                     />
                     <button
                       type="button"
@@ -2277,7 +2277,7 @@ export function CourseCurriculumStudioDrawer({
                         setLinkAttTitle('');
                         setLinkAttUrl('');
                       }}
-                      className="sm:col-span-2 py-2 px-3 rounded-lg bg-[#0B1F3A] dark:bg-blue-600 text-white font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap"
+                      className="sm:col-span-2 py-2 px-3 rounded-lg bg-[#11151B] dark:bg-[#0F766E] text-white font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap"
                     >
                       <Link2 className="w-3.5 h-3.5" />
                       إضافة رابط
@@ -2290,7 +2290,7 @@ export function CourseCurriculumStudioDrawer({
                       <select
                         value={selectedExamIdToLink}
                         onChange={(e) => setSelectedExamIdToLink(e.target.value)}
-                        className="flex-1 min-w-[200px] px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1E3A] dark:text-slate-100"
+                        className="flex-1 min-w-[200px] px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F1319] dark:text-slate-100"
                       >
                         <option value="">اختر امتحاناً لربطه بهذا الدرس...</option>
                         {availableExams.map((ex) => (
@@ -2337,7 +2337,7 @@ export function CourseCurriculumStudioDrawer({
                       {lessonDraft.attachments.map((att, idx) => (
                         <div
                           key={`${att.kind}_${att.examId || att.fileId || idx}`}
-                          className="p-2 rounded-lg bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2"
+                          className="p-2 rounded-lg bg-white dark:bg-[#0F1319] border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2"
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             {att.kind === 'exam' ? (
@@ -2350,7 +2350,7 @@ export function CourseCurriculumStudioDrawer({
                               </span>
                             )}
                             <div className="min-w-0">
-                              <div className="font-bold text-[#0B1F3A] dark:text-white truncate">{att.title}</div>
+                              <div className="font-bold text-[#11151B] dark:text-white truncate">{att.title}</div>
                               <div className="text-[10px] text-slate-500 dark:text-slate-400">
                                 {att.kind === 'exam'
                                   ? `امتحان تقييمي${att.durationMinutes ? ` · ${att.durationMinutes} دقيقة` : ''}`
@@ -2364,7 +2364,7 @@ export function CourseCurriculumStudioDrawer({
                                 href={sanitizeHttpUrl(att.url, true)}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="p-1.5 rounded-lg text-blue-600 dark:text-sky-400 hover:bg-blue-50 dark:hover:bg-slate-800"
+                                className="p-1.5 rounded-lg text-[#0F766E] dark:text-[#14B8A6] hover:bg-blue-50 dark:hover:bg-slate-800"
                                 title="فتح الملف"
                               >
                                 <ExternalLink className="w-3.5 h-3.5" />
@@ -2394,7 +2394,7 @@ export function CourseCurriculumStudioDrawer({
                   <button
                     type="submit"
                     disabled={saving || uploadingVideo || uploadingAttachment || processingImages}
-                    className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold flex items-center gap-2 disabled:opacity-50"
+                    className="px-6 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-extrabold flex items-center gap-2 disabled:opacity-50"
                   >
                     <Save className="w-4 h-4" />
                     {saving

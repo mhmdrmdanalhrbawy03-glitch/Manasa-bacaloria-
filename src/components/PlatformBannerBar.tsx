@@ -94,9 +94,9 @@ export default function PlatformBannerBar({
 
   const styleMap = {
     info: {
-      wrap: 'border-blue-200/80 bg-[#EFF6FF] text-[#0B1F3A] dark:border-blue-500/25 dark:bg-[#0D1E3A] dark:text-slate-100',
-      iconBox: 'bg-blue-600/12 text-blue-700 dark:bg-blue-500/20 dark:text-sky-300',
-      btn: 'bg-[#2563EB] hover:bg-blue-700 text-white',
+      wrap: 'border-blue-200/80 bg-[#EFF6FF] text-[#11151B] dark:border-[#0F766E]/25 dark:bg-[#0F1319] dark:text-slate-100',
+      iconBox: 'bg-[#0F766E]/12 text-[#0A534D] dark:bg-blue-500/20 dark:text-[#5EEAD4]',
+      btn: 'bg-[#0F766E] hover:bg-[#0D655E] text-white',
       Icon: Info,
     },
     success: {

@@ -314,7 +314,7 @@ export default function StudyToolsDrawer({
   if (!open) return null;
 
   const surface = darkMode
-    ? 'bg-[#0A172D] text-slate-100 border-white/10'
+    ? 'bg-[#0D1016] text-slate-100 border-white/10'
     : 'bg-white text-slate-900 border-slate-200';
   const card = darkMode
     ? 'bg-[#0F203D] border-white/10'
@@ -444,7 +444,7 @@ export default function StudyToolsDrawer({
                       cy="90"
                       r={ringRadius}
                       fill="none"
-                      stroke="var(--manara-accent, #2563EB)"
+                      stroke="var(--manara-accent, #0F766E)"
                       strokeWidth="10"
                       strokeLinecap="round"
                       strokeDasharray={ringCircumference}

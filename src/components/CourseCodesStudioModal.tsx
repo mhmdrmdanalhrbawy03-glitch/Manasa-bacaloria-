@@ -341,7 +341,7 @@ export function RedeemCodeModal({
               <CreditCard className="w-4.5 h-4.5" />
             </span>
             <div className="min-w-0">
-              <h3 className="text-sm font-extrabold text-[#0B1F3A] dark:text-white truncate">
+              <h3 className="text-sm font-extrabold text-[#11151B] dark:text-white truncate">
                 {targetCourse ? 'الاشتراك وتفعيل الكورس' : 'تفعيل كود أو متابعة الطلبات'}
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
@@ -366,7 +366,7 @@ export function RedeemCodeModal({
           <div className="px-5 pt-4">
             <div className="rounded-xl border border-amber-200/80 dark:border-amber-500/30 bg-amber-50/60 dark:bg-amber-500/10 p-3.5 space-y-1">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-extrabold text-[#0B1F3A] dark:text-white truncate">
+                <span className="text-xs font-extrabold text-[#11151B] dark:text-white truncate">
                   {targetCourse.title}
                 </span>
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -426,7 +426,7 @@ export function RedeemCodeModal({
                 }}
                 className={`inline-flex items-center gap-1.5 px-3 py-2.5 border-b-2 text-xs font-extrabold whitespace-nowrap transition cursor-pointer ${
                   active
-                    ? 'border-amber-500 text-[#0B1F3A] dark:text-amber-300'
+                    ? 'border-amber-500 text-[#11151B] dark:text-amber-300'
                     : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
@@ -468,7 +468,7 @@ export function RedeemCodeModal({
                   }}
                   placeholder="MNR-XXXX-XXXX"
                   autoFocus
-                  className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#071326] px-4 py-3 text-center font-code-ltr text-base font-extrabold tracking-widest text-[#0B1F3A] dark:text-white focus:border-amber-500 focus:outline-none"
+                  className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#071326] px-4 py-3 text-center font-code-ltr text-base font-extrabold tracking-widest text-[#11151B] dark:text-white focus:border-amber-500 focus:outline-none"
                 />
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   الكود لا يُستهلك إذا كنت تمتلك الكورس بالفعل أو كان الكود لكورس آخر.
@@ -544,7 +544,7 @@ export function RedeemCodeModal({
                             }`}
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs font-extrabold text-[#0B1F3A] dark:text-white">
+                              <span className="text-xs font-extrabold text-[#11151B] dark:text-white">
                                 {m.label}
                               </span>
                               <span
@@ -569,14 +569,14 @@ export function RedeemCodeModal({
                             <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
                               بيانات التحويل ({selectedMethod.accountHolder || selectedMethod.label})
                             </div>
-                            <div dir="ltr" className="text-sm font-extrabold font-code-ltr text-[#0B1F3A] dark:text-amber-300 truncate">
+                            <div dir="ltr" className="text-sm font-extrabold font-code-ltr text-[#11151B] dark:text-amber-300 truncate">
                               {selectedMethod.accountValue}
                             </div>
                           </div>
                           <button
                             type="button"
                             onClick={() => copyVal(selectedMethod.accountValue, selectedMethod.id)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1E3A] px-2.5 py-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200 shrink-0 cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F1319] px-2.5 py-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200 shrink-0 cursor-pointer"
                           >
                             {copiedKey === selectedMethod.id ? (
                               <Check className="w-3.5 h-3.5 text-emerald-500" />
@@ -690,7 +690,7 @@ export function RedeemCodeModal({
                 <button
                   type="button"
                   onClick={loadMyRequests}
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 dark:text-sky-400 hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0F766E] dark:text-[#14B8A6] hover:underline cursor-pointer"
                 >
                   <RefreshCw className={`w-3 h-3 ${loadingOrders ? 'animate-spin' : ''}`} />
                   تحديث
@@ -708,7 +708,7 @@ export function RedeemCodeModal({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="text-xs font-extrabold text-[#0B1F3A] dark:text-white truncate">
+                        <div className="text-xs font-extrabold text-[#11151B] dark:text-white truncate">
                           {r.courseTitle}
                         </div>
                         <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
@@ -733,7 +733,7 @@ export function RedeemCodeModal({
                       <span>{new Date(r.createdAt).toLocaleString('ar-EG')}</span>
                     </div>
                     {r.reviewNote && (
-                      <div className="rounded-lg bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-[11px] text-slate-700 dark:text-slate-200">
+                      <div className="rounded-lg bg-white dark:bg-[#0F1319] border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-[11px] text-slate-700 dark:text-slate-200">
                         رد الإدارة: {r.reviewNote}
                       </div>
                     )}
@@ -1147,7 +1147,7 @@ export function CourseCodesStudioModal({
 
   const statusBadge = (status: string) => {
     if (status === 'active') return 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300';
-    if (status === 'used') return 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300';
+    if (status === 'used') return 'bg-blue-100 text-[#0A534D] dark:bg-blue-500/15 dark:text-[#5EEAD4]';
     if (status === 'expired') return 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300';
     return 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300';
   };
@@ -1171,7 +1171,7 @@ export function CourseCodesStudioModal({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 px-5 py-4 bg-gradient-to-l from-[#0B1F3A] to-[#12305A] text-white">
+        <div className="flex items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 px-5 py-4 bg-gradient-to-l from-[#11151B] to-[#12305A] text-white">
           <div className="flex items-center gap-3 min-w-0">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-400 text-slate-950 shrink-0 shadow">
               <Ticket className="w-5 h-5" />
@@ -1229,7 +1229,7 @@ export function CourseCodesStudioModal({
                 }}
                 className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold whitespace-nowrap transition cursor-pointer ${
                   active
-                    ? 'bg-[#0B1F3A] dark:bg-sky-500 text-white dark:text-slate-950 shadow-sm'
+                    ? 'bg-[#11151B] dark:bg-sky-500 text-white dark:text-slate-950 shadow-sm'
                     : item.highlight
                       ? 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300'
                       : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800'
@@ -1263,12 +1263,12 @@ export function CourseCodesStudioModal({
                 {[
                   { label: 'بانتظار المراجعة', val: analytics.pendingRequestsCount || 0, cls: 'text-amber-600 dark:text-amber-400' },
                   { label: 'طلبات مقبولة', val: analytics.approvedRequestsCount || 0, cls: 'text-emerald-600 dark:text-emerald-400' },
-                  { label: 'تفعيلات بأكواد مدفوعة', val: analytics.paidCodeRedemptions || 0, cls: 'text-blue-600 dark:text-sky-400' },
-                  { label: 'إجمالي الإيرادات', val: formatRevenueSummary(analytics.revenueByCurrency), cls: 'text-[#0B1F3A] dark:text-amber-300' },
+                  { label: 'تفعيلات بأكواد مدفوعة', val: analytics.paidCodeRedemptions || 0, cls: 'text-[#0F766E] dark:text-[#14B8A6]' },
+                  { label: 'إجمالي الإيرادات', val: formatRevenueSummary(analytics.revenueByCurrency), cls: 'text-[#11151B] dark:text-amber-300' },
                 ].map((k) => (
                   <div
                     key={k.label}
-                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0D1E3A] p-3"
+                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0F1319] p-3"
                   >
                     <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">{k.label}</div>
                     <div className={`text-base sm:text-lg font-extrabold tabular-nums mt-0.5 truncate ${k.cls}`}>{k.val}</div>
@@ -1290,8 +1290,8 @@ export function CourseCodesStudioModal({
                       onClick={() => setReqFilter(f.id)}
                       className={`rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer transition ${
                         reqFilter === f.id
-                          ? 'bg-[#0B1F3A] dark:bg-sky-500 text-white dark:text-slate-950'
-                          : 'bg-slate-100 dark:bg-[#0D1E3A] text-slate-600 dark:text-slate-300'
+                          ? 'bg-[#11151B] dark:bg-sky-500 text-white dark:text-slate-950'
+                          : 'bg-slate-100 dark:bg-[#0F1319] text-slate-600 dark:text-slate-300'
                       }`}
                     >
                       {f.label}
@@ -1327,12 +1327,12 @@ export function CourseCodesStudioModal({
                   {filteredRequests.map((r) => (
                     <div
                       key={r.id}
-                      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1E3A] p-3.5 space-y-2.5"
+                      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F1319] p-3.5 space-y-2.5"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-extrabold text-[#0B1F3A] dark:text-white">
+                            <span className="text-xs font-extrabold text-[#11151B] dark:text-white">
                               {r.studentName}
                             </span>
                             <span className="font-code-ltr text-[10px] text-slate-400">({r.studentAiId})</span>
@@ -1348,7 +1348,7 @@ export function CourseCodesStudioModal({
                               {r.status === 'approved' ? 'مقبول' : r.status === 'rejected' ? 'مرفوض' : 'بانتظار المراجعة'}
                             </span>
                           </div>
-                          <div className="text-[11px] font-bold text-blue-700 dark:text-sky-300 mt-0.5">
+                          <div className="text-[11px] font-bold text-[#0A534D] dark:text-[#5EEAD4] mt-0.5">
                             {r.courseTitle} — {r.amount} {r.currency} · {formatDurationLabel(r.durationDays)}
                           </div>
                           <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex flex-wrap gap-2">
@@ -1438,7 +1438,7 @@ export function CourseCodesStudioModal({
           {/* TAB 2: Generate Codes */}
           {tab === 'generate' && (
             <div className="space-y-4">
-              <form onSubmit={handleGenerate} className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-[#0D1E3A] p-4 sm:p-5 space-y-4">
+              <form onSubmit={handleGenerate} className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-[#0F1319] p-4 sm:p-5 space-y-4">
                 <div className="grid sm:grid-cols-2 gap-3.5">
                   <div className="space-y-1.5">
                     <label className="text-xs font-bold text-slate-700 dark:text-slate-200">نطاق الكود</label>
@@ -1448,7 +1448,7 @@ export function CourseCodesStudioModal({
                         onClick={() => setScope('course')}
                         className={`rounded-xl border px-3 py-2 text-xs font-bold transition cursor-pointer ${
                           scope === 'course'
-                            ? 'border-blue-600 bg-blue-600 text-white'
+                            ? 'border-[#0F766E] bg-[#0F766E] text-white'
                             : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#071326] text-slate-700 dark:text-slate-200'
                         }`}
                       >
@@ -1515,7 +1515,7 @@ export function CourseCodesStudioModal({
                         onClick={() => setMode('batch')}
                         className={`rounded-xl border px-3 py-2 text-xs font-bold transition cursor-pointer ${
                           mode === 'batch'
-                            ? 'border-[#0B1F3A] bg-[#0B1F3A] text-white dark:border-sky-500 dark:bg-sky-500 dark:text-slate-950'
+                            ? 'border-[#11151B] bg-[#11151B] text-white dark:border-sky-500 dark:bg-sky-500 dark:text-slate-950'
                             : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#071326] text-slate-700 dark:text-slate-200'
                         }`}
                       >
@@ -1526,7 +1526,7 @@ export function CourseCodesStudioModal({
                         onClick={() => setMode('custom')}
                         className={`rounded-xl border px-3 py-2 text-xs font-bold transition cursor-pointer ${
                           mode === 'custom'
-                            ? 'border-[#0B1F3A] bg-[#0B1F3A] text-white dark:border-sky-500 dark:bg-sky-500 dark:text-slate-950'
+                            ? 'border-[#11151B] bg-[#11151B] text-white dark:border-sky-500 dark:bg-sky-500 dark:text-slate-950'
                             : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#071326] text-slate-700 dark:text-slate-200'
                         }`}
                       >
@@ -1664,7 +1664,7 @@ export function CourseCodesStudioModal({
                       <button
                         type="button"
                         onClick={() => exportCodesCsv(lastCreated)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-blue-600 hover:bg-blue-500 px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#0F766E] hover:bg-blue-500 px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer"
                       >
                         <FileSpreadsheet className="w-3.5 h-3.5" />
                         CSV
@@ -1677,7 +1677,7 @@ export function CourseCodesStudioModal({
                         key={c.id}
                         type="button"
                         onClick={() => copyText(c.code, c.id)}
-                        className="flex items-center justify-between gap-1 rounded-lg border border-emerald-200 dark:border-emerald-500/30 bg-white dark:bg-[#0B1930] px-2.5 py-1.5 font-code-ltr text-[11px] font-extrabold text-[#0B1F3A] dark:text-white hover:border-emerald-500 transition cursor-pointer"
+                        className="flex items-center justify-between gap-1 rounded-lg border border-emerald-200 dark:border-emerald-500/30 bg-white dark:bg-[#0B1930] px-2.5 py-1.5 font-code-ltr text-[11px] font-extrabold text-[#11151B] dark:text-white hover:border-emerald-500 transition cursor-pointer"
                       >
                         <span className="truncate">{c.code}</span>
                         {copiedId === c.id ? (
@@ -1699,13 +1699,13 @@ export function CourseCodesStudioModal({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 {[
                   { label: 'الأكواد النشطة', val: stats.active, cls: 'text-emerald-600 dark:text-emerald-400' },
-                  { label: 'إجمالي التفعيلات', val: stats.totalRedemptions, cls: 'text-blue-600 dark:text-sky-400' },
+                  { label: 'إجمالي التفعيلات', val: stats.totalRedemptions, cls: 'text-[#0F766E] dark:text-[#14B8A6]' },
                   { label: 'مستخدم بالكامل', val: stats.used, cls: 'text-indigo-600 dark:text-indigo-400' },
                   { label: 'موقوف / منتهي', val: stats.revoked + stats.expired, cls: 'text-rose-600 dark:text-rose-400' },
                 ].map((k) => (
                   <div
                     key={k.label}
-                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0D1E3A] p-3"
+                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0F1319] p-3"
                   >
                     <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">{k.label}</div>
                     <div className={`text-lg font-extrabold tabular-nums mt-0.5 ${k.cls}`}>{k.val}</div>
@@ -1772,14 +1772,14 @@ export function CourseCodesStudioModal({
                     return (
                       <div
                         key={c.id}
-                        className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1E3A] p-3 space-y-2"
+                        className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F1319] p-3 space-y-2"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2 min-w-0">
                             <button
                               type="button"
                               onClick={() => copyText(c.code, c.id)}
-                              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 dark:bg-[#071326] border border-slate-200 dark:border-slate-700 px-2.5 py-1 font-code-ltr text-xs font-extrabold text-[#0B1F3A] dark:text-white hover:border-sky-400 cursor-pointer"
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 dark:bg-[#071326] border border-slate-200 dark:border-slate-700 px-2.5 py-1 font-code-ltr text-xs font-extrabold text-[#11151B] dark:text-white hover:border-sky-400 cursor-pointer"
                             >
                               <span>{c.code}</span>
                               {copiedId === c.id ? (
@@ -1809,7 +1809,7 @@ export function CourseCodesStudioModal({
                               <button
                                 type="button"
                                 onClick={() => setExpandedCodeId(isExp ? null : c.id)}
-                                className="rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-1 text-[10px] font-bold text-blue-600 dark:text-sky-400 cursor-pointer"
+                                className="rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-1 text-[10px] font-bold text-[#0F766E] dark:text-[#14B8A6] cursor-pointer"
                               >
                                 {isExp ? 'إخفاء' : `عرض (${c.redemptions.length})`}
                               </button>
@@ -1925,7 +1925,7 @@ export function CourseCodesStudioModal({
                   <button
                     type="button"
                     onClick={() => loadAccessMembers(accessCourseId)}
-                    className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 dark:text-sky-400 cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0F766E] dark:text-[#14B8A6] cursor-pointer"
                   >
                     <RefreshCw className={`w-3 h-3 ${loadingMembers ? 'animate-spin' : ''}`} />
                     تحديث
@@ -1941,11 +1941,11 @@ export function CourseCodesStudioModal({
                     {members.map((m) => (
                       <div
                         key={m.uid}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1E3A] px-3.5 py-2.5"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F1319] px-3.5 py-2.5"
                       >
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-extrabold text-[#0B1F3A] dark:text-white">{m.displayName}</span>
+                            <span className="text-xs font-extrabold text-[#11151B] dark:text-white">{m.displayName}</span>
                             <span className="font-code-ltr text-[10px] text-slate-400">({m.aiId})</span>
                             {m.allAccess && (
                               <span className="rounded bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 px-1.5 py-0.5 text-[10px] font-extrabold">
@@ -1953,7 +1953,7 @@ export function CourseCodesStudioModal({
                               </span>
                             )}
                             {m.expiresAt ? (
-                              <span className="rounded bg-blue-50 dark:bg-sky-500/15 text-blue-700 dark:text-sky-300 px-1.5 py-0.5 text-[10px] font-bold">
+                              <span className="rounded bg-blue-50 dark:bg-sky-500/15 text-[#0A534D] dark:text-[#5EEAD4] px-1.5 py-0.5 text-[10px] font-bold">
                                 حتى {new Date(m.expiresAt).toLocaleDateString('ar-EG')}
                               </span>
                             ) : (
@@ -2006,7 +2006,7 @@ export function CourseCodesStudioModal({
           {/* TAB 5: Payment Methods & Settings */}
           {tab === 'settings' && (
             <form onSubmit={handleSaveSettings} className="space-y-4">
-              <div className="grid sm:grid-cols-2 gap-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-[#0D1E3A] p-4">
+              <div className="grid sm:grid-cols-2 gap-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-[#0F1319] p-4">
                 <label className="flex items-center gap-2.5 text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer">
                   <input
                     type="checkbox"
@@ -2066,7 +2066,7 @@ export function CourseCodesStudioModal({
 
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-extrabold text-[#0B1F3A] dark:text-white">
+                  <h4 className="text-xs font-extrabold text-[#11151B] dark:text-white">
                     طرق الدفع المتاحة ({(settingsForm.methods || []).length})
                   </h4>
                   <button
@@ -2088,7 +2088,7 @@ export function CourseCodesStudioModal({
                         ],
                       })
                     }
-                    className="inline-flex items-center gap-1 rounded-lg bg-blue-600 hover:bg-blue-500 px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#0F766E] hover:bg-blue-500 px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     إضافة طريقة
@@ -2104,7 +2104,7 @@ export function CourseCodesStudioModal({
                   return (
                     <div
                       key={m.id || idx}
-                      className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1E3A] p-3.5 space-y-2.5"
+                      className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F1319] p-3.5 space-y-2.5"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <label className="flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer">

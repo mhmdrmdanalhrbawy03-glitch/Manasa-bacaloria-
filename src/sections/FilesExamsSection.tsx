@@ -73,6 +73,8 @@ import {
 import { inferExternalMediaMeta, sanitizeHttpUrl, sanitizeMediaSrc } from '../lib/urlSafety';
 import sciencesCoverImg from '../assets/images/cover_bac_sciences_1797254821952.jpg';
 import svtEconCoverImg from '../assets/images/cover_bac_svt_econ_1797254823906.jpg';
+import atelierExamsArchiveImg from '../assets/images/atelier_exams_archive_1798053152081.jpg';
+import atelierLibraryHeroImg from '../assets/images/atelier_library_hero_1798053154026.jpg';
 import ProtectedVideoPlayer from '../components/ProtectedVideoPlayer';
 import { AnimatedProgressRing } from '../components/DynamicBackdrop';
 import { BAC_TRACKS, type RolePermissions, type UserProfile } from '../types';
@@ -181,7 +183,7 @@ const getAttemptStatusMeta = (a: any) => {
     return {
       label: 'تظلم قيد المراجعة',
       className:
-        'bg-sky-50 dark:bg-sky-950/70 text-sky-800 dark:text-sky-300 border-sky-300 dark:border-sky-500/40',
+        'bg-sky-50 dark:bg-sky-950/70 text-sky-800 dark:text-[#5EEAD4] border-sky-300 dark:border-sky-500/40',
     };
   }
   return {
@@ -1208,43 +1210,73 @@ export default function FilesExamsSection({
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F7FB] dark:bg-[#060E1E] text-[#0B1F3A] dark:text-slate-100 pb-12 transition-colors">
-      {/* Clean Workspace Navigation & Unboxed Library Summary */}
-      <div className="bg-white dark:bg-[#0A172D] border-b border-slate-200/80 dark:border-slate-800/90">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-3 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-lg sm:text-xl font-extrabold text-[#0B1F3A] dark:text-white">
-              المكتبة الرقمية وبوابة الامتحانات
-            </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              ملفات المراجعة، النماذج الرسمية، والاختبارات التفاعلية للثانية باكالوريا
-            </p>
-          </div>
-          {user && (
-            <div className="text-xs font-mono-num flex items-center gap-2.5">
-              <AnimatedProgressRing
-                percent={Math.min(100, Math.max(12, filesTotal * 8))}
-                size={34}
-                strokeWidth={3.5}
-                colorClass="text-amber-500"
-                trackClass="text-amber-500/20"
-              />
-              <div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">المكتبة المفتوحة</div>
-                <div className="font-bold text-slate-800 dark:text-slate-100">
-                  <span className="text-amber-600 dark:text-amber-400">{usedMb} MB</span>
-                  {' · '}
-                  <span>{filesTotal} ملف</span>
+    <div className="min-h-screen bg-[#F5F5F2] dark:bg-[#090B0E] text-[#11151B] dark:text-[#F2F2ED] pb-14 transition-colors">
+      {/* Architectural Archive & Examination Masthead */}
+      <div className="bg-[#FAFAF8] dark:bg-[#0D1016] border-b border-[#E2E2DC] dark:border-white/[0.08]">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-4">
+          <div className="relative overflow-hidden rounded-[22px] border border-[#DCDCD5] dark:border-white/10 bg-[#090B0E] min-h-[180px] sm:min-h-[205px] flex items-end">
+            <img
+              src={activeTab === 'files' ? atelierLibraryHeroImg : atelierExamsArchiveImg}
+              alt={activeTab === 'files' ? 'المكتبة الرقمية لأكاديمية المنارة' : 'بوابة الامتحانات لتانية بكالوريا'}
+              referrerPolicy="no-referrer"
+              className="absolute inset-0 h-full w-full object-cover object-center opacity-70"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#090B0E]/95 via-[#090B0E]/55 to-[#090B0E]/20" />
+            <div className="absolute inset-0 bg-gradient-to-l from-[#090B0E]/90 via-[#090B0E]/40 to-transparent" />
+
+            <div className="relative z-10 w-full p-5 sm:p-8 flex flex-col lg:flex-row lg:items-end justify-between gap-5">
+              <div className="space-y-1.5 max-w-2xl">
+                <div className="text-[11px] font-semibold text-[#E7C677]">
+                  {activeTab === 'files'
+                    ? 'الأرشيف الأكاديمي · الملخصات والنماذج الموثقة'
+                    : 'مركز التقييم والاختبارات · منهج تانية بكالوريا'}
                 </div>
+                <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#F7F7F4] [text-wrap:balance]">
+                  {activeTab === 'files' ? 'المكتبة الرقمية والمراجع' : 'بوابة الامتحانات الشاملة'}
+                </h1>
+                <p className="text-xs sm:text-sm text-[#D6DBD9] leading-relaxed">
+                  {activeTab === 'files'
+                    ? 'ملفات مراجعة، خرائط ذهنية، ومذكرات مصنفة حسب المواد والمسالك جاهزة للمعاينة والتحميل.'
+                    : 'امتحانات تجريبية متكاملة في جميع مواد تانية بكالوريا مع مؤقت ذكي وتصحيح فوري وعرض الإجابات النموذجية.'}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-6 shrink-0 text-[#F5F5F2]">
+                <div>
+                  <div className="font-display text-2xl font-bold tabular-nums">{exams.length}</div>
+                  <div className="text-[11px] text-[#B8C0CC]">امتحانات متاحة</div>
+                </div>
+                <div className="h-9 w-px bg-white/15" aria-hidden="true" />
+                <div>
+                  <div className="font-display text-2xl font-bold tabular-nums">{filesTotal}</div>
+                  <div className="text-[11px] text-[#B8C0CC]">ملف بالمكتبة</div>
+                </div>
+                {user && (
+                  <>
+                    <div className="h-9 w-px bg-white/15 hidden sm:block" aria-hidden="true" />
+                    <div className="hidden sm:flex items-center gap-2.5">
+                      <AnimatedProgressRing
+                        percent={Math.min(100, Math.max(12, exams.length * 10))}
+                        size={36}
+                        strokeWidth={3.5}
+                        colorClass="text-[#14B8A6]"
+                        trackClass="text-white/15"
+                      />
+                      <div className="text-xs font-mono-num">
+                        <div className="font-bold tabular-nums text-[#E7C677]">{usedMb} MB</div>
+                        <div className="text-[10px] text-[#B8C0CC]">مساحة مستخدمة</div>
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
-          )}
+          </div>
         </div>
 
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center gap-1 overflow-x-auto">
           {[
+            { id: 'exams_list', label: 'الامتحانات والنماذج', icon: BookOpenCheck },
             { id: 'files', label: 'مكتبة الملفات والمجلدات', icon: FileText },
-            { id: 'exams_list', label: 'مكتبة الامتحانات والنماذج', icon: BookOpenCheck },
             ...(runningExam ? [{ id: 'exam_runner', label: 'قاعة الامتحان النشط', icon: Clock }] : []),
             { id: 'results_appeals', label: 'النتائج والتحليل والتظلمات', icon: Layers },
             ...(canManageExamsOrAppeals
@@ -1274,8 +1306,8 @@ export default function FilesExamsSection({
                 onClick={() => setActiveTab(t.id as PortalTab)}
                 className={`px-3.5 py-3 border-b-2 text-xs sm:text-sm font-bold flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors ${
                   active
-                    ? 'border-[#2563EB] dark:border-sky-400 text-[#2563EB] dark:text-sky-300'
-                    : 'border-transparent text-slate-600 dark:text-slate-300 hover:text-[#0B1F3A] dark:hover:text-white'
+                    ? 'border-[#0F766E] dark:border-[#14B8A6] text-[#0F766E] dark:text-[#14B8A6]'
+                    : 'border-transparent text-[#5A626E] dark:text-[#9CA3AF] hover:text-[#11151B] dark:hover:text-white'
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
@@ -1288,7 +1320,7 @@ export default function FilesExamsSection({
 
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
         {statusMsg && (
-          <div className="bg-blue-50 dark:bg-[#0D1E3A] border border-blue-200 dark:border-sky-500/40 text-slate-900 dark:text-slate-100 rounded-xl px-4 py-2.5 text-sm flex items-center justify-between gap-3 shadow-sm">
+          <div className="bg-blue-50 dark:bg-[#0F1319] border border-blue-200 dark:border-sky-500/40 text-slate-900 dark:text-slate-100 rounded-xl px-4 py-2.5 text-sm flex items-center justify-between gap-3 shadow-sm">
             <span className="flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-manara-accent shrink-0" />
               <span>{statusMsg}</span>
@@ -1302,8 +1334,8 @@ export default function FilesExamsSection({
           <div className="grid lg:grid-cols-12 gap-6 items-start">
             {/* Sidebar: Folders & Staff-Only Upload Studio */}
             <div className={`${canManageFiles ? 'lg:col-span-4' : 'lg:col-span-3'} space-y-4`}>
-              <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 space-y-3 shadow-sm">
-                <h2 className="font-extrabold text-sm text-[#0B1F3A] dark:text-white">المجلدات والوصول السريع</h2>
+              <div className="bg-white dark:bg-[#0F1319] border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 space-y-3 shadow-sm">
+                <h2 className="font-extrabold text-sm text-[#11151B] dark:text-white">المجلدات والوصول السريع</h2>
                 {canManageFiles && (
                   <div className="flex gap-2">
                     <input
@@ -1437,7 +1469,7 @@ export default function FilesExamsSection({
 
               {/* Staff-Only Upload Studio (Images | Files & Videos | Direct URL) */}
               {canManageFiles && (
-                <form ref={uploadFormRef} onSubmit={handleFileUpload} className="bg-white dark:bg-[#0D1E3A] border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 space-y-3 shadow-sm">
+                <form ref={uploadFormRef} onSubmit={handleFileUpload} className="bg-white dark:bg-[#0F1319] border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 space-y-3 shadow-sm">
                   <div className="flex items-center justify-between">
                     <h3 className="font-bold text-slate-900 dark:text-white flex items-center gap-2 text-sm">
                       {uploadMode === 'url' ? (
@@ -1522,7 +1554,7 @@ export default function FilesExamsSection({
                         />
                         {selectedUploadFiles.length > 0 ? (
                           <div className="space-y-1">
-                            <div dir="auto" className="text-xs font-bold text-[#9A7409] dark:text-[#D4AF37] truncate bidi-safe">
+                            <div dir="auto" className="text-xs font-bold text-[#9A7409] dark:text-[#C89B3C] truncate bidi-safe">
                               {selectedUploadFiles.length === 1
                                 ? selectedUploadFiles[0].name
                                 : `تم تحديد ${selectedUploadFiles.length} ${uploadMode === 'images' ? 'صور' : 'ملفات'} للرفع`}
@@ -1539,9 +1571,9 @@ export default function FilesExamsSection({
                         ) : (
                           <div className="space-y-1 text-xs text-slate-500 dark:text-slate-400">
                             {uploadMode === 'images' ? (
-                              <ImageIcon className="w-5 h-5 mx-auto text-[#9A7409] dark:text-[#D4AF37]" />
+                              <ImageIcon className="w-5 h-5 mx-auto text-[#9A7409] dark:text-[#C89B3C]" />
                             ) : (
-                              <Upload className="w-5 h-5 mx-auto text-[#9A7409] dark:text-[#D4AF37]" />
+                              <Upload className="w-5 h-5 mx-auto text-[#9A7409] dark:text-[#C89B3C]" />
                             )}
                             <div className="font-semibold text-slate-800 dark:text-slate-200">
                               {uploadMode === 'images' ? 'اختر أو اسحب صوراً متعددة هنا' : 'اسحب ملفاتك هنا أو اضغط للاختيار'}
@@ -1617,7 +1649,7 @@ export default function FilesExamsSection({
                         placeholder="https://example.com/cover.jpg"
                         className="flex-1 px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 text-xs text-left"
                       />
-                      <label className="px-2.5 py-1.5 rounded-lg bg-[#D4AF37] text-[#0F1115] text-[11px] font-bold cursor-pointer whitespace-nowrap shrink-0">
+                      <label className="px-2.5 py-1.5 rounded-lg bg-[#C89B3C] text-[#0F1115] text-[11px] font-bold cursor-pointer whitespace-nowrap shrink-0">
                         رفع صورة
                         <input
                           type="file"
@@ -1713,7 +1745,7 @@ export default function FilesExamsSection({
 
             {/* Files Grid + In-Content Search + Preview */}
             <div className={`${canManageFiles ? 'lg:col-span-8' : 'lg:col-span-9'} space-y-4`}>
-              <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 space-y-3 shadow-sm">
+              <div className="bg-white dark:bg-[#0F1319] border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 space-y-3 shadow-sm">
                 <div className="flex flex-wrap gap-2.5 items-center">
                   <div className="flex-1 min-w-[200px] flex items-center gap-2 bg-slate-50 dark:bg-[#081326] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 focus-within:border-manara-accent">
                     <Search className="w-4 h-4 text-manara-accent shrink-0" />
@@ -1796,7 +1828,7 @@ export default function FilesExamsSection({
               </div>
 
               {files.length === 0 ? (
-                <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200/80 dark:border-slate-800 rounded-2xl p-12 text-center space-y-2 shadow-sm">
+                <div className="bg-white dark:bg-[#0F1319] border border-slate-200/80 dark:border-slate-800 rounded-2xl p-12 text-center space-y-2 shadow-sm">
                   <FileText className="w-10 h-10 mx-auto text-manara-accent/80" />
                   <div className="font-bold text-slate-900 dark:text-white">المكتبة فارغة حالياً</div>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -1840,7 +1872,7 @@ export default function FilesExamsSection({
                         : '');
 
                     return (
-                      <div key={f.id} className="bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-800 hover:border-amber-500/70 transition-colors rounded-2xl overflow-hidden shadow-sm">
+                      <div key={f.id} className="bg-white dark:bg-[#0F1319] border border-slate-200 dark:border-slate-800 hover:border-amber-500/70 transition-colors rounded-2xl overflow-hidden shadow-sm">
                         {thumbSrc && filesViewMode === 'grid' && (
                           <div className="relative aspect-video w-full overflow-hidden bg-slate-900">
                             <img
@@ -1871,7 +1903,7 @@ export default function FilesExamsSection({
                             <div className={`w-10 h-10 rounded-xl shrink-0 flex items-center justify-center border ${
                               isVideo
                                 ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-700/50 text-emerald-700 dark:text-emerald-300'
-                                : 'bg-slate-50 dark:bg-[#081428] border-slate-200 dark:border-slate-700 text-[#9A7409] dark:text-[#D4AF37]'
+                                : 'bg-slate-50 dark:bg-[#081428] border-slate-200 dark:border-slate-700 text-[#9A7409] dark:text-[#C89B3C]'
                             }`}>
                               <TypeIcon className="w-5 h-5" />
                             </div>
@@ -1883,7 +1915,7 @@ export default function FilesExamsSection({
                                     dir="auto"
                                     value={editingFileTitle}
                                     onChange={(e) => setEditingFileTitle(e.target.value)}
-                                    className="flex-1 px-2 py-1 rounded-lg bg-slate-50 dark:bg-[#081428] border border-[#D4AF37] text-xs text-slate-900 dark:text-white bidi-safe"
+                                    className="flex-1 px-2 py-1 rounded-lg bg-slate-50 dark:bg-[#081428] border border-[#C89B3C] text-xs text-slate-900 dark:text-white bidi-safe"
                                   />
                                   <button
                                     type="button"
@@ -1945,7 +1977,7 @@ export default function FilesExamsSection({
                                 )}
                                 <span>·</span>
                                 <span className="inline-flex items-center gap-1">
-                                  {f.visibility === 'private' ? <Lock className="w-3 h-3 text-amber-500 dark:text-amber-400" /> : <Globe className="w-3 h-3 text-sky-600 dark:text-sky-400" />}
+                                  {f.visibility === 'private' ? <Lock className="w-3 h-3 text-amber-500 dark:text-amber-400" /> : <Globe className="w-3 h-3 text-sky-600 dark:text-[#14B8A6]" />}
                                   {f.visibility === 'private' ? 'خاص' : 'عام'}
                                 </span>
                                 {f.ownerName && (
@@ -2144,7 +2176,7 @@ export default function FilesExamsSection({
 
               {/* Preview Modal / Panel */}
               {previewFile && (
-                <div className="bg-white dark:bg-[#0D1E3A] border border-amber-500/60 ring-1 ring-amber-500/20 rounded-2xl p-5 space-y-4 shadow-md">
+                <div className="bg-white dark:bg-[#0F1319] border border-amber-500/60 ring-1 ring-amber-500/20 rounded-2xl p-5 space-y-4 shadow-md">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h3 dir="auto" className="font-bold text-slate-900 dark:text-white bidi-safe">{previewFile.title}</h3>
@@ -2173,7 +2205,7 @@ export default function FilesExamsSection({
                               setLoadingFileSummary(false);
                             }
                           }}
-                          className="px-3 py-1.5 rounded-lg bg-[#D4AF37] text-[#0F1115] text-xs font-bold flex items-center gap-1 whitespace-nowrap"
+                          className="px-3 py-1.5 rounded-lg bg-[#C89B3C] text-[#0F1115] text-xs font-bold flex items-center gap-1 whitespace-nowrap"
                         >
                           <Sparkles className="w-3.5 h-3.5" />
                           {loadingFileSummary && aiFileStyle === styleKind
@@ -2207,7 +2239,7 @@ export default function FilesExamsSection({
                         }}
                         className="max-h-80 rounded-xl mx-auto"
                       />
-                      <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-[#9A7409] dark:text-[#D4AF37]">
+                      <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-[#9A7409] dark:text-[#C89B3C]">
                         <ZoomIn className="w-3.5 h-3.5" />
                         اضغط لتكبير الصورة بملء الشاشة
                       </span>
@@ -2242,7 +2274,7 @@ export default function FilesExamsSection({
                         href={sanitizeHttpUrl(previewFile.downloadUrl, false)}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-2 rounded-xl bg-[#D4AF37] px-4 py-2.5 text-xs font-extrabold text-[#0F1115]"
+                        className="inline-flex items-center gap-2 rounded-xl bg-[#C89B3C] px-4 py-2.5 text-xs font-extrabold text-[#0F1115]"
                       >
                         <ExternalLink className="w-4 h-4" />
                         فتح المورد الخارجي في تبويب آمن
@@ -2254,7 +2286,7 @@ export default function FilesExamsSection({
                     </div>
                   )}
                   {aiFileSummary && (
-                    <div dir="auto" className="p-4 rounded-xl bg-amber-50 dark:bg-[#0F1115] border border-amber-300 dark:border-[#D4AF37]/40 text-sm text-slate-900 dark:text-amber-100 whitespace-pre-wrap bidi-safe">
+                    <div dir="auto" className="p-4 rounded-xl bg-amber-50 dark:bg-[#0F1115] border border-amber-300 dark:border-[#C89B3C]/40 text-sm text-slate-900 dark:text-amber-100 whitespace-pre-wrap bidi-safe">
                       {aiFileSummary}
                     </div>
                   )}
@@ -2294,8 +2326,8 @@ export default function FilesExamsSection({
 
           if (exams.length === 0) {
             return (
-              <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-800 rounded-3xl p-12 text-center space-y-3 shadow-sm">
-                <BookOpenCheck className="w-10 h-10 mx-auto text-[#9A7409] dark:text-[#D4AF37]/75" />
+              <div className="bg-white dark:bg-[#0F1319] border border-slate-200 dark:border-slate-800 rounded-3xl p-12 text-center space-y-3 shadow-sm">
+                <BookOpenCheck className="w-10 h-10 mx-auto text-[#9A7409] dark:text-[#C89B3C]/75" />
                 <div className="font-bold text-slate-900 dark:text-white text-base">لا توجد امتحانات منشورة حالياً</div>
                 <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
                   يمكن للمالك والمشرفين إنشاء امتحانات ذكية تدعم الصور في الأسئلة والاختيارات والمقالي مع تصحيح يدوي للمدرس.
@@ -2307,7 +2339,7 @@ export default function FilesExamsSection({
                       setEditingExamId(null);
                       setActiveTab('exam_builder');
                     }}
-                    className="px-4 py-2.5 rounded-xl bg-[#D4AF37] text-[#0F1115] text-xs font-extrabold inline-flex items-center gap-1.5"
+                    className="px-4 py-2.5 rounded-xl bg-[#C89B3C] text-[#0F1115] text-xs font-extrabold inline-flex items-center gap-1.5"
                   >
                     <Plus className="w-4 h-4" />
                     إنشاء أول امتحان الآن
@@ -2322,7 +2354,7 @@ export default function FilesExamsSection({
               {/* 4-KPI Summary Strip */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
                 {[
-                  { label: 'إجمالي الامتحانات', value: String(exams.length), icon: BookOpenCheck, tone: 'text-blue-600 dark:text-sky-400 bg-blue-50 dark:bg-sky-500/10' },
+                  { label: 'إجمالي الامتحانات', value: String(exams.length), icon: BookOpenCheck, tone: 'text-[#0F766E] dark:text-[#14B8A6] bg-blue-50 dark:bg-sky-500/10' },
                   { label: 'المحاولات المكتملة', value: String(myAttempts.length), icon: ClipboardCheck, tone: 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/10' },
                   { label: 'متوسط النتيجة', value: `${avgPct}%`, icon: Award, tone: 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-500/10' },
                   { label: 'أعلى نتيجة', value: `${bestPct}%`, icon: Sparkles, tone: 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/10' },
@@ -2331,7 +2363,7 @@ export default function FilesExamsSection({
                   return (
                     <div
                       key={k.label}
-                      className="rounded-2xl bg-white dark:bg-[#0D1E3A] border border-slate-200/80 dark:border-slate-800 p-4 flex items-center gap-3 shadow-sm"
+                      className="rounded-2xl bg-white dark:bg-[#0F1319] border border-slate-200/80 dark:border-slate-800 p-4 flex items-center gap-3 shadow-sm"
                     >
                       <div className={`h-11 w-11 rounded-2xl flex items-center justify-center shrink-0 ${k.tone}`}>
                         <KIcon className="w-5 h-5" />
@@ -2346,7 +2378,7 @@ export default function FilesExamsSection({
               </div>
 
               {/* Search & Subject Filters */}
-              <div className="rounded-2xl bg-white dark:bg-[#0D1E3A] border border-slate-200/80 dark:border-slate-800 p-3.5 flex flex-wrap items-center justify-between gap-3">
+              <div className="rounded-2xl bg-white dark:bg-[#0F1319] border border-slate-200/80 dark:border-slate-800 p-3.5 flex flex-wrap items-center justify-between gap-3">
                 <div className="relative flex-1 min-w-[220px]">
                   <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
@@ -2354,7 +2386,7 @@ export default function FilesExamsSection({
                     value={examSearchQuery}
                     onChange={(e) => setExamSearchQuery(e.target.value)}
                     placeholder="ابحث عن امتحان أو مادة..."
-                    className="w-full rounded-xl bg-slate-50 dark:bg-[#081326] border border-slate-200 dark:border-slate-700 pr-9 pl-3 py-2 text-xs outline-none focus:border-blue-500"
+                    className="w-full rounded-xl bg-slate-50 dark:bg-[#081326] border border-slate-200 dark:border-slate-700 pr-9 pl-3 py-2 text-xs outline-none focus:border-[#0F766E]"
                   />
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -2395,7 +2427,7 @@ export default function FilesExamsSection({
               </div>
 
               {filteredExams.length === 0 ? (
-                <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-800 rounded-2xl p-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                <div className="bg-white dark:bg-[#0F1319] border border-slate-200 dark:border-slate-800 rounded-2xl p-8 text-center text-xs text-slate-500 dark:text-slate-400">
                   لا توجد امتحانات مطابقة للبحث الحالي.
                 </div>
               ) : (
@@ -2420,12 +2452,12 @@ export default function FilesExamsSection({
                     return (
                       <div
                         key={ex.id}
-                        className="group bg-white dark:bg-[#0D1E3A] border border-slate-200/80 dark:border-slate-800 hover:border-blue-500/60 dark:hover:border-sky-400/50 transition-all rounded-3xl p-5 space-y-4 shadow-sm flex flex-col justify-between"
+                        className="group bg-white dark:bg-[#0F1319] border border-slate-200/80 dark:border-slate-800 hover:border-[#0F766E]/60 dark:hover:border-sky-400/50 transition-all rounded-3xl p-5 space-y-4 shadow-sm flex flex-col justify-between"
                       >
                         <div className="space-y-2.5">
                           <div className="flex items-start justify-between gap-3">
                             <div className="min-w-0 flex-1">
-                              <div className="text-xs text-[#9A7409] dark:text-[#D4AF37] font-bold flex flex-wrap items-center gap-1.5">
+                              <div className="text-xs text-[#9A7409] dark:text-[#C89B3C] font-bold flex flex-wrap items-center gap-1.5">
                                 <span>{ex.subject}</span>
                                 <span>·</span>
                                 <span>{ex.category || 'امتحان تدريبي'}</span>
@@ -2445,9 +2477,9 @@ export default function FilesExamsSection({
                                 <button
                                   type="button"
                                   onClick={() => handleEditExamInBuilder(ex)}
-                                  className="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-[#081326] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-[#D4AF37] text-xs font-bold flex items-center gap-1 whitespace-nowrap"
+                                  className="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-[#081326] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-[#C89B3C] text-xs font-bold flex items-center gap-1 whitespace-nowrap"
                                 >
-                                  <Pencil className="w-3.5 h-3.5 text-[#9A7409] dark:text-[#D4AF37]" />
+                                  <Pencil className="w-3.5 h-3.5 text-[#9A7409] dark:text-[#C89B3C]" />
                                   تعديل
                                 </button>
                                 {confirmDeleteExamId === ex.id ? (
@@ -2496,7 +2528,7 @@ export default function FilesExamsSection({
                             {hasImages && (
                               <>
                                 <span>·</span>
-                                <span className="font-sans font-bold text-sky-700 dark:text-sky-300">
+                                <span className="font-sans font-bold text-sky-700 dark:text-[#5EEAD4]">
                                   أسئلة بالصور
                                 </span>
                               </>
@@ -2539,10 +2571,10 @@ export default function FilesExamsSection({
         {/* TAB 3: EXAM RUNNER (IMAGES, TIMER, AUTO-SAVE, QUESTION MAP, REVIEW FLAG, ESSAY IMAGE UPLOAD) */}
         {activeTab === 'exam_runner' && runningExam && (
           <div className="grid lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-8 bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-[#D4AF37]/35 rounded-2xl p-6 space-y-5 shadow-sm">
+            <div className="lg:col-span-8 bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-[#C89B3C]/35 rounded-2xl p-6 space-y-5 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-white/10">
                 <div>
-                  <div className="text-xs text-[#9A7409] dark:text-[#D4AF37] font-extrabold">
+                  <div className="text-xs text-[#9A7409] dark:text-[#C89B3C] font-extrabold">
                     الامتحانات والواجبات · {runningExam.title} ({examModelLabel})
                   </div>
                   <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -2557,7 +2589,7 @@ export default function FilesExamsSection({
                   <button
                     type="button"
                     onClick={() => onOpenAiWithContext('exam', flatQuestions[currentQIdx]?.prompt || '')}
-                    className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-[#0F1115] border border-[#D4AF37]/40 text-xs text-[#9A7409] dark:text-[#D4AF37] font-bold flex items-center gap-1 whitespace-nowrap"
+                    className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-[#0F1115] border border-[#C89B3C]/40 text-xs text-[#9A7409] dark:text-[#C89B3C] font-bold flex items-center gap-1 whitespace-nowrap"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                     توضيح السؤال بالذكاء الاصطناعي
@@ -2596,7 +2628,7 @@ export default function FilesExamsSection({
                       <button
                         type="button"
                         onClick={() => setLightboxImageUrl(sanitizeMediaSrc(flatQuestions[currentQIdx].questionImageUrl))}
-                        className="block rounded-xl overflow-hidden border border-slate-200 dark:border-white/15 bg-white dark:bg-[#14171D] p-1.5 hover:border-[#D4AF37] transition"
+                        className="block rounded-xl overflow-hidden border border-slate-200 dark:border-white/15 bg-white dark:bg-[#14171D] p-1.5 hover:border-[#C89B3C] transition"
                       >
                         <img
                           src={sanitizeMediaSrc(flatQuestions[currentQIdx].questionImageUrl)}
@@ -2604,7 +2636,7 @@ export default function FilesExamsSection({
                           referrerPolicy="no-referrer"
                           className="max-h-72 w-auto rounded-lg object-contain mx-auto"
                         />
-                        <span className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-[#9A7409] dark:text-[#D4AF37]">
+                        <span className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-[#9A7409] dark:text-[#C89B3C]">
                           <ZoomIn className="w-3.5 h-3.5" />
                           اضغط لتكبير صورة السؤال
                         </span>
@@ -2636,19 +2668,19 @@ export default function FilesExamsSection({
                             }}
                             className={`w-full text-right px-4 py-3.5 rounded-xl border text-sm font-semibold transition-all cursor-pointer space-y-2 ${
                               selected
-                                ? 'bg-blue-50 dark:bg-[#D4AF37]/15 text-[#0B1F3A] dark:text-[#D4AF37] border-[#2563EB] dark:border-[#D4AF37] ring-1 ring-[#2563EB]/30 dark:ring-[#D4AF37]/30'
-                                : 'bg-white dark:bg-[#081428] border-slate-200 dark:border-slate-700 hover:border-blue-400 dark:hover:border-[#D4AF37]/60 text-slate-900 dark:text-slate-100'
+                                ? 'bg-blue-50 dark:bg-[#C89B3C]/15 text-[#11151B] dark:text-[#C89B3C] border-[#0F766E] dark:border-[#C89B3C] ring-1 ring-[#0F766E]/30 dark:ring-[#C89B3C]/30'
+                                : 'bg-white dark:bg-[#081428] border-slate-200 dark:border-slate-700 hover:border-blue-400 dark:hover:border-[#C89B3C]/60 text-slate-900 dark:text-slate-100'
                             }`}
                           >
                             <div className="flex items-center gap-3">
                               <span
                                 className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition ${
                                   selected
-                                    ? 'border-[#2563EB] dark:border-[#D4AF37]'
+                                    ? 'border-[#0F766E] dark:border-[#C89B3C]'
                                     : 'border-slate-300 dark:border-slate-600'
                                 }`}
                               >
-                                {selected && <span className="w-2.5 h-2.5 rounded-full bg-[#2563EB] dark:bg-[#D4AF37]" />}
+                                {selected && <span className="w-2.5 h-2.5 rounded-full bg-[#0F766E] dark:bg-[#C89B3C]" />}
                               </span>
                               <span dir="auto" className="flex-1 bidi-safe">{ch}</span>
                             </div>
@@ -2666,7 +2698,7 @@ export default function FilesExamsSection({
                                     e.stopPropagation();
                                     setLightboxImageUrl(choiceImg);
                                   }}
-                                  className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#1C2028] text-[11px] font-bold text-[#9A7409] dark:text-[#D4AF37] flex items-center gap-1"
+                                  className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#1C2028] text-[11px] font-bold text-[#9A7409] dark:text-[#C89B3C] flex items-center gap-1"
                                 >
                                   <ZoomIn className="w-3.5 h-3.5" />
                                   تكبير
@@ -2720,10 +2752,10 @@ export default function FilesExamsSection({
                     <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
-                          <ImageIcon className="w-4 h-4 text-[#9A7409] dark:text-[#D4AF37]" />
+                          <ImageIcon className="w-4 h-4 text-[#9A7409] dark:text-[#C89B3C]" />
                           إرفاق صورة للإجابة / خطوات الحل (اختياري)
                         </span>
-                        <label className="px-3 py-1.5 rounded-lg bg-[#D4AF37] text-[#0F1115] text-xs font-extrabold cursor-pointer whitespace-nowrap">
+                        <label className="px-3 py-1.5 rounded-lg bg-[#C89B3C] text-[#0F1115] text-xs font-extrabold cursor-pointer whitespace-nowrap">
                           رفع صورة الحل
                           <input
                             type="file"
@@ -2795,7 +2827,7 @@ export default function FilesExamsSection({
                           }
                           setAnswerSavedAt(Date.now());
                         }}
-                        className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-[#0F1115] border border-slate-300 dark:border-[#D4AF37]/40 text-slate-800 dark:text-[#D4AF37] text-xs font-bold flex items-center gap-1.5 whitespace-nowrap hover:bg-slate-200 dark:hover:bg-[#14171D]"
+                        className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-[#0F1115] border border-slate-300 dark:border-[#C89B3C]/40 text-slate-800 dark:text-[#C89B3C] text-xs font-bold flex items-center gap-1.5 whitespace-nowrap hover:bg-slate-200 dark:hover:bg-[#14171D]"
                       >
                         <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                         حفظ الإجابة
@@ -2810,7 +2842,7 @@ export default function FilesExamsSection({
                       <button
                         type="button"
                         onClick={() => setCurrentQIdx((i) => i + 1)}
-                        className="px-5 py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-500 text-white text-xs font-extrabold whitespace-nowrap shadow-sm"
+                        className="px-5 py-2.5 rounded-xl bg-[#0F766E] hover:bg-blue-500 text-white text-xs font-extrabold whitespace-nowrap shadow-sm"
                       >
                         السؤال التالي
                       </button>
@@ -2831,7 +2863,7 @@ export default function FilesExamsSection({
             {/* Question Map */}
             <div className="lg:col-span-4 bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 rounded-2xl p-5 space-y-4 shadow-sm lg:sticky lg:top-28">
               <div className="flex items-center justify-between">
-                <h3 className="font-extrabold text-[#0B1F3A] dark:text-[#D4AF37] text-sm">خريطة الأسئلة</h3>
+                <h3 className="font-extrabold text-[#11151B] dark:text-[#C89B3C] text-sm">خريطة الأسئلة</h3>
                 <span className="font-mono-num text-xs font-bold text-slate-500 dark:text-slate-300">
                   {flatQuestions.filter((q) => Boolean(answers[q.id]?.trim() || answerImages[q.id])).length}/{flatQuestions.length} مجاب
                 </span>
@@ -2848,7 +2880,7 @@ export default function FilesExamsSection({
                       onClick={() => setCurrentQIdx(i)}
                       className={`relative h-10 rounded-xl font-mono-num text-xs font-extrabold border-2 transition ${
                         isCurr
-                          ? 'border-[#2563EB] dark:border-[#D4AF37] bg-[#2563EB] dark:bg-[#D4AF37] text-white dark:text-[#0F1115] shadow-sm'
+                          ? 'border-[#0F766E] dark:border-[#C89B3C] bg-[#0F766E] dark:bg-[#C89B3C] text-white dark:text-[#0F1115] shadow-sm'
                           : flagged
                           ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
                           : answered
@@ -2866,7 +2898,7 @@ export default function FilesExamsSection({
               </div>
               <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-100 dark:border-white/10">
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded bg-[#2563EB] dark:bg-[#D4AF37]" /> الحالي
+                  <span className="w-2.5 h-2.5 rounded bg-[#0F766E] dark:bg-[#C89B3C]" /> الحالي
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <span className="w-2.5 h-2.5 rounded bg-emerald-500" /> مجاب
@@ -2891,11 +2923,11 @@ export default function FilesExamsSection({
         {activeTab === 'results_appeals' && (
           <div className="space-y-6">
             {lastSubmittedAttempt && (
-              <div className="bg-white dark:bg-[#0D1E3A] border border-amber-500/60 ring-1 ring-amber-500/20 rounded-2xl p-6 space-y-4 shadow-sm">
+              <div className="bg-white dark:bg-[#0F1319] border border-amber-500/60 ring-1 ring-amber-500/20 rounded-2xl p-6 space-y-4 shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs text-[#9A7409] dark:text-[#D4AF37] font-bold">نتيجة الامتحان والمراجعة</span>
+                      <span className="text-xs text-[#9A7409] dark:text-[#C89B3C] font-bold">نتيجة الامتحان والمراجعة</span>
                       <span className={`px-2 py-0.5 rounded-lg border text-[11px] font-bold ${getAttemptStatusMeta(lastSubmittedAttempt).className}`}>
                         {getAttemptStatusMeta(lastSubmittedAttempt).label}
                       </span>
@@ -2911,7 +2943,7 @@ export default function FilesExamsSection({
                     )}
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className="text-2xl font-extrabold font-mono-num text-[#9A7409] dark:text-[#D4AF37]">
+                    <span className="text-2xl font-extrabold font-mono-num text-[#9A7409] dark:text-[#C89B3C]">
                       {lastSubmittedAttempt.score} / {lastSubmittedAttempt.maxScore}
                     </span>
                     <button
@@ -2977,7 +3009,7 @@ export default function FilesExamsSection({
                       </div>
 
                       {b.teacherFeedback && (
-                        <div className="px-3 py-2 rounded-lg bg-amber-50 dark:bg-[#1C2028] border border-amber-200 dark:border-[#D4AF37]/30 text-amber-900 dark:text-amber-200">
+                        <div className="px-3 py-2 rounded-lg bg-amber-50 dark:bg-[#1C2028] border border-amber-200 dark:border-[#C89B3C]/30 text-amber-900 dark:text-amber-200">
                           <strong>ملاحظة المدرس:</strong> {b.teacherFeedback}
                         </div>
                       )}
@@ -2989,7 +3021,7 @@ export default function FilesExamsSection({
 
             <div className="grid lg:grid-cols-2 gap-6">
               <div className="bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 rounded-2xl p-5 space-y-3 shadow-sm">
-                <h3 className="font-bold text-[#9A7409] dark:text-[#D4AF37]">سجل الامتحانات ومقارنة المحاولات</h3>
+                <h3 className="font-bold text-[#9A7409] dark:text-[#C89B3C]">سجل الامتحانات ومقارنة المحاولات</h3>
                 {attempts.length === 0 ? (
                   <p className="text-xs text-slate-500 dark:text-slate-400">لا توجد محاولات اختبارية مسجلة بعد.</p>
                 ) : (
@@ -3000,7 +3032,7 @@ export default function FilesExamsSection({
                         <div key={a.id} className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs space-y-2">
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-bold text-slate-900 dark:text-white truncate">{a.examTitle}</span>
-                            <span className="font-mono-num text-[#9A7409] dark:text-[#D4AF37] font-bold shrink-0">{a.score} / {a.maxScore}</span>
+                            <span className="font-mono-num text-[#9A7409] dark:text-[#C89B3C] font-bold shrink-0">{a.score} / {a.maxScore}</span>
                           </div>
                           <div className="flex flex-wrap items-center justify-between gap-2 text-slate-500 dark:text-slate-400">
                             <div className="flex items-center gap-2">
@@ -3011,14 +3043,14 @@ export default function FilesExamsSection({
                               <button
                                 type="button"
                                 onClick={() => setLastSubmittedAttempt(a)}
-                                className="text-[#2563EB] dark:text-sky-400 font-bold underline"
+                                className="text-[#0F766E] dark:text-[#14B8A6] font-bold underline"
                               >
                                 عرض التفاصيل
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setAppealTargetId(a.id)}
-                                className="text-[#9A7409] dark:text-[#D4AF37] underline"
+                                className="text-[#9A7409] dark:text-[#C89B3C] underline"
                               >
                                 رفع تظلم
                               </button>
@@ -3031,8 +3063,8 @@ export default function FilesExamsSection({
                 )}
 
                 {appealTargetId && (
-                  <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-[#D4AF37]/40 space-y-2">
-                    <div className="text-xs font-bold text-[#9A7409] dark:text-[#D4AF37]">تقديم تظلم إلكتروني</div>
+                  <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-[#C89B3C]/40 space-y-2">
+                    <div className="text-xs font-bold text-[#9A7409] dark:text-[#C89B3C]">تقديم تظلم إلكتروني</div>
                     <textarea
                       rows={2}
                       value={appealReason}
@@ -3052,7 +3084,7 @@ export default function FilesExamsSection({
                         setStatusMsg('تم إرسال التظلم بنجاح للمسؤول المخول.');
                         void loadExams();
                       }}
-                      className="px-4 py-1.5 rounded-lg bg-[#D4AF37] text-[#0F1115] text-xs font-bold"
+                      className="px-4 py-1.5 rounded-lg bg-[#C89B3C] text-[#0F1115] text-xs font-bold"
                     >
                       إرسال التظلم
                     </button>
@@ -3061,7 +3093,7 @@ export default function FilesExamsSection({
               </div>
 
               <div className="bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 rounded-2xl p-5 space-y-3 shadow-sm">
-                <h3 className="font-bold text-[#9A7409] dark:text-[#D4AF37]">التظلمات وإعادة التصحيح المعتمدة</h3>
+                <h3 className="font-bold text-[#9A7409] dark:text-[#C89B3C]">التظلمات وإعادة التصحيح المعتمدة</h3>
                 {appeals.length === 0 ? (
                   <p className="text-xs text-slate-500 dark:text-slate-400">لا توجد تظلمات حالياً.</p>
                 ) : (
@@ -3126,7 +3158,7 @@ export default function FilesExamsSection({
           <div className="grid lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-5 bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 rounded-2xl p-5 space-y-4 shadow-sm">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="font-extrabold text-[#9A7409] dark:text-[#D4AF37] flex items-center gap-2 text-base">
+                <h2 className="font-extrabold text-[#9A7409] dark:text-[#C89B3C] flex items-center gap-2 text-base">
                   <ClipboardCheck className="w-5 h-5" />
                   صندوق تصحيح الأسئلة المقالية
                 </h2>
@@ -3141,7 +3173,7 @@ export default function FilesExamsSection({
                   onClick={() => setGradingFilter('pending')}
                   className={`py-2 rounded-lg transition ${
                     gradingFilter === 'pending'
-                      ? 'bg-[#D4AF37] text-[#0F1115] shadow-sm'
+                      ? 'bg-[#C89B3C] text-[#0F1115] shadow-sm'
                       : 'text-slate-600 dark:text-slate-300'
                   }`}
                 >
@@ -3152,7 +3184,7 @@ export default function FilesExamsSection({
                   onClick={() => setGradingFilter('graded')}
                   className={`py-2 rounded-lg transition ${
                     gradingFilter === 'graded'
-                      ? 'bg-[#D4AF37] text-[#0F1115] shadow-sm'
+                      ? 'bg-[#C89B3C] text-[#0F1115] shadow-sm'
                       : 'text-slate-600 dark:text-slate-300'
                   }`}
                 >
@@ -3187,15 +3219,15 @@ export default function FilesExamsSection({
                         onClick={() => handleOpenAttemptForGrading(att)}
                         className={`w-full text-right p-3.5 rounded-xl border transition space-y-1.5 ${
                           isSelected
-                            ? 'border-[#D4AF37] ring-1 ring-[#D4AF37]/30 bg-amber-50/70 dark:bg-[#D4AF37]/10'
-                            : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#081428] hover:border-[#D4AF37]/50'
+                            ? 'border-[#C89B3C] ring-1 ring-[#C89B3C]/30 bg-amber-50/70 dark:bg-[#C89B3C]/10'
+                            : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#081428] hover:border-[#C89B3C]/50'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-extrabold text-sm text-slate-900 dark:text-white truncate">
                             {att.userName || 'طالب المنارة'}
                           </span>
-                          <span className="font-mono-num text-xs font-extrabold text-[#9A7409] dark:text-[#D4AF37] shrink-0">
+                          <span className="font-mono-num text-xs font-extrabold text-[#9A7409] dark:text-[#C89B3C] shrink-0">
                             {att.score} / {att.maxScore}
                           </span>
                         </div>
@@ -3219,7 +3251,7 @@ export default function FilesExamsSection({
                 if (!targetAttempt) {
                   return (
                     <div className="bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 rounded-2xl p-12 text-center space-y-2 shadow-sm">
-                      <ClipboardCheck className="w-10 h-10 mx-auto text-[#9A7409] dark:text-[#D4AF37]/80" />
+                      <ClipboardCheck className="w-10 h-10 mx-auto text-[#9A7409] dark:text-[#C89B3C]/80" />
                       <div className="font-bold text-slate-900 dark:text-white">اختر ورقة طالب لمراجعة المقالي واعتماد الدرجة</div>
                       <p className="text-xs text-slate-500 dark:text-slate-400">
                         ستظهر هنا نصوص وصور إجابات الطالب مع النموذج الإرشادي وحقول رصد الدرجات والملاحظات.
@@ -3240,10 +3272,10 @@ export default function FilesExamsSection({
                 }, 0);
 
                 return (
-                  <div className="bg-white dark:bg-[#0D1E3A] border border-amber-500/50 ring-1 ring-amber-500/15 rounded-2xl p-6 space-y-5 shadow-sm">
+                  <div className="bg-white dark:bg-[#0F1319] border border-amber-500/50 ring-1 ring-amber-500/15 rounded-2xl p-6 space-y-5 shadow-sm">
                     <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-slate-200 dark:border-white/10">
                       <div>
-                        <div className="text-xs font-bold text-[#9A7409] dark:text-[#D4AF37]">
+                        <div className="text-xs font-bold text-[#9A7409] dark:text-[#C89B3C]">
                           تصحيح ورقة الطالب: {targetAttempt.userName} ({targetAttempt.userAiId || 'طالب'})
                         </div>
                         <h3 dir="auto" className="text-lg font-extrabold text-slate-900 dark:text-white mt-0.5 bidi-safe">
@@ -3252,7 +3284,7 @@ export default function FilesExamsSection({
                       </div>
                       <div className="rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 px-4 py-2 text-left">
                         <div className="text-[11px] text-slate-500 dark:text-slate-400">المجموع التقديري بعد المقالي</div>
-                        <div className="font-mono-num text-lg font-extrabold text-[#9A7409] dark:text-[#D4AF37]">
+                        <div className="font-mono-num text-lg font-extrabold text-[#9A7409] dark:text-[#C89B3C]">
                           {objectiveEarned + essayDraftTotal} / {targetAttempt.maxScore}
                         </div>
                       </div>
@@ -3275,7 +3307,7 @@ export default function FilesExamsSection({
                             >
                               <div className="flex items-start justify-between gap-2">
                                 <div className="space-y-1">
-                                  <span className="text-[11px] font-bold text-[#9A7409] dark:text-[#D4AF37]">
+                                  <span className="text-[11px] font-bold text-[#9A7409] dark:text-[#C89B3C]">
                                     سؤال مقالي #{idx + 1} · من <span className="font-mono-num">{maxPts}</span> درجات
                                   </span>
                                   <div dir="auto" className="font-extrabold text-sm text-slate-900 dark:text-white bidi-safe">
@@ -3303,14 +3335,14 @@ export default function FilesExamsSection({
                                     <button
                                       type="button"
                                       onClick={() => setLightboxImageUrl(sanitizeMediaSrc(b.userImageAns))}
-                                      className="block rounded-lg border border-[#D4AF37]/40 p-1 hover:border-[#D4AF37]"
+                                      className="block rounded-lg border border-[#C89B3C]/40 p-1 hover:border-[#C89B3C]"
                                     >
                                       <img
                                         src={sanitizeMediaSrc(b.userImageAns)}
                                         alt="صورة حل الطالب"
                                         className="max-h-40 rounded object-contain"
                                       />
-                                      <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-[#9A7409] dark:text-[#D4AF37]">
+                                      <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-[#9A7409] dark:text-[#C89B3C]">
                                         <ZoomIn className="w-3 h-3" />
                                         تكبير ورقة الطالب
                                       </span>
@@ -3372,7 +3404,7 @@ export default function FilesExamsSection({
                                             },
                                           }))
                                         }
-                                        className="px-2 py-1 rounded bg-slate-200 dark:bg-white/10 hover:bg-[#D4AF37] hover:text-[#0F1115] text-[10px] font-bold transition"
+                                        className="px-2 py-1 rounded bg-slate-200 dark:bg-white/10 hover:bg-[#C89B3C] hover:text-[#0F1115] text-[10px] font-bold transition"
                                       >
                                         {preset.label}
                                       </button>
@@ -3435,9 +3467,9 @@ export default function FilesExamsSection({
         {activeTab === 'exam_builder' && canManageExamsOrAppeals && (
           <div className="space-y-5">
             {/* Live Exam Summary Bar */}
-            <div className="bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-[#D4AF37]/40 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4 shadow-sm">
+            <div className="bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-[#C89B3C]/40 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4 shadow-sm">
               <div className="space-y-1">
-                <div className="text-xs font-bold text-[#9A7409] dark:text-[#D4AF37]">
+                <div className="text-xs font-bold text-[#9A7409] dark:text-[#C89B3C]">
                   {editingExamId ? 'وضع تعديل امتحان منشور' : 'استوديو بناء الامتحانات المتقدم'}
                 </div>
                 <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-300 font-mono-num">
@@ -3445,7 +3477,7 @@ export default function FilesExamsSection({
                   <span>·</span>
                   <span>
                     إجمالي الدرجات:{' '}
-                    <strong className="text-[#9A7409] dark:text-[#D4AF37]">
+                    <strong className="text-[#9A7409] dark:text-[#C89B3C]">
                       {builderQuestions.reduce((sum, q) => sum + (Number(q.points) || 2), 0)}
                     </strong>
                   </span>
@@ -3460,7 +3492,7 @@ export default function FilesExamsSection({
                     type="checkbox"
                     checked={builderForm.randomizeQuestions}
                     onChange={(e) => setBuilderForm({ ...builderForm, randomizeQuestions: e.target.checked })}
-                    className="accent-[#D4AF37]"
+                    className="accent-[#C89B3C]"
                   />
                   ترتيب عشوائي للأسئلة
                 </label>
@@ -3469,7 +3501,7 @@ export default function FilesExamsSection({
                     type="checkbox"
                     checked={builderForm.randomizeChoices}
                     onChange={(e) => setBuilderForm({ ...builderForm, randomizeChoices: e.target.checked })}
-                    className="accent-[#D4AF37]"
+                    className="accent-[#C89B3C]"
                   />
                   خلط الاختيارات
                 </label>
@@ -3478,7 +3510,7 @@ export default function FilesExamsSection({
                     type="checkbox"
                     checked={builderForm.showCorrectAnswers}
                     onChange={(e) => setBuilderForm({ ...builderForm, showCorrectAnswers: e.target.checked })}
-                    className="accent-[#D4AF37]"
+                    className="accent-[#C89B3C]"
                   />
                   إظهار التصحيح بعد التسليم
                 </label>
@@ -3510,7 +3542,7 @@ export default function FilesExamsSection({
 
             <div className="grid lg:grid-cols-12 gap-6 items-start">
               <div className="lg:col-span-7 bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 rounded-2xl p-5 space-y-4 shadow-sm">
-                <h2 className="font-bold text-[#9A7409] dark:text-[#D4AF37]">
+                <h2 className="font-bold text-[#9A7409] dark:text-[#C89B3C]">
                   {editingExamId ? 'تحديث بيانات الامتحان وأسئلته' : 'إنشاء امتحان يدعم الصور والتصحيح اليدوي'}
                 </h2>
                 <input
@@ -3559,9 +3591,9 @@ export default function FilesExamsSection({
                   <div className="flex items-center justify-between">
                     <div className="font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
                       {editingQuestionId ? (
-                        <Pencil className="w-4 h-4 text-[#9A7409] dark:text-[#D4AF37]" />
+                        <Pencil className="w-4 h-4 text-[#9A7409] dark:text-[#C89B3C]" />
                       ) : (
-                        <Plus className="w-4 h-4 text-[#9A7409] dark:text-[#D4AF37]" />
+                        <Plus className="w-4 h-4 text-[#9A7409] dark:text-[#C89B3C]" />
                       )}
                       {editingQuestionId ? 'تعديل السؤال المحدد' : 'إضافة سؤال جديد للامتحان'}
                     </div>
@@ -3611,10 +3643,10 @@ export default function FilesExamsSection({
                   <div className="p-2.5 rounded-lg bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
-                        <ImageIcon className="w-3.5 h-3.5 text-[#9A7409] dark:text-[#D4AF37]" />
+                        <ImageIcon className="w-3.5 h-3.5 text-[#9A7409] dark:text-[#C89B3C]" />
                         صورة توضيحية للسؤال (اختياري — من الجهاز أو رابط)
                       </span>
-                      <label className="px-2.5 py-1 rounded bg-[#D4AF37] text-[#0F1115] font-bold cursor-pointer">
+                      <label className="px-2.5 py-1 rounded bg-[#C89B3C] text-[#0F1115] font-bold cursor-pointer">
                         رفع صورة السؤال
                         <input
                           type="file"
@@ -3714,7 +3746,7 @@ export default function FilesExamsSection({
                                   className="flex-1 px-2.5 py-1.5 rounded bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 bidi-safe"
                                 />
                                 <label className="px-2 py-1.5 rounded bg-slate-100 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 cursor-pointer font-bold flex items-center gap-1 whitespace-nowrap">
-                                  <ImageIcon className="w-3.5 h-3.5 text-[#9A7409] dark:text-[#D4AF37]" />
+                                  <ImageIcon className="w-3.5 h-3.5 text-[#9A7409] dark:text-[#C89B3C]" />
                                   صورة
                                   <input
                                     type="file"
@@ -3871,15 +3903,15 @@ export default function FilesExamsSection({
                   <button
                     type="button"
                     onClick={handleSaveManualQuestion}
-                    className="w-full py-2.5 rounded-lg bg-slate-900 dark:bg-[#D4AF37] hover:opacity-90 text-white dark:text-[#0F1115] font-extrabold"
+                    className="w-full py-2.5 rounded-lg bg-slate-900 dark:bg-[#C89B3C] hover:opacity-90 text-white dark:text-[#0F1115] font-extrabold"
                   >
                     {editingQuestionId ? 'حفظ تعديلات السؤال' : '+ إضافة السؤال لقائمة الامتحان'}
                   </button>
                 </div>
 
                 {/* AI Question Generator */}
-                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-[#D4AF37]/30 space-y-2">
-                  <div className="text-xs font-bold text-[#9A7409] dark:text-[#D4AF37] flex items-center gap-1.5">
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-[#C89B3C]/30 space-y-2">
+                  <div className="text-xs font-bold text-[#9A7409] dark:text-[#C89B3C] flex items-center gap-1.5">
                     <Sparkles className="w-4 h-4" />
                     توليد أسئلة بالذكاء الاصطناعي وإضافتها للامتحان
                   </div>
@@ -3913,7 +3945,7 @@ export default function FilesExamsSection({
                           setAiGenLoading(false);
                         }
                       }}
-                      className="px-3.5 py-2 rounded-lg bg-[#D4AF37] text-[#0F1115] text-xs font-bold"
+                      className="px-3.5 py-2 rounded-lg bg-[#C89B3C] text-[#0F1115] text-xs font-bold"
                     >
                       {aiGenLoading ? 'توليد...' : 'توليد'}
                     </button>
@@ -3937,7 +3969,7 @@ export default function FilesExamsSection({
               <div className="lg:col-span-5 space-y-5">
                 {/* Selected Questions List with Edit, Move Up/Down & Delete */}
                 <div className="bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 rounded-2xl p-5 space-y-3 shadow-sm">
-                  <h3 className="font-bold text-[#9A7409] dark:text-[#D4AF37]">
+                  <h3 className="font-bold text-[#9A7409] dark:text-[#C89B3C]">
                     أسئلة الامتحان ({builderQuestions.length})
                   </h3>
                   {builderQuestions.length === 0 ? (
@@ -3951,7 +3983,7 @@ export default function FilesExamsSection({
                           key={q.id || idx}
                           className={`p-3 rounded-xl border text-xs flex items-start justify-between gap-2 ${
                             editingQuestionId === q.id
-                              ? 'border-[#D4AF37] bg-amber-50/70 dark:bg-[#D4AF37]/10'
+                              ? 'border-[#C89B3C] bg-amber-50/70 dark:bg-[#C89B3C]/10'
                               : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0F1115]'
                           }`}
                         >
@@ -3960,7 +3992,7 @@ export default function FilesExamsSection({
                               <span className="font-mono-num px-1.5 py-0.5 rounded bg-slate-200 dark:bg-white/10">
                                 #{idx + 1}
                               </span>
-                              <span className="text-[#9A7409] dark:text-[#D4AF37]">
+                              <span className="text-[#9A7409] dark:text-[#C89B3C]">
                                 {q.type === 'essay'
                                   ? 'مقالي (يدوي)'
                                   : q.type === 'tf'
@@ -3975,7 +4007,7 @@ export default function FilesExamsSection({
                               {(q.questionImageUrl ||
                                 q.modelAnswerImageUrl ||
                                 (q.choiceImages && Object.keys(q.choiceImages).length > 0)) && (
-                                <span className="text-sky-600 dark:text-sky-400 inline-flex items-center gap-0.5">
+                                <span className="text-sky-600 dark:text-[#14B8A6] inline-flex items-center gap-0.5">
                                   <ImageIcon className="w-3 h-3" /> صور
                                 </span>
                               )}
@@ -4007,7 +4039,7 @@ export default function FilesExamsSection({
                             <button
                               type="button"
                               onClick={() => handleLoadQuestionToEditor(q)}
-                              className="p-1 rounded text-[#9A7409] dark:text-[#D4AF37] hover:bg-slate-200 dark:hover:bg-white/10"
+                              className="p-1 rounded text-[#9A7409] dark:text-[#C89B3C] hover:bg-slate-200 dark:hover:bg-white/10"
                               title="تعديل السؤال"
                             >
                               <Pencil className="w-3.5 h-3.5" />
@@ -4032,7 +4064,7 @@ export default function FilesExamsSection({
 
                 {/* Central Question Bank */}
                 <div className="bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 rounded-2xl p-5 space-y-3 shadow-sm">
-                  <h3 className="font-bold text-[#9A7409] dark:text-[#D4AF37]">بنك الأسئلة المركزي</h3>
+                  <h3 className="font-bold text-[#9A7409] dark:text-[#C89B3C]">بنك الأسئلة المركزي</h3>
                   <div className="space-y-2 max-h-80 overflow-y-auto">
                     {questionBank.length === 0 ? (
                       <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -4060,7 +4092,7 @@ export default function FilesExamsSection({
                                 { ...q, id: `q_${Date.now()}_${Math.random().toString(36).slice(2, 6)}` },
                               ])
                             }
-                            className="px-2.5 py-1.5 rounded-lg bg-[#D4AF37] text-[#0F1115] font-bold shrink-0"
+                            className="px-2.5 py-1.5 rounded-lg bg-[#C89B3C] text-[#0F1115] font-bold shrink-0"
                           >
                             + إضافة
                           </button>

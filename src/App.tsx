@@ -144,8 +144,8 @@ const DEFAULT_CONFIG: PlatformConfig = {
       subtitle: 'المصحف الشريف، التلاوات، التفاسير، الحفظ والتدبر',
       enabled: true,
       order: 1,
-      primaryColor: '#063B28',
-      accentColor: '#D4AF37',
+      primaryColor: '#0F766E',
+      accentColor: '#C89B3C',
     },
     {
       id: 'sec_education',
@@ -154,8 +154,8 @@ const DEFAULT_CONFIG: PlatformConfig = {
       subtitle: 'المواد الدراسية، الكورسات، الواجبات، والأكاديمية الذكية',
       enabled: true,
       order: 2,
-      primaryColor: '#0B1F3A',
-      accentColor: '#2563EB',
+      primaryColor: '#11151B',
+      accentColor: '#0F766E',
     },
     {
       id: 'sec_games',
@@ -175,7 +175,7 @@ const DEFAULT_CONFIG: PlatformConfig = {
       enabled: true,
       order: 4,
       primaryColor: '#0F1115',
-      accentColor: '#D4AF37',
+      accentColor: '#C89B3C',
     },
   ],
   customPages: [],
@@ -183,9 +183,9 @@ const DEFAULT_CONFIG: PlatformConfig = {
   theme: {
     platformName: 'منصة المنارة الشاملة',
     fontFamily: 'Cairo',
-    quranBg: '#063B28',
-    quranGold: '#D4AF37',
-    eduBlue: '#0B1F3A',
+    quranBg: '#0F766E',
+    quranGold: '#C89B3C',
+    eduBlue: '#11151B',
     eduBg: '#FFFFFF',
     gamesAccent: '#F59E0B',
     filesDark: '#0F1115',
@@ -207,7 +207,7 @@ const DEFAULT_CONFIG: PlatformConfig = {
 function SectionLoader() {
   return (
     <div className="flex min-h-[55vh] flex-col items-center justify-center gap-3 p-8 text-sm font-semibold opacity-80">
-      <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#2563EB] border-t-transparent" />
+      <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#0F766E] border-t-transparent" />
       <span>جاري تجهيز القسم...</span>
     </div>
   );
@@ -879,13 +879,13 @@ export default function App() {
 
   const sectionShellClass: Record<MainSectionKey, string> = darkMode
     ? {
-        quran: 'bg-[#042419] text-[#FAF6EC]',
+        quran: 'bg-[#090B0E] text-[#FAF6EC]',
         education: 'bg-[#090B0E] text-[#F4F5F7]',
         games: 'bg-[#090B0E] text-[#F4F5F7]',
         files: 'bg-[#090B0E] text-[#F4F5F7]',
       }
     : {
-        quran: 'bg-[#F7F3E9] text-[#0B2E1E]',
+        quran: 'bg-[#F5F5F2] text-[#0B2E1E]',
         education: 'bg-[#F5F5F2] text-[#0E1116]',
         games: 'bg-[#F5F5F2] text-[#0E1116]',
         files: 'bg-[#F5F5F2] text-[#0E1116]',
@@ -893,13 +893,13 @@ export default function App() {
 
   const sectionHeaderAccent: Record<MainSectionKey, string> = darkMode
     ? {
-        quran: 'border-[#D4AF37]/20 bg-[#052B1E]/95 text-[#FAF6EC]',
+        quran: 'border-[#C89B3C]/20 bg-[#052B1E]/95 text-[#FAF6EC]',
         education: 'border-white/[0.07] bg-[#090B0E]/92 backdrop-blur-md text-[#F4F5F7]',
         games: 'border-white/[0.07] bg-[#090B0E]/92 backdrop-blur-md text-[#F4F5F7]',
         files: 'border-white/[0.07] bg-[#090B0E]/92 backdrop-blur-md text-[#F4F5F7]',
       }
     : {
-        quran: 'border-[#D4AF37]/25 bg-white/95 text-[#0B2E1E]',
+        quran: 'border-[#C89B3C]/25 bg-white/95 text-[#0B2E1E]',
         education: 'border-[#E0DFDA] bg-[#F5F5F2]/92 backdrop-blur-md text-[#0E1116]',
         games: 'border-[#E0DFDA] bg-[#F5F5F2]/92 backdrop-blur-md text-[#0E1116]',
         files: 'border-[#E0DFDA] bg-[#F5F5F2]/92 backdrop-blur-md text-[#0E1116]',
@@ -1247,8 +1247,8 @@ export default function App() {
                         role="menu"
                         className={`absolute left-0 top-full mt-2.5 w-72 overflow-hidden rounded-2xl border shadow-xl shadow-slate-900/12 dark:shadow-black/40 z-50 ${
                           isLightEdu
-                            ? 'border-slate-200/90 bg-white text-[#0B1F3A]'
-                            : 'border-slate-700/80 bg-[#0D1B34] text-slate-100'
+                            ? 'border-slate-200/90 bg-white text-[#11151B]'
+                            : 'border-slate-700/80 bg-[#0F1319] text-slate-100'
                         }`}
                       >
                         {/* Account Identity Summary */}
@@ -1259,10 +1259,10 @@ export default function App() {
                                 src={sanitizeMediaSrc(user.avatarUrl)}
                                 alt={user.displayName}
                                 referrerPolicy="no-referrer"
-                                className="h-12 w-12 shrink-0 rounded-full object-cover ring-2 ring-[#2563EB]/25"
+                                className="h-12 w-12 shrink-0 rounded-full object-cover ring-2 ring-[#0F766E]/25"
                               />
                             ) : (
-                              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#2563EB] to-[#1E40AF] text-base font-extrabold text-white">
+                              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#0F766E] to-[#0A534D] text-base font-extrabold text-white">
                                 {Array.from(user.displayName || 'م')[0] || 'م'}
                               </div>
                             )}
@@ -1286,14 +1286,14 @@ export default function App() {
                                 setTimeout(() => setAiIdCopied(false), 1800);
                               }}
                               className={`inline-flex items-center gap-1.5 font-code-ltr transition ${
-                                isLightEdu ? 'text-slate-600 hover:text-[#2563EB]' : 'text-slate-300 hover:text-sky-300'
+                                isLightEdu ? 'text-slate-600 hover:text-[#0F766E]' : 'text-slate-300 hover:text-sky-300'
                               }`}
                               title="نسخ المعرف الدائم"
                             >
                               {aiIdCopied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
                               <span>{aiIdCopied ? 'تم النسخ' : user.aiId}</span>
                             </button>
-                            <span className="tabular-nums font-bold text-[#2563EB] dark:text-sky-400">
+                            <span className="tabular-nums font-bold text-[#0F766E] dark:text-[#14B8A6]">
                               {user.points || 0} نقطة
                             </span>
                           </div>
@@ -1312,7 +1312,7 @@ export default function App() {
                               isLightEdu ? 'hover:bg-slate-100' : 'hover:bg-white/[0.07]'
                             }`}
                           >
-                            <User className="h-4 w-4 text-[#2563EB] dark:text-sky-400 shrink-0" />
+                            <User className="h-4 w-4 text-[#0F766E] dark:text-[#14B8A6] shrink-0" />
                             <span>ملفي الشخصي والمدينة الرقمية</span>
                           </button>
 
@@ -1353,9 +1353,9 @@ export default function App() {
                             </span>
                             <div className="flex items-center gap-1.5">
                               {([
-                                { id: 'royal', label: 'كحلي ملكي', color: '#2563EB' },
+                                { id: 'royal', label: 'كحلي ملكي', color: '#0F766E' },
                                 { id: 'emerald', label: 'زمردي', color: '#059669' },
-                                { id: 'gold', label: 'ذهبي', color: '#D4AF37' },
+                                { id: 'gold', label: 'ذهبي', color: '#C89B3C' },
                                 { id: 'violet', label: 'كوني', color: '#7C3AED' },
                               ] as const).map((th) => (
                                 <button
@@ -1366,7 +1366,7 @@ export default function App() {
                                   onClick={() => setAccentTheme(th.id)}
                                   className={`h-5 w-5 rounded-full transition-transform ${
                                     accentTheme === th.id
-                                      ? 'scale-115 ring-2 ring-offset-2 ring-slate-400 dark:ring-white dark:ring-offset-[#0D1B34]'
+                                      ? 'scale-115 ring-2 ring-offset-2 ring-slate-400 dark:ring-white dark:ring-offset-[#0F1319]'
                                       : 'opacity-75 hover:opacity-100'
                                   }`}
                                   style={{ backgroundColor: th.color }}
@@ -1416,7 +1416,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setAuthOpen(true)}
-                    className="flex items-center gap-1.5 rounded-full bg-[#2563EB] hover:bg-blue-700 px-4 py-2 text-xs font-bold text-white shrink-0 transition"
+                    className="flex items-center gap-1.5 rounded-full bg-[#0F766E] hover:bg-[#0D655E] px-4 py-2 text-xs font-bold text-white shrink-0 transition"
                   >
                     <LogIn className="h-3.5 w-3.5" />
                     <span>دخول</span>
@@ -1558,7 +1558,7 @@ export default function App() {
           >
             <div className="mx-auto flex max-w-[1440px] flex-col sm:flex-row items-center justify-between gap-2.5 text-xs">
               <div className="font-semibold text-center sm:text-right">
-                جميع الحقوق محفوظة لـ <span className="text-[#1D4ED8] dark:text-sky-400 font-bold">عمرو محمد عطيه</span> © {new Date().getFullYear()}
+                جميع الحقوق محفوظة لـ <span className="text-[#0D655E] dark:text-[#14B8A6] font-bold">عمرو محمد عطيه</span> © {new Date().getFullYear()}
               </div>
 
               <a

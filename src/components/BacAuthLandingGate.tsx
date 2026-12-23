@@ -67,14 +67,14 @@ const TRACK_CARDS = [
 ];
 
 const COMPREHENSIVE_FEATURES = [
-  { label: 'إشعارات فورية', desc: 'تنبيهات الواجبات والردود الإدارية لحظياً', icon: Bell, tone: 'text-blue-600 dark:text-sky-400' },
+  { label: 'إشعارات فورية', desc: 'تنبيهات الواجبات والردود الإدارية لحظياً', icon: Bell, tone: 'text-[#0F766E] dark:text-[#14B8A6]' },
   { label: 'دعم فني مباشر', desc: 'محادثة مباشرة وفورية مع الإدارة بالصور', icon: Headphones, tone: 'text-emerald-600 dark:text-emerald-400' },
   { label: 'شهادات معتمدة', desc: 'إصدار شهادات إتمام الكورسات والامتحانات', icon: Award, tone: 'text-amber-500' },
   { label: 'امتحانات وواجبات', desc: 'مؤقت ذكي، تصحيح تلقائي ومراجعة التظلمات', icon: FileText, tone: 'text-indigo-600 dark:text-indigo-400' },
-  { label: 'كورسات متنوعة', desc: 'فيديوهات مؤمّنة بعلامة مائية وشرائح توضيحية', icon: BookOpen, tone: 'text-blue-600 dark:text-sky-400' },
+  { label: 'كورسات متنوعة', desc: 'فيديوهات مؤمّنة بعلامة مائية وشرائح توضيحية', icon: BookOpen, tone: 'text-[#0F766E] dark:text-[#14B8A6]' },
   { label: 'بحث متقدم', desc: 'وصول سريع للدروس والملفات والمصطلحات', icon: Search, tone: 'text-slate-700 dark:text-slate-300' },
-  { label: 'مجموعات نقاش', desc: 'غرف دراسية وتعاون بين طلاب الباكالوريا', icon: MessageSquare, tone: 'text-sky-600 dark:text-sky-400' },
-  { label: 'تقارير وإحصائيات', desc: 'متابعة التقدم وساعات المذاكرة والنقاط', icon: BarChart3, tone: 'text-blue-600 dark:text-sky-400' },
+  { label: 'مجموعات نقاش', desc: 'غرف دراسية وتعاون بين طلاب الباكالوريا', icon: MessageSquare, tone: 'text-sky-600 dark:text-[#14B8A6]' },
+  { label: 'تقارير وإحصائيات', desc: 'متابعة التقدم وساعات المذاكرة والنقاط', icon: BarChart3, tone: 'text-[#0F766E] dark:text-[#14B8A6]' },
   { label: 'مجتمع تعليمي', desc: 'مشاركة الفوائد والملخصات والملفات بفعالية', icon: Users, tone: 'text-emerald-600 dark:text-emerald-400' },
 ];
 
@@ -91,41 +91,38 @@ export default function BacAuthLandingGate({
   return (
     <div
       className={`min-h-screen flex flex-col transition-colors duration-300 ${
-        darkMode ? 'bg-[#071224] text-slate-100' : 'bg-[#F8FAFC] text-[#0B1F3A]'
+        darkMode ? 'bg-[#090B0E] text-[#F2F2ED]' : 'bg-[#F5F5F2] text-[#11151B]'
       }`}
     >
-      {/* Clean Single-Row Academy Top Bar */}
+      {/* Clean Single-Row Architectural Top Bar */}
       <header
         className={`sticky top-0 z-30 h-16 border-b backdrop-blur-xl ${
           darkMode
-            ? 'border-slate-800/90 bg-[#071224]/92 text-slate-100'
-            : 'border-slate-200 bg-white/95 text-[#0B1F3A]'
+            ? 'border-white/[0.08] bg-[#090B0E]/92 text-[#F2F2ED]'
+            : 'border-[#E2E2DC] bg-[#FAFAF8]/95 text-[#11151B]'
         }`}
       >
         <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0B1F3A] text-amber-400 dark:bg-blue-600 dark:text-white shadow-sm">
-              <BookOpen className="h-5 w-5" />
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0F766E] text-[#F5F5F2] border border-[#14B8A6]/30">
+              <BookOpen className="h-4 w-4" />
             </div>
             <div className="min-w-0">
-              <div className="truncate text-sm font-extrabold sm:text-base">{platformName}</div>
-              <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-                أكاديمية المنارة للتعليم الإلكتروني · الثانية باكالوريا
-              </div>
+              <div className="font-display truncate text-sm font-extrabold sm:text-base">{platformName}</div>
             </div>
           </div>
 
           <nav className="hidden md:flex items-center gap-6 text-xs font-bold whitespace-nowrap">
-            <a href="#tracks" className="hover:text-blue-600 dark:hover:text-sky-400 transition-colors">
+            <a href="#tracks" className="hover:text-[#0F766E] dark:hover:text-[#14B8A6] transition-colors">
               مسالك الباكالوريا
             </a>
-            <a href="#features" className="hover:text-blue-600 dark:hover:text-sky-400 transition-colors">
+            <a href="#features" className="hover:text-[#0F766E] dark:hover:text-[#14B8A6] transition-colors">
               مميزات المنصة
             </a>
-            <a href="#security-devices" className="hover:text-blue-600 dark:hover:text-sky-400 transition-colors">
+            <a href="#security-devices" className="hover:text-[#0F766E] dark:hover:text-[#14B8A6] transition-colors">
               الأمان والأجهزة
             </a>
-            <a href="#auth-portal" className="hover:text-blue-600 dark:hover:text-sky-400 transition-colors">
+            <a href="#auth-portal" className="hover:text-[#0F766E] dark:hover:text-[#14B8A6] transition-colors">
               بوابة التسجيل
             </a>
           </nav>
@@ -146,7 +143,7 @@ export default function BacAuthLandingGate({
             <button
               type="button"
               onClick={() => scrollToSection('auth-portal')}
-              className="rounded-xl bg-[#2563EB] hover:bg-blue-700 px-4 py-2 text-xs font-extrabold text-white shadow-sm transition whitespace-nowrap"
+              className="rounded-xl bg-[#0F766E] hover:bg-[#0D655E] px-4 py-2 text-xs font-extrabold text-white shadow-sm transition whitespace-nowrap"
             >
               ابدأ التعلم الآن
             </button>
@@ -156,7 +153,7 @@ export default function BacAuthLandingGate({
 
       <main className="flex-1">
         {/* Flagship Deep-Navy Hero Showcase + Embedded Auth Portal */}
-        <section className="relative overflow-hidden border-b border-slate-200/80 dark:border-slate-800/80 bg-gradient-to-bl from-[#040C1E] via-[#0B1F3A] to-[#12336B] text-white">
+        <section className="relative overflow-hidden border-b border-slate-200/80 dark:border-slate-800/80 bg-gradient-to-bl from-[#040C1E] via-[#11151B] to-[#12336B] text-white">
           <div className="pointer-events-none absolute inset-0 opacity-25 bg-[radial-gradient(circle_at_top_left,_rgba(59,130,246,0.6),_transparent_55%),radial-gradient(circle_at_bottom_right,_rgba(56,189,248,0.32),_transparent_52%)]" />
           <div className="relative mx-auto grid max-w-7xl grid-cols-1 gap-8 px-4 py-8 sm:px-6 lg:grid-cols-12 lg:items-center lg:py-12">
             {/* Hero Visual & Copy (7 cols) */}
@@ -188,7 +185,7 @@ export default function BacAuthLandingGate({
                 <button
                   type="button"
                   onClick={() => scrollToSection('auth-portal')}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] hover:bg-blue-500 px-5 py-3 text-xs sm:text-sm font-extrabold text-white shadow-lg transition whitespace-nowrap"
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#0F766E] hover:bg-blue-500 px-5 py-3 text-xs sm:text-sm font-extrabold text-white shadow-lg transition whitespace-nowrap"
                 >
                   <Play className="h-4 w-4 fill-current" />
                   <span>ابدأ التعلم الآن</span>
@@ -234,13 +231,13 @@ export default function BacAuthLandingGate({
                 className={`overflow-hidden rounded-3xl border shadow-2xl ${
                   darkMode
                     ? 'border-sky-400/25 bg-[#0B172B] text-slate-100'
-                    : 'border-slate-200 bg-white text-[#0B1F3A]'
+                    : 'border-slate-200 bg-white text-[#11151B]'
                 }`}
               >
-                <div className="h-1.5 w-full bg-gradient-to-l from-[#38BDF8] via-[#2563EB] to-emerald-500" />
+                <div className="h-1.5 w-full bg-gradient-to-l from-[#38BDF8] via-[#0F766E] to-emerald-500" />
                 <div className="p-6 sm:p-7 space-y-4">
-                  <div className="rounded-2xl border border-blue-500/25 bg-blue-500/8 px-3.5 py-2.5 text-xs leading-relaxed text-blue-700 dark:text-sky-200 flex items-center gap-2">
-                    <ShieldCheck className="h-4 w-4 shrink-0 text-[#2563EB] dark:text-sky-400" />
+                  <div className="rounded-2xl border border-[#0F766E]/25 bg-blue-500/8 px-3.5 py-2.5 text-xs leading-relaxed text-[#0A534D] dark:text-sky-200 flex items-center gap-2">
+                    <ShieldCheck className="h-4 w-4 shrink-0 text-[#0F766E] dark:text-[#14B8A6]" />
                     <span>سجّل الدخول أو أنشئ حسابك التعليمي لفتح الكورسات والامتحانات والمجتمع.</span>
                   </div>
 
@@ -255,7 +252,7 @@ export default function BacAuthLandingGate({
         <section id="tracks" className="mx-auto max-w-7xl px-4 py-12 sm:px-6 space-y-6">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <div className="text-xs font-bold text-[#2563EB] dark:text-sky-400">
+              <div className="text-xs font-bold text-[#0F766E] dark:text-[#14B8A6]">
                 تغطية شاملة للمقرر الرسمي
               </div>
               <h2 className="mt-1 text-2xl font-extrabold">مسالك الثانية باكالوريا المدعومة</h2>
@@ -273,7 +270,7 @@ export default function BacAuthLandingGate({
                   key={card.title}
                   className={`rounded-2xl border p-5 transition hover:-translate-y-0.5 ${
                     darkMode
-                      ? 'border-slate-800 bg-[#0D1E3A] hover:border-sky-400/50'
+                      ? 'border-slate-800 bg-[#0F1319] hover:border-sky-400/50'
                       : 'border-slate-200 bg-white hover:border-blue-400 shadow-sm'
                   }`}
                 >
@@ -300,7 +297,7 @@ export default function BacAuthLandingGate({
           <div className="mx-auto max-w-7xl px-4 sm:px-6 space-y-8">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
-                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#2563EB] dark:text-sky-400">
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F766E] dark:text-[#14B8A6]">
                   <Sparkles className="h-4 w-4" />
                   <span>تجربة تعليمية متكاملة</span>
                 </div>
@@ -324,11 +321,11 @@ export default function BacAuthLandingGate({
                     key={feat.label}
                     className={`rounded-2xl border p-4 text-center space-y-2 transition hover:-translate-y-0.5 ${
                       darkMode
-                        ? 'border-slate-800 bg-[#0B1A33] hover:border-blue-500/40'
+                        ? 'border-slate-800 bg-[#0B1A33] hover:border-[#0F766E]/40'
                         : 'border-slate-200 bg-[#F8FAFC] hover:border-blue-400 shadow-sm'
                     }`}
                   >
-                    <div className={`mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-white dark:bg-[#071224] shadow-sm ${feat.tone}`}>
+                    <div className={`mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-white dark:bg-[#090B0E] shadow-sm ${feat.tone}`}>
                       <Icon className="h-5 w-5" />
                     </div>
                     <h3 className="text-xs sm:text-sm font-extrabold">{feat.label}</h3>
@@ -346,7 +343,7 @@ export default function BacAuthLandingGate({
         <section id="security-devices" className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             {/* Card 1: Compatible with All Devices */}
-            <div className="lg:col-span-4 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1E3A] p-6 shadow-sm flex flex-col justify-between gap-5">
+            <div className="lg:col-span-4 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F1319] p-6 shadow-sm flex flex-col justify-between gap-5">
               <div className="flex items-start justify-between gap-4">
                 <div className="space-y-3">
                   <h3 className="text-xl font-extrabold leading-snug">
@@ -355,29 +352,29 @@ export default function BacAuthLandingGate({
                   <ul className="space-y-2.5 text-xs font-bold">
                     <li className="flex items-center gap-2">
                       <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
-                      <Smartphone className="h-3.5 w-3.5 text-blue-600 dark:text-sky-400 shrink-0" />
+                      <Smartphone className="h-3.5 w-3.5 text-[#0F766E] dark:text-[#14B8A6] shrink-0" />
                       <span>موبايل (iOS و Android)</span>
                     </li>
                     <li className="flex items-center gap-2">
                       <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
-                      <Tablet className="h-3.5 w-3.5 text-blue-600 dark:text-sky-400 shrink-0" />
+                      <Tablet className="h-3.5 w-3.5 text-[#0F766E] dark:text-[#14B8A6] shrink-0" />
                       <span>تابلت وشاشات لمسية</span>
                     </li>
                     <li className="flex items-center gap-2">
                       <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
-                      <Laptop className="h-3.5 w-3.5 text-blue-600 dark:text-sky-400 shrink-0" />
+                      <Laptop className="h-3.5 w-3.5 text-[#0F766E] dark:text-[#14B8A6] shrink-0" />
                       <span>كمبيوتر ومحمول</span>
                     </li>
                   </ul>
                 </div>
 
                 {/* Clean Mobile Preview Frame */}
-                <div className="w-28 shrink-0 rounded-2xl border-2 border-[#0B1F3A] bg-[#08172E] p-2 text-white shadow-lg">
+                <div className="w-28 shrink-0 rounded-2xl border-2 border-[#11151B] bg-[#08172E] p-2 text-white shadow-lg">
                   <div className="mx-auto mb-2 h-1 w-8 rounded bg-white/25" />
                   <div className="rounded-xl bg-[#0D2345] p-2.5 text-center space-y-2">
                     <BookOpen className="mx-auto h-5 w-5 text-amber-400" />
                     <div className="text-[9px] font-extrabold leading-tight">أكاديمية المنارة</div>
-                    <div className="rounded-md bg-[#2563EB] py-1 text-[8px] font-bold">ابدأ التعلم</div>
+                    <div className="rounded-md bg-[#0F766E] py-1 text-[8px] font-bold">ابدأ التعلم</div>
                   </div>
                 </div>
               </div>
@@ -390,7 +387,7 @@ export default function BacAuthLandingGate({
             <div className="lg:col-span-4 rounded-3xl bg-gradient-to-br from-[#061428] to-[#0E274D] p-6 text-white shadow-xl flex flex-col justify-between gap-4 border border-sky-400/20">
               <div className="flex items-center justify-between gap-3">
                 <h3 className="text-xl font-extrabold">الأمان والحماية</h3>
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#2563EB] text-white shadow-md">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0F766E] text-white shadow-md">
                   <Lock className="h-6 w-6" />
                 </div>
               </div>
@@ -447,7 +444,7 @@ export default function BacAuthLandingGate({
               <button
                 type="button"
                 onClick={() => scrollToSection('auth-portal')}
-                className="w-full rounded-xl bg-[#2563EB] hover:bg-blue-500 py-2.5 text-xs font-extrabold text-white shadow-md transition"
+                className="w-full rounded-xl bg-[#0F766E] hover:bg-blue-500 py-2.5 text-xs font-extrabold text-white shadow-md transition"
               >
                 ابدأ الآن ←
               </button>
@@ -466,7 +463,7 @@ export default function BacAuthLandingGate({
       >
         <div className="mx-auto flex max-w-7xl flex-col sm:flex-row items-center justify-between gap-3">
           <div className="font-bold text-center sm:text-right">
-            جميع الحقوق محفوظة لـ <span className="text-[#2563EB] dark:text-sky-400 font-extrabold">عمرو محمد عطيه</span> © {new Date().getFullYear()} · {platformName}
+            جميع الحقوق محفوظة لـ <span className="text-[#0F766E] dark:text-[#14B8A6] font-extrabold">عمرو محمد عطيه</span> © {new Date().getFullYear()} · {platformName}
           </div>
           <a
             href="https://wa.me/201500492203"
@@ -474,10 +471,10 @@ export default function BacAuthLandingGate({
             rel="noopener noreferrer"
             dir="ltr"
             title="تواصل مع المطور عبر واتساب: 01500492203"
-            className="group inline-flex items-center gap-2 rounded-xl border border-[#D4AF37]/50 bg-[#081427] px-3.5 py-1.5 font-extrabold shadow-sm shadow-amber-500/10 transition hover:-translate-y-0.5 hover:border-[#F7DF8E] hover:shadow-md hover:shadow-amber-500/20"
+            className="group inline-flex items-center gap-2 rounded-xl border border-[#C89B3C]/50 bg-[#081427] px-3.5 py-1.5 font-extrabold shadow-sm shadow-amber-500/10 transition hover:-translate-y-0.5 hover:border-[#F7DF8E] hover:shadow-md hover:shadow-amber-500/20"
           >
-            <Sparkles className="h-3.5 w-3.5 text-[#F5D061] transition-transform group-hover:scale-110" />
-            <span className="bg-gradient-to-r from-[#D4AF37] via-[#FCE588] to-[#D4AF37] bg-clip-text text-transparent">
+            <Sparkles className="h-3.5 w-3.5 text-[#E7C677] transition-transform group-hover:scale-110" />
+            <span className="bg-gradient-to-r from-[#C89B3C] via-[#FCE588] to-[#C89B3C] bg-clip-text text-transparent">
               Powered by Mohamed Ramadan Alherbawy
             </span>
           </a>

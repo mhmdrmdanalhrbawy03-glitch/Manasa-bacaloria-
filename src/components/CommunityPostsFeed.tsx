@@ -436,7 +436,7 @@ export default function CommunityPostsFeed({
                     onClick={() => setFilterCategory(cat)}
                     className={`relative px-3 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition ${
                       active
-                        ? 'text-[var(--manara-accent)] dark:text-sky-400'
+                        ? 'text-[var(--manara-accent)] dark:text-[#14B8A6]'
                         : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
                     }`}
                   >
@@ -626,7 +626,7 @@ export default function CommunityPostsFeed({
                             onClick={() =>
                               setExpandedPosts((prev) => ({ ...prev, [post.id]: !prev[post.id] }))
                             }
-                            className="text-xs font-bold text-[var(--manara-accent)] hover:underline dark:text-sky-400"
+                            className="text-xs font-bold text-[var(--manara-accent)] hover:underline dark:text-[#14B8A6]"
                           >
                             {showFullText ? 'عرض أقل' : 'قراءة المنشور كاملاً'}
                           </button>
@@ -852,7 +852,7 @@ export default function CommunityPostsFeed({
           {topPosts.length > 0 && (
             <div className="rounded-2xl border border-slate-200/90 bg-white p-4 space-y-2.5 dark:border-slate-800 dark:bg-[#0D1628]">
               <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-800 dark:text-slate-100">
-                <TrendingUp className="h-3.5 w-3.5 text-[var(--manara-accent)] dark:text-sky-400" />
+                <TrendingUp className="h-3.5 w-3.5 text-[var(--manara-accent)] dark:text-[#14B8A6]" />
                 <span>الأكثر تفاعلاً</span>
               </div>
               <div className="space-y-2">

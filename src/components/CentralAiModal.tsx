@@ -218,7 +218,7 @@ function renderInlineSpans(line: string, keyPrefix: string): React.ReactNode[] {
   return tokens.map((tok, i) => {
     if (tok.startsWith('**') && tok.endsWith('**') && tok.length > 4) {
       return (
-        <strong key={`${keyPrefix}_b_${i}`} className="font-extrabold text-[#0B1F3A] dark:text-sky-200">
+        <strong key={`${keyPrefix}_b_${i}`} className="font-extrabold text-[#11151B] dark:text-sky-200">
           {tok.slice(2, -2)}
         </strong>
       );
@@ -228,7 +228,7 @@ function renderInlineSpans(line: string, keyPrefix: string): React.ReactNode[] {
         <code
           key={`${keyPrefix}_c_${i}`}
           dir="ltr"
-          className="inline-block rounded bg-slate-200/80 px-1.5 py-0.5 font-mono text-[12px] text-[#0B1F3A] dark:bg-[#081428] dark:text-sky-300"
+          className="inline-block rounded bg-slate-200/80 px-1.5 py-0.5 font-mono text-[12px] text-[#11151B] dark:bg-[#081428] dark:text-[#5EEAD4]"
         >
           {tok.slice(1, -1)}
         </code>
@@ -242,7 +242,7 @@ function FormattedAiText({ text, streaming }: { text: string; streaming?: boolea
   if (!text) {
     return (
       <span className="inline-flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-300">
-        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#2563EB] dark:text-sky-400" />
+        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0F766E] dark:text-[#14B8A6]" />
         <span>يكتب الإجابة الآن...</span>
       </span>
     );
@@ -276,7 +276,7 @@ function FormattedAiText({ text, streaming }: { text: string; streaming?: boolea
               }
               if (trimmed.startsWith('### ')) {
                 return (
-                  <h4 key={`h4_${lIdx}`} className="pt-1.5 text-sm font-extrabold text-[#2563EB] dark:text-sky-300">
+                  <h4 key={`h4_${lIdx}`} className="pt-1.5 text-sm font-extrabold text-[#0F766E] dark:text-[#5EEAD4]">
                     {renderInlineSpans(trimmed.slice(4), `h4_${sIdx}_${lIdx}`)}
                   </h4>
                 );
@@ -286,7 +286,7 @@ function FormattedAiText({ text, streaming }: { text: string; streaming?: boolea
                 return (
                   <h3
                     key={`h3_${lIdx}`}
-                    className="pt-2 text-sm sm:text-[15px] font-extrabold text-[#0B1F3A] dark:text-white border-b border-slate-200/70 dark:border-slate-800 pb-1"
+                    className="pt-2 text-sm sm:text-[15px] font-extrabold text-[#11151B] dark:text-white border-b border-slate-200/70 dark:border-slate-800 pb-1"
                   >
                     {renderInlineSpans(body, `h3_${sIdx}_${lIdx}`)}
                   </h3>
@@ -296,7 +296,7 @@ function FormattedAiText({ text, streaming }: { text: string; streaming?: boolea
               if (bulletMatch) {
                 return (
                   <div key={`ul_${lIdx}`} className="flex items-start gap-2.5 pr-1">
-                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#2563EB] dark:bg-sky-400" />
+                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#0F766E] dark:bg-sky-400" />
                     <span className="flex-1">{renderInlineSpans(bulletMatch[1], `ul_${sIdx}_${lIdx}`)}</span>
                   </div>
                 );
@@ -305,7 +305,7 @@ function FormattedAiText({ text, streaming }: { text: string; streaming?: boolea
               if (numMatch) {
                 return (
                   <div key={`ol_${lIdx}`} className="flex items-start gap-2 pr-1">
-                    <span className="tabular-nums shrink-0 font-extrabold text-[#2563EB] dark:text-sky-300">
+                    <span className="tabular-nums shrink-0 font-extrabold text-[#0F766E] dark:text-[#5EEAD4]">
                       {numMatch[1]}
                     </span>
                     <span className="flex-1">{renderInlineSpans(numMatch[2], `ol_${sIdx}_${lIdx}`)}</span>
@@ -317,7 +317,7 @@ function FormattedAiText({ text, streaming }: { text: string; streaming?: boolea
           </div>
         );
       })}
-      {streaming && <span className="inline-block h-3.5 w-1.5 rounded-sm bg-[#2563EB] dark:bg-sky-400 align-middle" />}
+      {streaming && <span className="inline-block h-3.5 w-1.5 rounded-sm bg-[#0F766E] dark:bg-sky-400 align-middle" />}
     </div>
   );
 }
@@ -919,7 +919,7 @@ export default function CentralAiModal({
   const ActiveModeIcon = activeModeInfo.icon;
 
   const sidebarContent = (
-    <div className="flex h-full flex-col bg-white dark:bg-[#081326] text-[#0B1F3A] dark:text-slate-100">
+    <div className="flex h-full flex-col bg-white dark:bg-[#081326] text-[#11151B] dark:text-slate-100">
       {/* Brand Header */}
       <div className="flex items-center justify-between gap-2 px-4 py-4 border-b border-slate-200/80 dark:border-slate-800">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -974,7 +974,7 @@ export default function CentralAiModal({
               }}
               className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
                 active
-                  ? 'bg-blue-50 text-[#2563EB] dark:bg-[#11264A] dark:text-sky-300'
+                  ? 'bg-blue-50 text-[#0F766E] dark:bg-[#11264A] dark:text-[#5EEAD4]'
                   : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/[0.05]'
               }`}
             >
@@ -1002,7 +1002,7 @@ export default function CentralAiModal({
             value={historySearch}
             onChange={(e) => setHistorySearch(e.target.value)}
             placeholder="بحث في محادثاتك..."
-            className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0D1E3A] pr-8 pl-2.5 py-1.5 text-[11px] outline-none focus:border-[#2563EB] bidi-safe"
+            className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0F1319] pr-8 pl-2.5 py-1.5 text-[11px] outline-none focus:border-[#0F766E] bidi-safe"
           />
         </div>
 
@@ -1094,8 +1094,8 @@ export default function CentralAiModal({
           setDragActive(false);
           addFilesToTarget(e.dataTransfer.files, mode === 'tools' ? 'tools' : 'chat');
         }}
-        className={`relative flex bg-[#F4F7FB] dark:bg-[#060E1E] border rounded-t-3xl sm:rounded-3xl max-w-6xl w-full h-[94vh] sm:h-[90vh] text-[#0B1F3A] dark:text-slate-100 shadow-2xl overflow-hidden transition-colors ${
-          dragActive ? 'border-[#2563EB] ring-2 ring-[#2563EB]/40' : 'border-slate-200 dark:border-slate-800'
+        className={`relative flex bg-[#F5F5F2] dark:bg-[#090B0E] border rounded-t-3xl sm:rounded-3xl max-w-6xl w-full h-[94vh] sm:h-[90vh] text-[#11151B] dark:text-slate-100 shadow-2xl overflow-hidden transition-colors ${
+          dragActive ? 'border-[#0F766E] ring-2 ring-[#0F766E]/40' : 'border-slate-200 dark:border-slate-800'
         }`}
       >
         {/* Desktop Collapsible Right Sidebar */}
@@ -1118,7 +1118,7 @@ export default function CentralAiModal({
         {/* Main Workspace Column */}
         <div className="flex-1 flex flex-col min-w-0">
           {/* Streamlined Single Header */}
-          <header className="px-4 sm:px-6 py-3.5 bg-white dark:bg-[#0A172D] border-b border-slate-200/90 dark:border-slate-800 flex items-center justify-between gap-3">
+          <header className="px-4 sm:px-6 py-3.5 bg-white dark:bg-[#0D1016] border-b border-slate-200/90 dark:border-slate-800 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
               <button
                 type="button"
@@ -1137,7 +1137,7 @@ export default function CentralAiModal({
                 {sidebarOpen ? <PanelRightClose className="h-4 w-4" /> : <PanelRightOpen className="h-4 w-4" />}
               </button>
 
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 dark:bg-[#11264A] text-[#2563EB] dark:text-sky-300">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 dark:bg-[#11264A] text-[#0F766E] dark:text-[#5EEAD4]">
                 <ActiveModeIcon className="h-4.5 w-4.5" />
               </div>
 
@@ -1193,7 +1193,7 @@ export default function CentralAiModal({
           {/* Compact Explanation Depth & Subject Bar */}
           {mode !== 'tools' && (
             <div className="px-4 sm:px-6 py-2.5 bg-white/80 dark:bg-[#081326] border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5 text-[11px]">
-              <div className="flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-[#0D1E3A] p-1 overflow-x-auto">
+              <div className="flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-[#0F1319] p-1 overflow-x-auto">
                 {DEPTH_OPTIONS.map((opt) => (
                   <button
                     key={opt.id}
@@ -1201,8 +1201,8 @@ export default function CentralAiModal({
                     onClick={() => setDepth(opt.id)}
                     className={`rounded-lg px-2.5 py-1 font-bold whitespace-nowrap shrink-0 transition ${
                       depth === opt.id
-                        ? 'bg-white text-[#2563EB] shadow-xs dark:bg-[#1A355E] dark:text-sky-300'
-                        : 'text-slate-600 hover:text-[#0B1F3A] dark:text-slate-400 dark:hover:text-white'
+                        ? 'bg-white text-[#0F766E] shadow-xs dark:bg-[#1A355E] dark:text-[#5EEAD4]'
+                        : 'text-slate-600 hover:text-[#11151B] dark:text-slate-400 dark:hover:text-white'
                     }`}
                   >
                     {opt.label}
@@ -1215,7 +1215,7 @@ export default function CentralAiModal({
                 <select
                   value={subjectHint}
                   onChange={(e) => setSubjectHint(e.target.value)}
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-[#0B1F3A] focus:border-[#2563EB] focus:outline-none dark:border-slate-700 dark:bg-[#0D1E3A] dark:text-slate-100"
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-[#11151B] focus:border-[#0F766E] focus:outline-none dark:border-slate-700 dark:bg-[#0F1319] dark:text-slate-100"
                 >
                   {SUBJECT_FOCUS_OPTIONS.map((sub) => (
                     <option key={sub} value={sub}>
@@ -1239,7 +1239,7 @@ export default function CentralAiModal({
             <div className="flex-1 overflow-y-auto p-4 sm:p-6">
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                 {/* Input Pane */}
-                <div className="lg:col-span-6 space-y-4 bg-white dark:bg-[#0D1E3A] border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 shadow-xs">
+                <div className="lg:col-span-6 space-y-4 bg-white dark:bg-[#0F1319] border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 shadow-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-sm font-extrabold">المحتوى المصدر</h3>
                     <label className="cursor-pointer px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081326] hover:border-manara-accent text-xs font-bold flex items-center gap-1.5 transition">
@@ -1352,7 +1352,7 @@ export default function CentralAiModal({
                           type="button"
                           onClick={runTranslate}
                           disabled={loading}
-                          className="px-3.5 py-2 rounded-xl bg-[#0B1F3A] dark:bg-sky-500 dark:text-slate-950 text-white text-xs font-bold flex items-center gap-1.5 transition"
+                          className="px-3.5 py-2 rounded-xl bg-[#11151B] dark:bg-sky-500 dark:text-slate-950 text-white text-xs font-bold flex items-center gap-1.5 transition"
                         >
                           <Languages className="w-3.5 h-3.5" />
                           ترجمة
@@ -1365,12 +1365,12 @@ export default function CentralAiModal({
                 {/* Output Pane */}
                 <div className="lg:col-span-6 space-y-4">
                   {ttsAudioSrc && (
-                    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1E3A] p-3">
+                    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F1319] p-3">
                       <audio controls autoPlay src={ttsAudioSrc} className="w-full" />
                     </div>
                   )}
 
-                  <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 min-h-[280px] flex flex-col shadow-xs">
+                  <div className="bg-white dark:bg-[#0F1319] border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 min-h-[280px] flex flex-col shadow-xs">
                     <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-100 dark:border-slate-800">
                       <h3 className="text-sm font-extrabold">النتيجة المنظمة</h3>
                       {toolOutput && (
@@ -1424,8 +1424,8 @@ export default function CentralAiModal({
               <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
                 {initialContext && (
                   <div className="p-3.5 rounded-2xl bg-blue-50/80 dark:bg-[#0D2142] border border-blue-200/80 dark:border-sky-500/30 text-xs leading-relaxed">
-                    <span className="font-extrabold text-[#2563EB] dark:text-sky-300">السياق النشط: </span>
-                    <span dir="auto" className="bidi-safe text-[#0B1F3A] dark:text-slate-200">
+                    <span className="font-extrabold text-[#0F766E] dark:text-[#5EEAD4]">السياق النشط: </span>
+                    <span dir="auto" className="bidi-safe text-[#11151B] dark:text-slate-200">
                       {initialContext.slice(0, 260)}{initialContext.length > 260 ? '...' : ''}
                     </span>
                   </div>
@@ -1440,7 +1440,7 @@ export default function CentralAiModal({
                         className="h-16 w-16 rounded-2xl object-cover border border-slate-200 dark:border-slate-700 shadow-sm"
                       />
                       <div className="space-y-1">
-                        <h3 className="font-extrabold text-lg sm:text-xl text-[#0B1F3A] dark:text-white">
+                        <h3 className="font-extrabold text-lg sm:text-xl text-[#11151B] dark:text-white">
                           {user ? `مرحباً ${user.displayName.split(' ')[0]}، بمَ أساعدك اليوم؟` : 'كيف يمكنني مساعدتك في دراستك الآن؟'}
                         </h3>
                         <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-lg mx-auto leading-relaxed">
@@ -1455,10 +1455,10 @@ export default function CentralAiModal({
                           key={item.title}
                           type="button"
                           onClick={() => submitQuestion(item.prompt)}
-                          className="group text-right p-4 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0D1E3A] hover:border-manara-accent shadow-xs transition flex flex-col justify-between gap-3"
+                          className="group text-right p-4 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0F1319] hover:border-manara-accent shadow-xs transition flex flex-col justify-between gap-3"
                         >
                           <div className="space-y-1">
-                            <div className="text-xs font-extrabold text-[#0B1F3A] dark:text-white">{item.title}</div>
+                            <div className="text-xs font-extrabold text-[#11151B] dark:text-white">{item.title}</div>
                             <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed line-clamp-2">
                               {item.prompt}
                             </div>
@@ -1489,7 +1489,7 @@ export default function CentralAiModal({
                         className={`max-w-[92%] sm:max-w-[85%] p-4 rounded-2xl text-sm leading-relaxed space-y-2.5 shadow-xs ${
                           m.role === 'user'
                             ? 'bg-manara-accent text-white rounded-tr-sm whitespace-pre-wrap'
-                            : 'bg-white dark:bg-[#0D1E3A] text-[#0B1F3A] dark:text-slate-100 border border-slate-200/90 dark:border-slate-800 rounded-tl-sm'
+                            : 'bg-white dark:bg-[#0F1319] text-[#11151B] dark:text-slate-100 border border-slate-200/90 dark:border-slate-800 rounded-tl-sm'
                         }`}
                       >
                         {m.attachments && m.attachments.length > 0 && (
@@ -1560,7 +1560,7 @@ export default function CentralAiModal({
                                   key={fu}
                                   type="button"
                                   onClick={() => submitQuestion(fu)}
-                                  className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1E3A] hover:border-manara-accent px-2.5 py-1 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:text-manara-accent transition"
+                                  className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F1319] hover:border-manara-accent px-2.5 py-1 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:text-manara-accent transition"
                                 >
                                   {fu}
                                 </button>
@@ -1574,7 +1574,7 @@ export default function CentralAiModal({
                 })}
 
                 {ttsAudioSrc && (
-                  <div className="max-w-4xl mx-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1E3A] p-3">
+                  <div className="max-w-4xl mx-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F1319] p-3">
                     <audio controls autoPlay src={ttsAudioSrc} className="w-full" />
                   </div>
                 )}
@@ -1585,7 +1585,7 @@ export default function CentralAiModal({
               {/* Auto-growing Composer */}
               <form
                 onSubmit={sendChat}
-                className="p-3.5 sm:px-6 border-t border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0A172D] space-y-2.5"
+                className="p-3.5 sm:px-6 border-t border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0D1016] space-y-2.5"
               >
                 {attachments.length > 0 && (
                   <div className="max-w-4xl mx-auto flex flex-wrap gap-2">

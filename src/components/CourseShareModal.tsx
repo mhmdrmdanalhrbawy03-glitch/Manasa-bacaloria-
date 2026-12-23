@@ -77,7 +77,7 @@ export default function CourseShareModal({
     QRCode.toDataURL(shareUrl, {
       width: 240,
       margin: 2,
-      color: { dark: '#0B1F3A', light: '#FFFFFF' },
+      color: { dark: '#11151B', light: '#FFFFFF' },
     })
       .then((dataUrl) => {
         if (active) setQrDataUrl(dataUrl);
@@ -131,9 +131,9 @@ export default function CourseShareModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
-      <div className="w-full max-w-2xl bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col">
+      <div className="w-full max-w-2xl bg-white dark:bg-[#0F1319] border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col">
         {/* Header */}
-        <div className="px-5 py-4 bg-[#0B1F3A] text-white flex items-center justify-between gap-3 shrink-0">
+        <div className="px-5 py-4 bg-[#11151B] text-white flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
             <h3 className="font-extrabold text-base flex items-center gap-2">
               <Share2 className="w-5 h-5 text-sky-400 shrink-0" />
@@ -166,14 +166,14 @@ export default function CourseShareModal({
               />
             </div>
             <div className="p-4 flex-1 min-w-0 space-y-2">
-              <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-[#2563EB] dark:text-sky-400">
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-[#0F766E] dark:text-[#14B8A6]">
                 <span>{course.subject || course.stage || 'منهج دراسي'}</span>
                 <span className="opacity-45">·</span>
                 <span>{course.bacTrack || 'جميع المسالك'}</span>
                 <span className="opacity-45">·</span>
                 <span>{course.level || 'متوسط'}</span>
               </div>
-              <h4 dir="auto" className="font-extrabold text-sm sm:text-base text-[#0B1F3A] dark:text-white bidi-safe line-clamp-2">
+              <h4 dir="auto" className="font-extrabold text-sm sm:text-base text-[#11151B] dark:text-white bidi-safe line-clamp-2">
                 {course.title}
               </h4>
               <p dir="auto" className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-3 bidi-safe">
@@ -183,7 +183,7 @@ export default function CourseShareModal({
               </p>
               <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
                 <span className="flex items-center gap-1">
-                  <BookOpen className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400" />
+                  <BookOpen className="w-3.5 h-3.5 text-[#0F766E] dark:text-[#14B8A6]" />
                   أ. {course.authorName || 'أكاديمية المنارة'}
                 </span>
                 <span className="flex items-center gap-1">
@@ -204,8 +204,8 @@ export default function CourseShareModal({
 
           {/* Direct Course Deep Link */}
           <div className="space-y-2">
-            <label className="font-extrabold text-[#0B1F3A] dark:text-white flex items-center gap-1.5">
-              <Link2 className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+            <label className="font-extrabold text-[#11151B] dark:text-white flex items-center gap-1.5">
+              <Link2 className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
               الرابط المباشر للكورس
             </label>
             <div className="flex items-center gap-2">
@@ -223,7 +223,7 @@ export default function CourseShareModal({
                 className={`px-4 py-2.5 rounded-xl font-extrabold flex items-center gap-1.5 whitespace-nowrap transition shrink-0 ${
                   copiedMode === 'url'
                     ? 'bg-emerald-600 text-white'
-                    : 'bg-[#2563EB] hover:bg-blue-700 text-white'
+                    : 'bg-[#0F766E] hover:bg-[#0D655E] text-white'
                 }`}
               >
                 {copiedMode === 'url' ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
@@ -234,7 +234,7 @@ export default function CourseShareModal({
 
           {/* Quick Channels Grid */}
           <div className="space-y-2">
-            <div className="font-extrabold text-[#0B1F3A] dark:text-white">قنوات المشاركة المباشرة</div>
+            <div className="font-extrabold text-[#11151B] dark:text-white">قنوات المشاركة المباشرة</div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               <a
                 href={whatsappHref}
@@ -264,10 +264,10 @@ export default function CourseShareModal({
                 className={`px-3 py-2.5 rounded-xl border font-bold flex items-center justify-center gap-1.5 transition whitespace-nowrap ${
                   copiedMode === 'invite'
                     ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-500 text-emerald-700 dark:text-emerald-300'
-                    : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[#0B1F3A] dark:text-slate-100'
+                    : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[#11151B] dark:text-slate-100'
                 }`}
               >
-                {copiedMode === 'invite' ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4 text-blue-600 dark:text-sky-400" />}
+                {copiedMode === 'invite' ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />}
                 <span>{copiedMode === 'invite' ? 'نُسخت الدعوة' : 'نسخ بطاقة دعوة'}</span>
               </button>
 
@@ -275,7 +275,7 @@ export default function CourseShareModal({
                 <button
                   type="button"
                   onClick={handleNativeShare}
-                  className="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[#0B1F3A] dark:text-slate-100 font-bold flex items-center justify-center gap-1.5 transition whitespace-nowrap"
+                  className="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[#11151B] dark:text-slate-100 font-bold flex items-center justify-center gap-1.5 transition whitespace-nowrap"
                 >
                   <Share2 className="w-4 h-4 text-amber-500 shrink-0" />
                   <span>مشاركة الجهاز</span>
@@ -284,7 +284,7 @@ export default function CourseShareModal({
                 <button
                   type="button"
                   onClick={() => setShowQr((v) => !v)}
-                  className="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[#0B1F3A] dark:text-slate-100 font-bold flex items-center justify-center gap-1.5 transition whitespace-nowrap"
+                  className="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[#11151B] dark:text-slate-100 font-bold flex items-center justify-center gap-1.5 transition whitespace-nowrap"
                 >
                   <QrCode className="w-4 h-4 text-amber-500 shrink-0" />
                   <span>{showQr ? 'إخفاء QR' : 'عرض QR'}</span>
@@ -304,10 +304,10 @@ export default function CourseShareModal({
                 className={`w-full mt-2 px-4 py-2.5 rounded-xl border font-extrabold flex items-center justify-center gap-2 transition ${
                   sharedCommunity
                     ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-500 text-emerald-700 dark:text-emerald-300'
-                    : 'bg-blue-50/70 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-[#0B1F3A] dark:text-sky-200 hover:bg-blue-100 dark:hover:bg-blue-900/50'
+                    : 'bg-[#0F766E]/8 dark:bg-[#14B8A6]/12/40 border-[#0F766E]/25 dark:border-[#14B8A6]/30 text-[#11151B] dark:text-sky-200 hover:bg-blue-100 dark:hover:bg-blue-900/50'
                 }`}
               >
-                <MessageSquare className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+                <MessageSquare className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
                 {sharedCommunity ? 'تمت المشاركة في مجتمع المنصة بنجاح' : 'نشر ومشاركة الكورس في مجتمع المنصة'}
               </button>
             )}
@@ -320,8 +320,8 @@ export default function CourseShareModal({
                 <img src={qrDataUrl} alt="QR Code للكورس" className="w-28 h-28 object-contain" />
               </div>
               <div className="flex-1 space-y-2 text-center sm:text-right">
-                <div className="font-extrabold text-[#0B1F3A] dark:text-white flex items-center justify-center sm:justify-start gap-1.5">
-                  <QrCode className="w-4 h-4 text-[#2563EB] dark:text-sky-400" />
+                <div className="font-extrabold text-[#11151B] dark:text-white flex items-center justify-center sm:justify-start gap-1.5">
+                  <QrCode className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
                   رمز QR السريع للكورس
                 </div>
                 <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
@@ -330,7 +330,7 @@ export default function CourseShareModal({
                 <a
                   href={qrDataUrl}
                   download={`manara-course-${course.id}.png`}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0B1F3A] dark:bg-blue-600 hover:opacity-90 text-white font-bold transition"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#11151B] dark:bg-[#0F766E] hover:opacity-90 text-white font-bold transition"
                 >
                   <Download className="w-3.5 h-3.5" />
                   تحميل صورة QR

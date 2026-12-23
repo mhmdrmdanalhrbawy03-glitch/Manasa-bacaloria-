@@ -173,16 +173,16 @@ export default function ManaraSidebar({
   // Adaptive dual-theme surface tokens aligned with the active world
   const shellSurface = isQuran
     ? darkMode
-      ? 'bg-[#062B1E] border-[#D4AF37]/20 text-[#FAF6EC]'
-      : 'bg-[#FFFCF5] border-[#D4AF37]/30 text-[#123324]'
+      ? 'bg-[#062B1E] border-[#C89B3C]/20 text-[#FAF6EC]'
+      : 'bg-[#FFFCF5] border-[#C89B3C]/30 text-[#123324]'
     : darkMode
       ? 'bg-[#0C0F14] border-white/[0.08] text-[#F4F5F7]'
       : 'bg-[#FAFAF8] border-[#E0DFDA] text-[#0E1116]';
 
   const dividerClass = isQuran
     ? darkMode
-      ? 'border-[#D4AF37]/15'
-      : 'border-[#D4AF37]/20'
+      ? 'border-[#C89B3C]/15'
+      : 'border-[#C89B3C]/20'
     : darkMode
       ? 'border-white/[0.07]'
       : 'border-[#E6E5E0]';
@@ -197,15 +197,15 @@ export default function ManaraSidebar({
 
   const subtleSurface = isQuran
     ? darkMode
-      ? 'bg-white/[0.05] hover:bg-white/[0.09] border-[#D4AF37]/15 text-[#FAF6EC]'
-      : 'bg-[#F4EEE0] hover:bg-[#ECE3CE] border-[#D4AF37]/25 text-[#123324]'
+      ? 'bg-white/[0.05] hover:bg-white/[0.09] border-[#C89B3C]/15 text-[#FAF6EC]'
+      : 'bg-[#F4EEE0] hover:bg-[#ECE3CE] border-[#C89B3C]/25 text-[#123324]'
     : darkMode
       ? 'bg-white/[0.03] hover:bg-white/[0.08] border-white/[0.08] text-neutral-200'
       : 'bg-[#F1F1ED] hover:bg-[#E7E6E1] border-[#E0DFDA] text-[#1D2128]';
 
   const activeAccentBg = isQuran
     ? darkMode
-      ? 'bg-[#D4AF37] text-[#062B1E]'
+      ? 'bg-[#C89B3C] text-[#062B1E]'
       : 'bg-[#0F5132] text-[#FFFCF5]'
     : darkMode
       ? 'bg-[#14B8A6] text-[#07110F]'
@@ -213,7 +213,7 @@ export default function ManaraSidebar({
 
   const activeSoftRow = isQuran
     ? darkMode
-      ? 'bg-[#D4AF37]/15 text-[#F2D57E] font-bold'
+      ? 'bg-[#C89B3C]/15 text-[#F2D57E] font-bold'
       : 'bg-[#0F5132]/10 text-[#0F5132] font-bold'
     : darkMode
       ? 'bg-[#14B8A6]/12 text-[#2DD4BF] font-bold'

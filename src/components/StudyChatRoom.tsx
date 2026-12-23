@@ -317,7 +317,7 @@ export default function StudyChatRoom({
   };
 
   return (
-    <div className="flex h-full min-h-[540px] w-full overflow-hidden bg-[#F4F7FB] dark:bg-[#060E1E]">
+    <div className="flex h-full min-h-[540px] w-full overflow-hidden bg-[#F5F5F2] dark:bg-[#090B0E]">
       {/* ROOMS SIDEBAR */}
       <aside
         className={`${
@@ -327,14 +327,14 @@ export default function StudyChatRoom({
         <div className="p-3.5 border-b border-slate-200 dark:border-slate-800 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <h3 className="text-sm font-extrabold text-[#0B1F3A] dark:text-white truncate">
+              <h3 className="text-sm font-extrabold text-[#11151B] dark:text-white truncate">
                 غرف المذاكرة ({conversations.length})
               </h3>
               <span
                 className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold shrink-0 ${
                   wsConnected
                     ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
-                    : 'bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300'
+                    : 'bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-[#5EEAD4]'
                 }`}
               >
                 <span className={`h-1.5 w-1.5 rounded-full ${wsConnected ? 'bg-emerald-500' : 'bg-sky-500'}`} />
@@ -360,11 +360,11 @@ export default function StudyChatRoom({
               value={roomSearch}
               onChange={(e) => setRoomSearch(e.target.value)}
               placeholder="ابحث عن غرفة أو مادة..."
-              className="w-full rounded-xl bg-[#F4F7FB] dark:bg-[#060E1E] border border-slate-200 dark:border-slate-700 pr-8 pl-3 py-1.5 text-xs outline-none focus:border-blue-500"
+              className="w-full rounded-xl bg-[#F5F5F2] dark:bg-[#090B0E] border border-slate-200 dark:border-slate-700 pr-8 pl-3 py-1.5 text-xs outline-none focus:border-[#0F766E]"
             />
           </div>
 
-          <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#F4F7FB] dark:bg-[#060E1E] p-1 text-[11px] font-bold">
+          <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#F5F5F2] dark:bg-[#090B0E] p-1 text-[11px] font-bold">
             {[
               { id: 'all', label: 'الكل' },
               { id: 'group', label: 'مجموعات' },
@@ -376,7 +376,7 @@ export default function StudyChatRoom({
                 onClick={() => setRoomFilter(f.id as any)}
                 className={`rounded-lg py-1 transition-colors ${
                   roomFilter === f.id
-                    ? 'bg-white dark:bg-[#13223D] text-[#0B1F3A] dark:text-white shadow-xs'
+                    ? 'bg-white dark:bg-[#13223D] text-[#11151B] dark:text-white shadow-xs'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white'
                 }`}
               >
@@ -392,7 +392,7 @@ export default function StudyChatRoom({
             onSubmit={handleCreateRoomSubmit}
             className="p-3 border-b border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-[#081224] space-y-2"
           >
-            <div className="text-[11px] font-extrabold text-[#0B1F3A] dark:text-sky-300">
+            <div className="text-[11px] font-extrabold text-[#11151B] dark:text-[#5EEAD4]">
               إنشاء غرفة مذاكرة جديدة
             </div>
             <input
@@ -400,7 +400,7 @@ export default function StudyChatRoom({
               value={newRoomName}
               onChange={(e) => setNewRoomName(e.target.value)}
               placeholder="اسم الغرفة (مثلاً: مراجعة التفاضل)"
-              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1528] px-3 py-2 text-xs outline-none focus:border-blue-500 bidi-safe"
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1528] px-3 py-2 text-xs outline-none focus:border-[#0F766E] bidi-safe"
             />
             <div className="grid grid-cols-2 gap-1.5">
               <select
@@ -456,7 +456,7 @@ export default function StudyChatRoom({
                   }}
                   className={`w-full rounded-2xl p-2.5 text-right flex items-center gap-2.5 transition-colors ${
                     active
-                      ? 'bg-[#EAF2FF] dark:bg-[#142747] text-[#0B1F3A] dark:text-white ring-1 ring-blue-500/40'
+                      ? 'bg-[#EAF2FF] dark:bg-[#142747] text-[#11151B] dark:text-white ring-1 ring-blue-500/40'
                       : 'hover:bg-slate-100 dark:hover:bg-white/[0.04] text-slate-700 dark:text-slate-200'
                   }`}
                 >
@@ -509,7 +509,7 @@ export default function StudyChatRoom({
       <section
         className={`${
           mobileShowChat ? 'flex' : 'hidden md:flex'
-        } flex-1 min-w-0 flex-col bg-[#F4F7FB] dark:bg-[#060E1E] relative`}
+        } flex-1 min-w-0 flex-col bg-[#F5F5F2] dark:bg-[#090B0E] relative`}
       >
         {/* Chat Top Header */}
         <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1528] px-4 py-2.5">
@@ -522,11 +522,11 @@ export default function StudyChatRoom({
             >
               <ArrowRight className="h-4 w-4" />
             </button>
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#0F2C63] to-[#2563EB] text-white shrink-0">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#0F1319] to-[#0F766E] text-white shrink-0">
               {activeConv?.type === 'channel' ? <Megaphone className="h-4 w-4" /> : <Users className="h-4 w-4" />}
             </div>
             <div className="min-w-0">
-              <div dir="auto" className="truncate text-sm font-extrabold text-[#0B1F3A] dark:text-white bidi-safe">
+              <div dir="auto" className="truncate text-sm font-extrabold text-[#11151B] dark:text-white bidi-safe">
                 {activeConv?.name || 'غرفة المذاكرة العامة'}
               </div>
               <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
@@ -553,7 +553,7 @@ export default function StudyChatRoom({
               }}
               className={`flex h-9 w-9 items-center justify-center rounded-xl border text-xs transition-colors ${
                 msgSearchOpen
-                  ? 'border-blue-500 bg-blue-50 text-blue-600 dark:bg-sky-500/15 dark:text-sky-300'
+                  ? 'border-[#0F766E] bg-blue-50 text-[#0F766E] dark:bg-sky-500/15 dark:text-[#5EEAD4]'
                   : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5'
               }`}
               title="البحث داخل الرسائل"
@@ -612,7 +612,7 @@ export default function StudyChatRoom({
                   key={ou.uid}
                   type="button"
                   onClick={() => onOpenDigitalCity(ou.aiId || ou.uid)}
-                  className="inline-flex items-center gap-1 rounded-full bg-white dark:bg-[#0E1C36] border border-slate-200 dark:border-slate-700 px-2.5 py-0.5 font-semibold hover:border-blue-500"
+                  className="inline-flex items-center gap-1 rounded-full bg-white dark:bg-[#0E1C36] border border-slate-200 dark:border-slate-700 px-2.5 py-0.5 font-semibold hover:border-[#0F766E]"
                 >
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                   <span dir="auto" className="bidi-safe">{ou.displayName}</span>
@@ -650,10 +650,10 @@ export default function StudyChatRoom({
         >
           {visibleMessages.length === 0 ? (
             <div className="flex h-full min-h-[260px] flex-col items-center justify-center text-center space-y-2 text-slate-500 dark:text-slate-400">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white dark:bg-[#0D1B34] border border-slate-200 dark:border-slate-800">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white dark:bg-[#0F1319] border border-slate-200 dark:border-slate-800">
                 <MessageSquare className="h-7 w-7 text-blue-500/70" />
               </div>
-              <div className="text-sm font-extrabold text-[#0B1F3A] dark:text-white">
+              <div className="text-sm font-extrabold text-[#11151B] dark:text-white">
                 {msgSearch ? 'لا توجد رسائل تطابق بحثك' : 'ابدأ النقاش الآن في الغرفة'}
               </div>
               <p className="text-xs max-w-sm">
@@ -683,7 +683,7 @@ export default function StudyChatRoom({
                 <React.Fragment key={m.id}>
                   {showDateDivider && (
                     <div className="flex items-center justify-center py-2">
-                      <span className="rounded-full bg-white dark:bg-[#0D1B34] border border-slate-200 dark:border-slate-800 px-3 py-0.5 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                      <span className="rounded-full bg-white dark:bg-[#0F1319] border border-slate-200 dark:border-slate-800 px-3 py-0.5 text-[11px] font-bold text-slate-500 dark:text-slate-400">
                         {dateStr}
                       </span>
                     </div>
@@ -702,7 +702,7 @@ export default function StudyChatRoom({
                         onClick={() => onOpenDigitalCity(m.senderAiId || m.senderUid)}
                         className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-extrabold shadow-xs ${
                           mine
-                            ? 'bg-gradient-to-br from-[#2563EB] to-[#1D4ED8] text-white'
+                            ? 'bg-gradient-to-br from-[#0F766E] to-[#0D655E] text-white'
                             : isSenderStaff
                               ? 'bg-amber-400 text-slate-950'
                               : 'bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-white'
@@ -722,7 +722,7 @@ export default function StudyChatRoom({
                         <div
                           className={`absolute -top-7 ${
                             mine ? 'left-0' : 'right-0'
-                          } z-20 hidden group-hover:flex focus-within:flex items-center gap-0.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1B34] p-0.5 shadow-md`}
+                          } z-20 hidden group-hover:flex focus-within:flex items-center gap-0.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F1319] p-0.5 shadow-md`}
                         >
                           <button
                             type="button"
@@ -799,7 +799,7 @@ export default function StudyChatRoom({
                           <div
                             className={`absolute -top-11 ${
                               mine ? 'left-0' : 'right-0'
-                            } z-30 flex items-center gap-1 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1B34] px-2 py-1 shadow-lg`}
+                            } z-30 flex items-center gap-1 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F1319] px-2 py-1 shadow-lg`}
                           >
                             {QUICK_REACTIONS.map((em) => (
                               <button
@@ -820,8 +820,8 @@ export default function StudyChatRoom({
                         <div
                           className={`rounded-2xl px-3.5 py-2.5 text-sm shadow-xs border ${
                             mine
-                              ? 'bg-gradient-to-l from-[#1D4ED8] to-[#2563EB] text-white border-transparent rounded-br-md'
-                              : 'bg-white dark:bg-[#0E1B33] text-[#0B1F3A] dark:text-slate-100 border-slate-200/80 dark:border-slate-800 rounded-bl-md'
+                              ? 'bg-gradient-to-l from-[#0D655E] to-[#0F766E] text-white border-transparent rounded-br-md'
+                              : 'bg-white dark:bg-[#0E1B33] text-[#11151B] dark:text-slate-100 border-slate-200/80 dark:border-slate-800 rounded-bl-md'
                           } ${m.pending ? 'opacity-75' : ''}`}
                         >
                           {!isGrouped && (
@@ -831,7 +831,7 @@ export default function StudyChatRoom({
                                 onClick={() => onOpenDigitalCity(m.senderAiId || m.senderUid)}
                                 dir="auto"
                                 className={`font-extrabold hover:underline bidi-safe ${
-                                  mine ? 'text-sky-100' : 'text-[#0B1F3A] dark:text-sky-300'
+                                  mine ? 'text-sky-100' : 'text-[#11151B] dark:text-[#5EEAD4]'
                                 }`}
                               >
                                 {m.senderName}
@@ -859,7 +859,7 @@ export default function StudyChatRoom({
                               className={`mb-2 block w-full rounded-xl border-r-2 px-2.5 py-1.5 text-right text-[11px] ${
                                 mine
                                   ? 'border-amber-300 bg-white/12 text-sky-100'
-                                  : 'border-blue-500 bg-[#F4F7FB] dark:bg-[#081326] text-slate-600 dark:text-slate-300'
+                                  : 'border-[#0F766E] bg-[#F5F5F2] dark:bg-[#081326] text-slate-600 dark:text-slate-300'
                               }`}
                             >
                               <div className="font-bold">{m.replyTo.senderName}</div>
@@ -894,7 +894,7 @@ export default function StudyChatRoom({
                               target="_blank"
                               rel="noopener noreferrer"
                               className={`mt-2 flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold underline ${
-                                mine ? 'bg-white/15 text-white' : 'bg-[#EAF2FF] dark:bg-sky-500/15 text-blue-700 dark:text-sky-300'
+                                mine ? 'bg-white/15 text-white' : 'bg-[#EAF2FF] dark:bg-sky-500/15 text-[#0A534D] dark:text-[#5EEAD4]'
                               }`}
                             >
                               <Paperclip className="h-3.5 w-3.5 shrink-0" />
@@ -925,8 +925,8 @@ export default function StudyChatRoom({
                                 onClick={() => onReactMessage(m.id, emoji)}
                                 className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold tabular-nums transition-colors ${
                                   reacted
-                                    ? 'border-blue-500/60 bg-blue-50 text-blue-700 dark:bg-sky-500/20 dark:text-sky-200'
-                                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1B34] text-slate-600 dark:text-slate-300 hover:border-blue-400'
+                                    ? 'border-[#0F766E]/60 bg-blue-50 text-[#0A534D] dark:bg-sky-500/20 dark:text-sky-200'
+                                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F1319] text-slate-600 dark:text-slate-300 hover:border-blue-400'
                                 }`}
                               >
                                 <span>{emoji}</span>
@@ -958,7 +958,7 @@ export default function StudyChatRoom({
 
         {/* Typing Indicator */}
         {typingUsers.length > 0 && (
-          <div className="shrink-0 px-4 py-1 text-[11px] font-semibold text-blue-600 dark:text-sky-400">
+          <div className="shrink-0 px-4 py-1 text-[11px] font-semibold text-[#0F766E] dark:text-[#14B8A6]">
             {typingUsers.slice(0, 2).join('، ')} {typingUsers.length > 1 ? 'يكتبون الآن...' : 'يكتب الآن...'}
           </div>
         )}
@@ -972,9 +972,9 @@ export default function StudyChatRoom({
           <div className="shrink-0 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1528] p-3 space-y-2 relative">
             {/* Reply Preview Strip */}
             {replyTo && (
-              <div className="flex items-center justify-between gap-2 rounded-xl border-r-2 border-blue-500 bg-[#F4F7FB] dark:bg-[#081326] px-3 py-1.5 text-xs">
+              <div className="flex items-center justify-between gap-2 rounded-xl border-r-2 border-[#0F766E] bg-[#F5F5F2] dark:bg-[#081326] px-3 py-1.5 text-xs">
                 <div className="min-w-0 truncate">
-                  <span className="font-extrabold text-blue-600 dark:text-sky-400 ml-1">رد على {replyTo.senderName}:</span>
+                  <span className="font-extrabold text-[#0F766E] dark:text-[#14B8A6] ml-1">رد على {replyTo.senderName}:</span>
                   <span dir="auto" className="text-slate-600 dark:text-slate-300 bidi-safe">{replyTo.text}</span>
                 </div>
                 <button type="button" onClick={() => setReplyTo(null)} className="p-0.5 text-slate-400 hover:text-rose-500">
@@ -1008,7 +1008,7 @@ export default function StudyChatRoom({
                     handleDraftChange(`${draft}${draft ? ' ' : ''}${tpl.prefix}`);
                     textareaRef.current?.focus();
                   }}
-                  className="rounded-lg bg-[#F4F7FB] dark:bg-[#081326] hover:bg-[#EAF2FF] dark:hover:bg-sky-500/15 border border-slate-200/80 dark:border-slate-700/70 px-2.5 py-1 text-[11px] font-bold text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0 transition-colors"
+                  className="rounded-lg bg-[#F5F5F2] dark:bg-[#081326] hover:bg-[#EAF2FF] dark:hover:bg-sky-500/15 border border-slate-200/80 dark:border-slate-700/70 px-2.5 py-1 text-[11px] font-bold text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0 transition-colors"
                 >
                   + {tpl.label}
                 </button>
@@ -1017,7 +1017,7 @@ export default function StudyChatRoom({
 
             {/* Emoji Picker Popover */}
             {showEmojiPicker && (
-              <div className="absolute bottom-20 right-3 z-30 flex flex-wrap gap-1.5 max-w-[260px] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1B34] p-2.5 shadow-xl">
+              <div className="absolute bottom-20 right-3 z-30 flex flex-wrap gap-1.5 max-w-[260px] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F1319] p-2.5 shadow-xl">
                 {EMOJI_PALETTE.map((em) => (
                   <button
                     key={em}
@@ -1040,7 +1040,7 @@ export default function StudyChatRoom({
                 <button
                   type="button"
                   onClick={() => setShowEmojiPicker((v) => !v)}
-                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-blue-500"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-[#0F766E]"
                   title="رموز تعبيرية"
                   aria-label="رموز تعبيرية"
                 >
@@ -1048,7 +1048,7 @@ export default function StudyChatRoom({
                 </button>
 
                 <label
-                  className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-blue-500"
+                  className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-[#0F766E]"
                   title={uploadingImg ? 'جاري تجهيز الصورة...' : 'إرفاق صورة'}
                 >
                   <ImageIcon className={`h-4 w-4 ${uploadingImg ? 'animate-pulse text-blue-500' : ''}`} />
@@ -1072,7 +1072,7 @@ export default function StudyChatRoom({
                   <select
                     value={selectedFileId}
                     onChange={(e) => setSelectedFileId(e.target.value)}
-                    className="hidden sm:block max-w-[125px] h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F4F7FB] dark:bg-[#081326] px-2 text-[11px]"
+                    className="hidden sm:block max-w-[125px] h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F5F5F2] dark:bg-[#081326] px-2 text-[11px]"
                     title="إرفاق ملف من مكتبتك"
                   >
                     <option value="">إرفاق ملف...</option>
@@ -1096,7 +1096,7 @@ export default function StudyChatRoom({
                   }
                 }}
                 placeholder={user ? 'اكتب رسالتك... (Enter للإرسال، Shift+Enter لسطر جديد)' : 'سجل الدخول للمشاركة في الغرفة...'}
-                className="flex-1 min-w-0 resize-none rounded-2xl border border-slate-200 dark:border-slate-700 bg-[#F4F7FB] dark:bg-[#060E1E] px-3.5 py-2 text-sm leading-relaxed outline-none focus:border-blue-500 bidi-safe"
+                className="flex-1 min-w-0 resize-none rounded-2xl border border-slate-200 dark:border-slate-700 bg-[#F5F5F2] dark:bg-[#090B0E] px-3.5 py-2 text-sm leading-relaxed outline-none focus:border-[#0F766E] bidi-safe"
               />
 
               <button

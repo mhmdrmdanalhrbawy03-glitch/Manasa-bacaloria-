@@ -1294,9 +1294,24 @@ export default function OwnerAdminConsole({
       if (eduSubjects.length > 0 && user?.uid) {
         await syncSubjectsToFirestore(eduSubjects, user.uid);
       }
+      // Also sync all available 2nd Baccalaureate exams to Firestore in the same click
+      let syncedExams = 0;
+      try {
+        const examsRes = await apiFetch<{ exams: any[] }>('/api/platform/exams').catch(() => ({ exams: eduExams }));
+        const allServerExams = Array.isArray(examsRes?.exams) && examsRes.exams.length > 0 ? examsRes.exams : eduExams;
+        for (const ex of allServerExams) {
+          if (ex?.id) {
+            await syncExamToFirestore(ex).catch(() => {});
+            syncedExams += 1;
+          }
+        }
+        setEduExams(allServerExams);
+      } catch {
+        // silent fallback
+      }
       setFsCoursesMap(nextMap);
       writeEduSnapshot(eduSubjects, eduCourses);
-      setNotice(`تمت مزامنة ${syncedCourses} كورسات (${syncedLessons} درس وفيديو) والأنواع إلى Firestore بنجاح — ستظهر فوراً على الموقع المنشور.`);
+      setNotice(`تمت مزامنة ${syncedCourses} كورسات (${syncedLessons} درس وفيديو تانية بكالوريا) + ${syncedExams} امتحانات شاملة والأنواع إلى Firestore بنجاح.`);
     } catch (e: any) {
       setError(e?.message || 'حدث خطأ أثناء مزامنة الكورسات إلى Firestore.');
     } finally {

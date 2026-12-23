@@ -1008,7 +1008,7 @@ export default function CommunityModal({
             tab === 'chats'
               ? 'flex-1 overflow-hidden p-0'
               : tab === 'posts'
-                ? 'flex-1 overflow-y-auto p-0 bg-[#F4F7FB] dark:bg-[#070E1C]'
+                ? 'flex-1 overflow-y-auto p-0 bg-[#F5F5F2] dark:bg-[#070E1C]'
                 : 'flex-1 overflow-y-auto p-5'
           }
         >

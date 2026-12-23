@@ -146,9 +146,9 @@ export default function SettingsModal({
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {([
-                  { id: 'royal', label: 'كحلي ملكي', color: '#2563EB' },
+                  { id: 'royal', label: 'كحلي ملكي', color: '#0F766E' },
                   { id: 'emerald', label: 'زمردي قرآني', color: '#059669' },
-                  { id: 'gold', label: 'ذهبي فاخر', color: '#D4AF37' },
+                  { id: 'gold', label: 'ذهبي فاخر', color: '#C89B3C' },
                   { id: 'violet', label: 'كوني بنفسجي', color: '#7C3AED' },
                 ] as const).map((th) => {
                   const active = accentTheme === th.id;

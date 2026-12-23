@@ -158,17 +158,17 @@ export default function DigitalCityModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl max-h-[90vh] overflow-hidden rounded-3xl border border-slate-200/80 dark:border-slate-800 bg-[#F8FAFC] dark:bg-[#081326] text-[#0B1F3A] dark:text-slate-100 shadow-2xl flex flex-col"
+        className="w-full max-w-4xl max-h-[90vh] overflow-hidden rounded-3xl border border-slate-200/80 dark:border-slate-800 bg-[#F8FAFC] dark:bg-[#081326] text-[#11151B] dark:text-slate-100 shadow-2xl flex flex-col"
       >
         {/* Hero Cover Header */}
-        <div className="relative h-40 sm:h-48 shrink-0 bg-[#08152B] overflow-hidden">
+        <div className="relative h-40 sm:h-48 shrink-0 bg-[#090B0E] overflow-hidden">
           <img
             src={resolveAssetUrl(profile?.coverUrl || '/src/assets/images/digital_city_cover_1797110255819.jpg')}
             alt="غلاف الحساب"
             referrerPolicy="no-referrer"
             className="h-full w-full object-cover opacity-55"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#08152B] via-[#08152B]/60 to-[#0D2B63]/40" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#090B0E] via-[#090B0E]/60 to-[#0D2B63]/40" />
 
           <button
             type="button"
@@ -189,7 +189,7 @@ export default function DigitalCityModal({
                   className="h-16 w-16 sm:h-20 sm:w-20 shrink-0 rounded-2xl object-cover ring-4 ring-white/20 shadow-lg bg-[#0E203E]"
                 />
               ) : (
-                <div className="flex h-16 w-16 sm:h-20 sm:w-20 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#2563EB] to-[#1D4ED8] text-2xl sm:text-3xl font-extrabold text-white ring-4 ring-white/20 shadow-lg">
+                <div className="flex h-16 w-16 sm:h-20 sm:w-20 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0F766E] to-[#0D655E] text-2xl sm:text-3xl font-extrabold text-white ring-4 ring-white/20 shadow-lg">
                   {Array.from(String(profile?.displayName || 'م'))[0] || 'م'}
                 </div>
               )}
@@ -239,7 +239,7 @@ export default function DigitalCityModal({
                         });
                         setStatusMsg({ text: 'تم إرسال طلب الصداقة / المتابعة.', tone: 'success' });
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] hover:bg-blue-600 px-3.5 py-2 text-xs font-bold text-white transition"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F766E] hover:bg-[#0F766E] px-3.5 py-2 text-xs font-bold text-white transition"
                     >
                       <UserPlus className="h-3.5 w-3.5" />
                       <span>متابعة</span>
@@ -279,8 +279,8 @@ export default function DigitalCityModal({
                     onClick={() => setActiveTab(t.id)}
                     className={`flex items-center gap-2 border-b-2 px-3 py-3 text-xs sm:text-[13px] font-bold whitespace-nowrap shrink-0 transition-colors ${
                       active
-                        ? 'border-[#2563EB] text-[#2563EB] dark:border-sky-400 dark:text-sky-300'
-                        : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-[#0B1F3A] dark:hover:text-white'
+                        ? 'border-[#0F766E] text-[#0F766E] dark:border-sky-400 dark:text-[#5EEAD4]'
+                        : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-[#11151B] dark:hover:text-white'
                     }`}
                   >
                     <Icon className="h-4 w-4 shrink-0" />
@@ -312,7 +312,7 @@ export default function DigitalCityModal({
 
           {!profile ? (
             <div className="py-16 flex flex-col items-center justify-center gap-3 text-slate-500 dark:text-slate-400">
-              <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#2563EB] border-t-transparent" />
+              <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#0F766E] border-t-transparent" />
               <span className="text-xs font-semibold">جاري تحميل بيانات الحساب...</span>
             </div>
           ) : (
@@ -322,7 +322,7 @@ export default function DigitalCityModal({
                 <div className="space-y-6">
                   {/* KPI Row */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div className="rounded-2xl bg-white dark:bg-[#0D1B34] border border-slate-200/80 dark:border-slate-800 p-4 flex items-center gap-3.5">
+                    <div className="rounded-2xl bg-white dark:bg-[#0F1319] border border-slate-200/80 dark:border-slate-800 p-4 flex items-center gap-3.5">
                       <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400">
                         <Star className="h-5 w-5 fill-current" />
                       </div>
@@ -332,8 +332,8 @@ export default function DigitalCityModal({
                       </div>
                     </div>
 
-                    <div className="rounded-2xl bg-white dark:bg-[#0D1B34] border border-slate-200/80 dark:border-slate-800 p-4 flex items-center gap-3.5">
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#EAF2FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-sky-400">
+                    <div className="rounded-2xl bg-white dark:bg-[#0F1319] border border-slate-200/80 dark:border-slate-800 p-4 flex items-center gap-3.5">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#EAF2FF] dark:bg-blue-500/15 text-[#0F766E] dark:text-[#14B8A6]">
                         <Award className="h-5 w-5" />
                       </div>
                       <div>
@@ -342,7 +342,7 @@ export default function DigitalCityModal({
                       </div>
                     </div>
 
-                    <div className="rounded-2xl bg-white dark:bg-[#0D1B34] border border-slate-200/80 dark:border-slate-800 p-4 flex items-center gap-3.5">
+                    <div className="rounded-2xl bg-white dark:bg-[#0F1319] border border-slate-200/80 dark:border-slate-800 p-4 flex items-center gap-3.5">
                       <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
                         <Clock className="h-5 w-5" />
                       </div>
@@ -355,7 +355,7 @@ export default function DigitalCityModal({
 
                   {/* Digital Pass + Bio */}
                   <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
-                    <div className="md:col-span-5 rounded-2xl bg-white dark:bg-[#0D1B34] border border-slate-200/80 dark:border-slate-800 p-5 flex flex-col items-center text-center gap-3">
+                    <div className="md:col-span-5 rounded-2xl bg-white dark:bg-[#0F1319] border border-slate-200/80 dark:border-slate-800 p-5 flex flex-col items-center text-center gap-3">
                       <div className="text-xs font-bold text-slate-500 dark:text-slate-400">البطاقة الرقمية للعضو</div>
                       {qrSvgUrl ? (
                         <img
@@ -368,7 +368,7 @@ export default function DigitalCityModal({
                           <QrCode className="h-10 w-10" />
                         </div>
                       )}
-                      <div className="font-code-ltr text-base font-extrabold text-[#2563EB] dark:text-sky-400 tracking-wide">
+                      <div className="font-code-ltr text-base font-extrabold text-[#0F766E] dark:text-[#14B8A6] tracking-wide">
                         {profile.aiId}
                       </div>
                       <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed max-w-[240px]">
@@ -377,17 +377,17 @@ export default function DigitalCityModal({
                     </div>
 
                     <div className="md:col-span-7 space-y-5">
-                      <div className="rounded-2xl bg-white dark:bg-[#0D1B34] border border-slate-200/80 dark:border-slate-800 p-5 space-y-2.5">
+                      <div className="rounded-2xl bg-white dark:bg-[#0F1319] border border-slate-200/80 dark:border-slate-800 p-5 space-y-2.5">
                         <h3 className="text-sm font-extrabold">النبذة التعريفية</h3>
                         <p dir="auto" className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed bidi-safe">
                           {profile.bio || 'لم تُضف نبذة تعريفية بعد. يمكنك تحديثها من تبويب تعديل الحساب والأمان.'}
                         </p>
                       </div>
 
-                      <div className="rounded-2xl bg-white dark:bg-[#0D1B34] border border-slate-200/80 dark:border-slate-800 p-5 space-y-3">
+                      <div className="rounded-2xl bg-white dark:bg-[#0F1319] border border-slate-200/80 dark:border-slate-800 p-5 space-y-3">
                         <div className="flex items-center justify-between">
                           <h3 className="text-sm font-extrabold flex items-center gap-2">
-                            <MessageSquare className="h-4 w-4 text-[#2563EB] dark:text-sky-400" />
+                            <MessageSquare className="h-4 w-4 text-[#0F766E] dark:text-[#14B8A6]" />
                             <span>أحدث المشاركات</span>
                           </h3>
                           <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
@@ -404,7 +404,7 @@ export default function DigitalCityModal({
                               <div
                                 key={p.id}
                                 dir="auto"
-                                className="rounded-xl bg-[#F4F7FB] dark:bg-[#081326] px-3.5 py-2.5 text-xs text-slate-700 dark:text-slate-200 leading-relaxed bidi-safe"
+                                className="rounded-xl bg-[#F5F5F2] dark:bg-[#081326] px-3.5 py-2.5 text-xs text-slate-700 dark:text-slate-200 leading-relaxed bidi-safe"
                               >
                                 {p.content}
                               </div>
@@ -420,7 +420,7 @@ export default function DigitalCityModal({
               {/* CERTIFICATES & FILES TAB */}
               {activeTab === 'library' && (
                 <div className="space-y-5">
-                  <div className="rounded-2xl bg-white dark:bg-[#0D1B34] border border-slate-200/80 dark:border-slate-800 p-5 space-y-3">
+                  <div className="rounded-2xl bg-white dark:bg-[#0F1319] border border-slate-200/80 dark:border-slate-800 p-5 space-y-3">
                     <h3 className="text-sm font-extrabold flex items-center gap-2">
                       <Award className="h-4 w-4 text-amber-500" />
                       <span>الشارات والشهادات المحققة</span>
@@ -449,9 +449,9 @@ export default function DigitalCityModal({
                     )}
                   </div>
 
-                  <div className="rounded-2xl bg-white dark:bg-[#0D1B34] border border-slate-200/80 dark:border-slate-800 p-5 space-y-3">
+                  <div className="rounded-2xl bg-white dark:bg-[#0F1319] border border-slate-200/80 dark:border-slate-800 p-5 space-y-3">
                     <h3 className="text-sm font-extrabold flex items-center gap-2">
-                      <FileText className="h-4 w-4 text-[#2563EB] dark:text-sky-400" />
+                      <FileText className="h-4 w-4 text-[#0F766E] dark:text-[#14B8A6]" />
                       <span>الملفات العامة ({(cityData?.files || []).length})</span>
                     </h3>
                     {(cityData?.files || []).length === 0 ? (
@@ -476,7 +476,7 @@ export default function DigitalCityModal({
                               onClick={(e) => {
                                 if (!safeHref) e.preventDefault();
                               }}
-                              className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-[#F8FAFC] dark:bg-[#081326] px-4 py-3 hover:border-[#2563EB] dark:hover:border-sky-400 transition-colors"
+                              className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-[#F8FAFC] dark:bg-[#081326] px-4 py-3 hover:border-[#0F766E] dark:hover:border-sky-400 transition-colors"
                             >
                               <span className="font-bold truncate">{f.title}</span>
                               <span className="text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
@@ -496,7 +496,7 @@ export default function DigitalCityModal({
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
                   <form
                     onSubmit={handleSaveProfile}
-                    className="md:col-span-7 rounded-2xl bg-white dark:bg-[#0D1B34] border border-slate-200/80 dark:border-slate-800 p-5 space-y-4"
+                    className="md:col-span-7 rounded-2xl bg-white dark:bg-[#0F1319] border border-slate-200/80 dark:border-slate-800 p-5 space-y-4"
                   >
                     <h3 className="text-sm font-extrabold">البيانات الأساسية والخصوصية</h3>
 
@@ -508,7 +508,7 @@ export default function DigitalCityModal({
                         value={editForm.displayName}
                         onChange={(e) => setEditForm({ ...editForm, displayName: e.target.value })}
                         placeholder="الاسم الكامل"
-                        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#081326] px-3.5 py-2.5 text-sm outline-none focus:border-[#2563EB] dark:focus:border-sky-400 bidi-safe"
+                        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#081326] px-3.5 py-2.5 text-sm outline-none focus:border-[#0F766E] dark:focus:border-sky-400 bidi-safe"
                       />
                     </div>
 
@@ -521,7 +521,7 @@ export default function DigitalCityModal({
                           value={editForm.username}
                           onChange={(e) => setEditForm({ ...editForm, username: e.target.value })}
                           placeholder="username"
-                          className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#081326] px-3.5 py-2.5 text-sm outline-none focus:border-[#2563EB] dark:focus:border-sky-400 bidi-safe"
+                          className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#081326] px-3.5 py-2.5 text-sm outline-none focus:border-[#0F766E] dark:focus:border-sky-400 bidi-safe"
                         />
                       </div>
 
@@ -530,7 +530,7 @@ export default function DigitalCityModal({
                         <select
                           value={editForm.privacyLevel}
                           onChange={(e) => setEditForm({ ...editForm, privacyLevel: e.target.value })}
-                          className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#081326] px-3.5 py-2.5 text-sm outline-none focus:border-[#2563EB] dark:focus:border-sky-400"
+                          className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#081326] px-3.5 py-2.5 text-sm outline-none focus:border-[#0F766E] dark:focus:border-sky-400"
                         >
                           <option value="public">عام للجميع</option>
                           <option value="friends">الأصدقاء فقط</option>
@@ -547,14 +547,14 @@ export default function DigitalCityModal({
                         value={editForm.bio}
                         onChange={(e) => setEditForm({ ...editForm, bio: e.target.value })}
                         placeholder="اكتب نبذة قصيرة عن مسارك الدراسي وأهدافك..."
-                        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#081326] px-3.5 py-2.5 text-sm outline-none focus:border-[#2563EB] dark:focus:border-sky-400 bidi-safe"
+                        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#081326] px-3.5 py-2.5 text-sm outline-none focus:border-[#0F766E] dark:focus:border-sky-400 bidi-safe"
                       />
                     </div>
 
                     <button
                       type="submit"
                       disabled={saving}
-                      className="rounded-xl bg-[#2563EB] hover:bg-blue-700 disabled:opacity-60 px-5 py-2.5 text-xs font-bold text-white transition"
+                      className="rounded-xl bg-[#0F766E] hover:bg-[#0D655E] disabled:opacity-60 px-5 py-2.5 text-xs font-bold text-white transition"
                     >
                       {saving ? 'جاري الحفظ...' : 'حفظ التعديلات'}
                     </button>
@@ -562,10 +562,10 @@ export default function DigitalCityModal({
 
                   <form
                     onSubmit={handleSavePin}
-                    className="md:col-span-5 rounded-2xl bg-white dark:bg-[#0D1B34] border border-slate-200/80 dark:border-slate-800 p-5 space-y-4 h-fit"
+                    className="md:col-span-5 rounded-2xl bg-white dark:bg-[#0F1319] border border-slate-200/80 dark:border-slate-800 p-5 space-y-4 h-fit"
                   >
                     <div className="flex items-center gap-2">
-                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EAF2FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-sky-400">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EAF2FF] dark:bg-blue-500/15 text-[#0F766E] dark:text-[#14B8A6]">
                         <KeyRound className="h-4 w-4" />
                       </span>
                       <div>
@@ -581,13 +581,13 @@ export default function DigitalCityModal({
                       value={pinInput}
                       onChange={(e) => setPinInput(e.target.value)}
                       placeholder="أدخل رمزاً جديداً (4 خانات فأكثر)"
-                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#081326] px-3.5 py-2.5 text-sm outline-none focus:border-[#2563EB] dark:focus:border-sky-400"
+                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#081326] px-3.5 py-2.5 text-sm outline-none focus:border-[#0F766E] dark:focus:border-sky-400"
                     />
 
                     <button
                       type="submit"
                       disabled={saving}
-                      className="w-full rounded-xl bg-[#08152B] hover:bg-[#10264A] dark:bg-sky-500 dark:hover:bg-sky-400 dark:text-slate-950 disabled:opacity-60 py-2.5 text-xs font-bold text-white transition"
+                      className="w-full rounded-xl bg-[#090B0E] hover:bg-[#10264A] dark:bg-sky-500 dark:hover:bg-sky-400 dark:text-slate-950 disabled:opacity-60 py-2.5 text-xs font-bold text-white transition"
                     >
                       تحديث رمز PIN
                     </button>
@@ -610,7 +610,7 @@ export default function DigitalCityModal({
                           .catch(() => {});
                       }}
                       placeholder="ابحث عن عضو بالاسم أو المعرف AI ID..."
-                      className="w-full rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1B34] pr-11 pl-4 py-2.5 text-sm outline-none focus:border-[#2563EB] dark:focus:border-sky-400"
+                      className="w-full rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F1319] pr-11 pl-4 py-2.5 text-sm outline-none focus:border-[#0F766E] dark:focus:border-sky-400"
                     />
                   </div>
 
@@ -632,11 +632,11 @@ export default function DigitalCityModal({
                             }}
                             className={`flex items-center gap-3 rounded-2xl border p-3.5 text-right transition-colors ${
                               isSelected
-                                ? 'border-[#2563EB] bg-[#EAF2FF]/70 dark:border-sky-400 dark:bg-sky-500/10'
-                                : 'border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0D1B34] hover:border-[#2563EB]/50'
+                                ? 'border-[#0F766E] bg-[#EAF2FF]/70 dark:border-sky-400 dark:bg-sky-500/10'
+                                : 'border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0F1319] hover:border-[#0F766E]/50'
                             }`}
                           >
-                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#2563EB] to-[#1D4ED8] text-xs font-extrabold text-white">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#0F766E] to-[#0D655E] text-xs font-extrabold text-white">
                               {Array.from(String(u.displayName || 'م'))[0] || 'م'}
                             </div>
                             <div className="min-w-0 flex-1">

@@ -380,7 +380,7 @@ export function AuthPortalForm({ onAuthenticated, onDone, embedded = false }: Au
               }}
               className={`py-2 rounded-lg font-bold transition-colors ${
                 emailAction === 'login'
-                  ? 'bg-white dark:bg-[#173A6B] text-blue-700 dark:text-white shadow-sm'
+                  ? 'bg-white dark:bg-[#173A6B] text-[#0A534D] dark:text-white shadow-sm'
                   : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
               }`}
             >
@@ -492,7 +492,7 @@ export function AuthPortalForm({ onAuthenticated, onDone, embedded = false }: Au
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 rounded-xl bg-gradient-to-l from-[#0B1F3A] to-[#173A6B] dark:from-amber-400 dark:to-amber-500 text-white dark:text-slate-950 font-bold text-sm flex items-center justify-center gap-2 hover:opacity-95 transition disabled:opacity-60 shadow-md"
+              className="w-full py-3 rounded-xl bg-gradient-to-l from-[#11151B] to-[#173A6B] dark:from-amber-400 dark:to-amber-500 text-white dark:text-slate-950 font-bold text-sm flex items-center justify-center gap-2 hover:opacity-95 transition disabled:opacity-60 shadow-md"
             >
               {emailAction === 'register' ? <UserPlus className="w-4 h-4" /> : <KeyRound className="w-4 h-4" />}
               <span>
@@ -556,7 +556,7 @@ export function AuthPortalForm({ onAuthenticated, onDone, embedded = false }: Au
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 rounded-xl bg-blue-700 hover:bg-blue-600 text-white font-bold text-sm flex items-center justify-center gap-2 transition disabled:opacity-60"
+            className="w-full py-3 rounded-xl bg-[#0D655E] hover:bg-[#0F766E] text-white font-bold text-sm flex items-center justify-center gap-2 transition disabled:opacity-60"
           >
             <KeyRound className="w-4 h-4" />
             <span>{loading ? 'جاري التحقق...' : 'تسجيل الدخول وحفظ الجلسة'}</span>

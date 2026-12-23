@@ -427,10 +427,10 @@ export default function TechnicalSupportModal({
         <div
           className={`max-w-[85%] rounded-2xl px-4 py-3 text-xs sm:text-sm space-y-2 shadow-xs ${
             isMine
-              ? 'bg-gradient-to-l from-[#1D4ED8] to-[#2563EB] text-white rounded-tr-sm'
+              ? 'bg-gradient-to-l from-[#0D655E] to-[#0F766E] text-white rounded-tr-sm'
               : m.isStaffReply
-              ? 'border border-blue-200/80 bg-white text-[#0B1F3A] dark:border-sky-500/30 dark:bg-[#112446] dark:text-slate-100 rounded-tl-sm'
-              : 'border border-slate-200 bg-white text-[#0B1F3A] dark:border-slate-700/80 dark:bg-[#0D1E3A] dark:text-slate-100 rounded-tl-sm'
+              ? 'border border-blue-200/80 bg-white text-[#11151B] dark:border-sky-500/30 dark:bg-[#112446] dark:text-slate-100 rounded-tl-sm'
+              : 'border border-slate-200 bg-white text-[#11151B] dark:border-slate-700/80 dark:bg-[#0F1319] dark:text-slate-100 rounded-tl-sm'
           }`}
         >
           <div className="flex flex-wrap items-center gap-1.5 text-[11px] opacity-80">
@@ -504,12 +504,12 @@ export default function TechnicalSupportModal({
         }}
         className={`animate-modal-pop flex h-[92vh] w-full ${
           isStaff ? 'max-w-5xl' : 'max-w-3xl'
-        } flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl border bg-[#F4F7FB] text-[#0B1F3A] shadow-2xl dark:bg-[#071225] dark:text-slate-100 transition-colors ${
-          dragActive ? 'border-[#2563EB] ring-2 ring-[#2563EB]/40' : 'border-slate-200 dark:border-slate-800'
+        } flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl border bg-[#F5F5F2] text-[#11151B] shadow-2xl dark:bg-[#071225] dark:text-slate-100 transition-colors ${
+          dragActive ? 'border-[#0F766E] ring-2 ring-[#0F766E]/40' : 'border-slate-200 dark:border-slate-800'
         }`}
       >
         {/* Architectural Royal Navy Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-gradient-to-l from-[#08224C] via-[#0D2E66] to-[#0B1F3A] px-5 py-4 text-white">
+        <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-gradient-to-l from-[#08224C] via-[#0D2E66] to-[#11151B] px-5 py-4 text-white">
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-2xl border border-white/20 bg-white/10 shadow-sm">
               <img
@@ -540,7 +540,7 @@ export default function TechnicalSupportModal({
         </div>
 
         {/* Clean Underline Navigation Tabs */}
-        <div className="flex items-center gap-1 overflow-x-auto border-b border-slate-200/90 bg-white px-5 text-xs font-bold dark:border-slate-800 dark:bg-[#0B1A34]">
+        <div className="flex items-center gap-1 overflow-x-auto border-b border-slate-200/90 bg-white px-5 text-xs font-bold dark:border-slate-800 dark:bg-[#0D1016]">
           {[
             { id: 'live_chat', label: isStaff ? 'المحادثات المباشرة' : 'المحادثة المباشرة', icon: MessageSquare },
             { id: 'diagnostics', label: 'فحص الحساب والاتصال', icon: Activity },
@@ -555,8 +555,8 @@ export default function TechnicalSupportModal({
                 onClick={() => setTab(item.id as any)}
                 className={`flex items-center gap-2 border-b-2 px-3.5 py-3 whitespace-nowrap shrink-0 transition-colors ${
                   active
-                    ? 'border-[#2563EB] dark:border-sky-400 text-[#2563EB] dark:text-sky-300'
-                    : 'border-transparent text-slate-500 hover:text-[#0B1F3A] dark:text-slate-400 dark:hover:text-white'
+                    ? 'border-[#0F766E] dark:border-sky-400 text-[#0F766E] dark:text-[#5EEAD4]'
+                    : 'border-transparent text-slate-500 hover:text-[#11151B] dark:text-slate-400 dark:hover:text-white'
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
@@ -589,8 +589,8 @@ export default function TechnicalSupportModal({
           {/* TAB 1: DIRECT LIVE SUPPORT CHAT */}
           {tab === 'live_chat' && (
             !user ? (
-              <div className="m-auto max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center space-y-3.5 shadow-sm dark:border-slate-800 dark:bg-[#0D1E3A]">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-[#2563EB] dark:bg-blue-950/60 dark:text-sky-400">
+              <div className="m-auto max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center space-y-3.5 shadow-sm dark:border-slate-800 dark:bg-[#0F1319]">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-[#0F766E] dark:bg-blue-950/60 dark:text-[#14B8A6]">
                   <Headphones className="h-6 w-6" />
                 </div>
                 <h3 className="text-base font-extrabold">سجّل الدخول لبدء المحادثة المباشرة</h3>
@@ -600,7 +600,7 @@ export default function TechnicalSupportModal({
                 <button
                   type="button"
                   onClick={onRequireAuth}
-                  className="rounded-xl bg-[#2563EB] hover:bg-blue-700 px-5 py-2.5 text-xs font-extrabold text-white transition"
+                  className="rounded-xl bg-[#0F766E] hover:bg-[#0D655E] px-5 py-2.5 text-xs font-extrabold text-white transition"
                 >
                   تسجيل الدخول
                 </button>
@@ -609,11 +609,11 @@ export default function TechnicalSupportModal({
               /* STAFF 2-PANE LIVE INBOX */
               <div className="grid flex-1 min-h-0 grid-cols-1 gap-4 lg:grid-cols-12">
                 {/* Threads List */}
-                <div className="flex flex-col min-h-0 rounded-2xl border border-slate-200/90 bg-white p-3.5 space-y-3 lg:col-span-4 shadow-xs dark:border-slate-800 dark:bg-[#0D1E3A]">
+                <div className="flex flex-col min-h-0 rounded-2xl border border-slate-200/90 bg-white p-3.5 space-y-3 lg:col-span-4 shadow-xs dark:border-slate-800 dark:bg-[#0F1319]">
                   {/* Clean Typographic Counters Strip */}
                   <div className="grid grid-cols-3 divide-x divide-x-reverse divide-slate-200 dark:divide-slate-800 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-[#081428] py-2 text-center text-[11px]">
                     <div>
-                      <div className="font-mono-num text-sm font-extrabold text-[#0B1F3A] dark:text-white">{threads.length}</div>
+                      <div className="font-mono-num text-sm font-extrabold text-[#11151B] dark:text-white">{threads.length}</div>
                       <div className="text-slate-500 dark:text-slate-400">الكل</div>
                     </div>
                     <div>
@@ -639,8 +639,8 @@ export default function TechnicalSupportModal({
                         onClick={() => setThreadFilter(f.id as any)}
                         className={`flex-1 rounded-lg py-1.5 text-[11px] font-bold transition ${
                           threadFilter === f.id
-                            ? 'bg-white text-[#2563EB] shadow-xs dark:bg-[#13294D] dark:text-sky-300'
-                            : 'text-slate-600 dark:text-slate-400 hover:text-[#0B1F3A] dark:hover:text-white'
+                            ? 'bg-white text-[#0F766E] shadow-xs dark:bg-[#13294D] dark:text-[#5EEAD4]'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-[#11151B] dark:hover:text-white'
                         }`}
                       >
                         {f.label}
@@ -654,7 +654,7 @@ export default function TechnicalSupportModal({
                       value={threadSearch}
                       onChange={(e) => setThreadSearch(e.target.value)}
                       placeholder="ابحث بالطالب أو AI ID..."
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 pr-8 pl-3 py-2 text-xs focus:border-[#2563EB] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-[#081428] dark:focus:border-sky-400"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 pr-8 pl-3 py-2 text-xs focus:border-[#0F766E] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-[#081428] dark:focus:border-sky-400"
                     />
                   </div>
 
@@ -677,7 +677,7 @@ export default function TechnicalSupportModal({
                             }}
                             className={`w-full rounded-xl border p-3 text-right transition ${
                               selected
-                                ? 'border-[#2563EB] bg-blue-50/70 dark:border-sky-400 dark:bg-blue-950/35'
+                                ? 'border-[#0F766E] bg-blue-50/70 dark:border-sky-400 dark:bg-blue-950/35'
                                 : 'border-slate-200/80 bg-white hover:bg-slate-50 dark:border-slate-800 dark:bg-[#0A172E] dark:hover:bg-[#112344]'
                             }`}
                           >
@@ -711,7 +711,7 @@ export default function TechnicalSupportModal({
                 </div>
 
                 {/* Selected Conversation Pane */}
-                <div className="flex flex-col min-h-0 rounded-2xl border border-slate-200/90 bg-white lg:col-span-8 shadow-xs dark:border-slate-800 dark:bg-[#0D1E3A] overflow-hidden">
+                <div className="flex flex-col min-h-0 rounded-2xl border border-slate-200/90 bg-white lg:col-span-8 shadow-xs dark:border-slate-800 dark:bg-[#0F1319] overflow-hidden">
                   {!activeThread ? (
                     <div className="m-auto p-8 text-center text-xs text-slate-500 dark:text-slate-400">
                       اختر محادثة من القائمة لعرض الرسائل والرد المباشر على الطالب.
@@ -734,7 +734,7 @@ export default function TechnicalSupportModal({
                           className={`rounded-xl border px-3.5 py-1.5 text-xs font-bold transition ${
                             activeThread.status === 'resolved'
                               ? 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-700/70 dark:bg-amber-950/40 dark:text-amber-200'
-                              : 'border-[#2563EB] bg-[#2563EB] text-white hover:bg-blue-700'
+                              : 'border-[#0F766E] bg-[#0F766E] text-white hover:bg-[#0D655E]'
                           }`}
                         >
                           {activeThread.status === 'resolved' ? 'إعادة فتح المحادثة' : 'تعليم كمحلولة ✓'}
@@ -753,7 +753,7 @@ export default function TechnicalSupportModal({
                       </div>
 
                       {/* Reply Composer */}
-                      <form onSubmit={handleSendMessage} onPaste={handlePaste} className="border-t border-slate-200/80 bg-white p-3.5 space-y-2.5 dark:border-slate-800 dark:bg-[#0D1E3A]">
+                      <form onSubmit={handleSendMessage} onPaste={handlePaste} className="border-t border-slate-200/80 bg-white p-3.5 space-y-2.5 dark:border-slate-800 dark:bg-[#0F1319]">
                         {attachments.length > 0 && (
                           <div className="flex flex-wrap gap-2">
                             {attachments.map((att) => (
@@ -764,7 +764,7 @@ export default function TechnicalSupportModal({
                                 {att.mimeType.startsWith('image/') && att.dataUrl.startsWith('data:') ? (
                                   <img src={att.dataUrl} alt={att.name} className="h-7 w-7 rounded object-cover" />
                                 ) : (
-                                  <FileText className="h-4 w-4 text-[#2563EB] dark:text-sky-400" />
+                                  <FileText className="h-4 w-4 text-[#0F766E] dark:text-[#14B8A6]" />
                                 )}
                                 <span dir="auto" className="max-w-[120px] truncate bidi-safe">{att.name}</span>
                                 <button
@@ -810,12 +810,12 @@ export default function TechnicalSupportModal({
                               }
                             }}
                             placeholder="اكتب رد الإدارة الفوري... (يمكن لصق صورة Ctrl+V)"
-                            className="flex-1 resize-none rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs sm:text-sm focus:border-[#2563EB] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-[#081428] dark:focus:border-sky-400 bidi-safe"
+                            className="flex-1 resize-none rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs sm:text-sm focus:border-[#0F766E] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-[#081428] dark:focus:border-sky-400 bidi-safe"
                           />
                           <button
                             type="submit"
                             disabled={sending}
-                            className="flex items-center gap-1.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 px-4 py-2.5 text-xs font-extrabold text-white disabled:opacity-50 transition"
+                            className="flex items-center gap-1.5 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] px-4 py-2.5 text-xs font-extrabold text-white disabled:opacity-50 transition"
                           >
                             <Send className="h-4 w-4" />
                             <span>{sending ? 'إرسال...' : 'إرسال'}</span>
@@ -828,7 +828,7 @@ export default function TechnicalSupportModal({
               </div>
             ) : (
               /* STUDENT 1-TO-1 DIRECT LIVE CHAT */
-              <div className="flex flex-1 min-h-0 flex-col rounded-2xl border border-slate-200/90 bg-white shadow-xs dark:border-slate-800 dark:bg-[#0D1E3A] overflow-hidden">
+              <div className="flex flex-1 min-h-0 flex-col rounded-2xl border border-slate-200/90 bg-white shadow-xs dark:border-slate-800 dark:bg-[#0F1319] overflow-hidden">
                 {/* Clean Subheader & Topic Selector */}
                 <div className="border-b border-slate-200/80 px-5 py-3.5 space-y-3 dark:border-slate-800">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -839,10 +839,10 @@ export default function TechnicalSupportModal({
                         className="h-10 w-10 rounded-full object-cover border border-slate-200 dark:border-slate-700 shrink-0"
                       />
                       <div className="min-w-0">
-                        <div className="text-xs sm:text-sm font-extrabold text-[#0B1F3A] dark:text-white truncate">
+                        <div className="text-xs sm:text-sm font-extrabold text-[#11151B] dark:text-white truncate">
                           فريق الدعم الفني المباشر
                         </div>
-                        <div className="text-[11px] text-[#2563EB] dark:text-sky-400 font-semibold">
+                        <div className="text-[11px] text-[#0F766E] dark:text-[#14B8A6] font-semibold">
                           تواصل فوري مع إدارة الأكاديمية
                         </div>
                       </div>
@@ -852,7 +852,7 @@ export default function TechnicalSupportModal({
                         className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 ${
                           activeThread?.status === 'resolved'
                             ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
-                            : 'border-blue-200 bg-blue-50 text-[#2563EB] dark:border-sky-800 dark:bg-blue-950/40 dark:text-sky-300'
+                            : 'border-blue-200 bg-blue-50 text-[#0F766E] dark:border-sky-800 dark:bg-blue-950/40 dark:text-[#5EEAD4]'
                         }`}
                       >
                         {activeThread?.status === 'resolved' ? 'محلولة ✓' : 'مفتوحة للمتابعة'}
@@ -869,7 +869,7 @@ export default function TechnicalSupportModal({
                         onClick={() => setTopic(t)}
                         className={`rounded-lg px-2.5 py-1 text-[11px] font-bold whitespace-nowrap shrink-0 border transition ${
                           topic === t
-                            ? 'border-[#2563EB] bg-[#2563EB] text-white'
+                            ? 'border-[#0F766E] bg-[#0F766E] text-white'
                             : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-blue-300 dark:border-slate-700 dark:bg-[#081428] dark:text-slate-300'
                         }`}
                       >
@@ -885,7 +885,7 @@ export default function TechnicalSupportModal({
                     <div className="py-12 text-center text-xs text-slate-500">جاري فتح المحادثة المباشرة...</div>
                   ) : !activeThread || activeThread.messages.length === 0 ? (
                     <div className="py-14 text-center space-y-2.5">
-                      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-[#2563EB] dark:bg-blue-950/50 dark:text-sky-400">
+                      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-[#0F766E] dark:bg-blue-950/50 dark:text-[#14B8A6]">
                         <MessageSquare className="h-6 w-6" />
                       </div>
                       <div className="text-sm font-extrabold">ابدأ محادثتك المباشرة الآن</div>
@@ -900,7 +900,7 @@ export default function TechnicalSupportModal({
                 </div>
 
                 {/* Live Input Composer */}
-                <form onSubmit={handleSendMessage} onPaste={handlePaste} className="border-t border-slate-200/80 bg-white p-3.5 space-y-2.5 dark:border-slate-800 dark:bg-[#0D1E3A]">
+                <form onSubmit={handleSendMessage} onPaste={handlePaste} className="border-t border-slate-200/80 bg-white p-3.5 space-y-2.5 dark:border-slate-800 dark:bg-[#0F1319]">
                   {attachments.length > 0 && (
                     <div className="flex flex-wrap gap-2">
                       {attachments.map((att) => (
@@ -911,7 +911,7 @@ export default function TechnicalSupportModal({
                           {att.mimeType.startsWith('image/') && att.dataUrl.startsWith('data:') ? (
                             <img src={att.dataUrl} alt={att.name} className="h-7 w-7 rounded object-cover" />
                           ) : (
-                            <FileText className="h-4 w-4 text-[#2563EB] dark:text-sky-400" />
+                            <FileText className="h-4 w-4 text-[#0F766E] dark:text-[#14B8A6]" />
                           )}
                           <span dir="auto" className="max-w-[120px] truncate bidi-safe">{att.name}</span>
                           <button
@@ -957,12 +957,12 @@ export default function TechnicalSupportModal({
                         }
                       }}
                       placeholder={`اكتب رسالتك بخصوص (${topic})... أو الصق صورة مباشرة`}
-                      className="flex-1 resize-none rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs sm:text-sm focus:border-[#2563EB] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-[#081428] dark:focus:border-sky-400 bidi-safe"
+                      className="flex-1 resize-none rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs sm:text-sm focus:border-[#0F766E] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-[#081428] dark:focus:border-sky-400 bidi-safe"
                     />
                     <button
                       type="submit"
                       disabled={sending}
-                      className="flex items-center gap-1.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 px-4 py-2.5 text-xs font-extrabold text-white disabled:opacity-50 transition"
+                      className="flex items-center gap-1.5 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] px-4 py-2.5 text-xs font-extrabold text-white disabled:opacity-50 transition"
                     >
                       <Send className="h-4 w-4" />
                       <span>{sending ? 'إرسال...' : 'إرسال'}</span>
@@ -989,7 +989,7 @@ export default function TechnicalSupportModal({
                   type="button"
                   onClick={runDiagnostics}
                   disabled={diagRunning}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 px-3.5 py-2 text-xs font-bold text-white transition"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] px-3.5 py-2 text-xs font-bold text-white transition"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${diagRunning ? 'animate-spin' : ''}`} />
                   <span>إعادة الفحص</span>
@@ -1006,7 +1006,7 @@ export default function TechnicalSupportModal({
                   ].map((item) => (
                     <div
                       key={item.label}
-                      className="flex items-center justify-between rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-[#0D1E3A]"
+                      className="flex items-center justify-between rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-[#0F1319]"
                     >
                       <span className="font-bold">{item.label}</span>
                       <span className={`inline-flex items-center gap-1.5 font-extrabold ${item.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-300'}`}>
@@ -1018,9 +1018,9 @@ export default function TechnicalSupportModal({
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white p-4 text-xs shadow-xs dark:border-slate-800 dark:bg-[#0D1E3A]">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white p-4 text-xs shadow-xs dark:border-slate-800 dark:bg-[#0F1319]">
                 <div className="flex items-center gap-2.5">
-                  <ShieldCheck className="h-4 w-4 text-[#2563EB] dark:text-sky-400 shrink-0" />
+                  <ShieldCheck className="h-4 w-4 text-[#0F766E] dark:text-[#14B8A6] shrink-0" />
                   <span className="font-semibold">تحديث الذاكرة المؤقتة للمتصفح إذا واجهت بطئاً أو عدم تحديث في البيانات</span>
                 </div>
                 <button
@@ -1029,7 +1029,7 @@ export default function TechnicalSupportModal({
                     clearClientCache();
                     setStatusMsg('تم تحديث الذاكرة المؤقتة للمتصفح بنجاح.');
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 font-bold hover:border-[#2563EB] dark:border-slate-700 dark:bg-[#081428] transition"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 font-bold hover:border-[#0F766E] dark:border-slate-700 dark:bg-[#081428] transition"
                 >
                   <Trash2 className="h-3.5 w-3.5 text-rose-500" />
                   <span>تحديث الكاش</span>
@@ -1046,7 +1046,7 @@ export default function TechnicalSupportModal({
                 return (
                   <div
                     key={item.q}
-                    className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs dark:border-slate-800 dark:bg-[#0D1E3A]"
+                    className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs dark:border-slate-800 dark:bg-[#0F1319]"
                   >
                     <button
                       type="button"
@@ -1054,7 +1054,7 @@ export default function TechnicalSupportModal({
                       className="flex w-full items-center justify-between gap-3 px-5 py-4 text-right text-xs sm:text-sm font-extrabold"
                     >
                       <span>{item.q}</span>
-                      <ChevronDown className={`h-4 w-4 shrink-0 text-[#2563EB] dark:text-sky-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+                      <ChevronDown className={`h-4 w-4 shrink-0 text-[#0F766E] dark:text-[#14B8A6] transition-transform ${open ? 'rotate-180' : ''}`} />
                     </button>
                     {open && (
                       <div className="border-t border-slate-100 px-5 py-3.5 text-xs sm:text-[13px] leading-relaxed text-slate-600 dark:border-slate-800 dark:text-slate-300">

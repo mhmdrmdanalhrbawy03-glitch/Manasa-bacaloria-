@@ -109,7 +109,7 @@ export default function GlobalSearchModal({
 
           {results.courses?.length > 0 && (
             <div>
-              <h4 className="mb-2 flex items-center gap-2 text-xs font-bold text-blue-700 dark:text-blue-400">
+              <h4 className="mb-2 flex items-center gap-2 text-xs font-bold text-[#0A534D] dark:text-[#14B8A6]">
                 <GraduationCap className="h-4 w-4" />
                 <span>المواد التعليمية</span>
               </h4>
