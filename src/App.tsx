@@ -712,8 +712,19 @@ export default function App() {
           if (!cloudCfg?.subjects?.length && cachedEdu.subjects.length > 0) {
             syncSubjectsToFirestore(cachedEdu.subjects, user.uid).catch(() => {});
           }
-          const cloudCourseIds = new Set(cloudCourses.map((c: any) => c.id));
-          for (const c of cachedEdu.courses.filter((c: any) => c?.id && !cloudCourseIds.has(c.id)).slice(0, 10)) {
+          const countLessons = (course: any) =>
+            (Array.isArray(course?.units) ? course.units : []).reduce(
+              (sum: number, u: any) => sum + (Array.isArray(u?.lessons) ? u.lessons.length : 0),
+              0
+            );
+          const cloudCoursesById = new Map(cloudCourses.map((c: any) => [c.id, c]));
+          for (const c of cachedEdu.courses
+            .filter((c: any) => {
+              if (!c?.id) return false;
+              const cloudCopy = cloudCoursesById.get(c.id);
+              return !cloudCopy || countLessons(c) > countLessons(cloudCopy);
+            })
+            .slice(0, 20)) {
             syncCourseToFirestore(c).catch(() => {});
           }
           const cloudExamIds = new Set(cloudExams.map((ex: any) => ex.id));

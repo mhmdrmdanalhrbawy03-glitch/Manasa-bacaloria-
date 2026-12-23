@@ -635,12 +635,16 @@ function compactCourseUnitsForCloud(units: any[]): any[] {
         id: String(l?.id || `lesson_${Date.now()}`),
         title: String(l?.title || 'درس').slice(0, 140),
         durationMin: Math.max(1, Number(l?.durationMin) || 15),
+        duration: String(l?.duration || '').slice(0, 60),
+        type: String(l?.type || 'video').slice(0, 32),
+        isFreePreview: Boolean(l?.isFreePreview),
         videoUrl: String(l?.videoUrl || '').slice(0, 1500),
         thumbnailUrl: String(l?.thumbnailUrl || '').length <= 110000 ? String(l?.thumbnailUrl || '') : '',
         images: Array.isArray(l?.images)
           ? l.images.filter((img: any) => typeof img === 'string' && img.length <= 75000).slice(0, 8)
           : [],
-        summary: String(l?.summary || '').slice(0, 2500),
+        summary: String(l?.summary || l?.content || '').slice(0, 2500),
+        content: String(l?.content || l?.summary || '').slice(0, 2500),
         flashcards: Array.isArray(l?.flashcards) ? l.flashcards.slice(0, 20) : [],
         attachments: Array.isArray(l?.attachments) ? l.attachments.slice(0, 10) : [],
         archived: Boolean(l?.archived),
@@ -840,7 +844,38 @@ export function mergeCourseRecord<T extends Partial<Course>>(
     }
   }
 
-  const chosenUnits = primaryUnits.length > 0 ? primaryUnits : secondaryUnits;
+  const preserveUnion = !options?.preferIncoming;
+  const chosenUnits = (() => {
+    if (!preserveUnion) {
+      return primaryUnits.length > 0 ? primaryUnits : secondaryUnits;
+    }
+    const mergedUnitList: any[] = [];
+    const seenUnitIds = new Set<string>();
+    for (const u of primaryUnits) {
+      const uid = String(u?.id || '');
+      if (uid) seenUnitIds.add(uid);
+      const secUnit = uid ? secUnitById.get(uid) : undefined;
+      const primLessons = Array.isArray(u?.lessons) ? u.lessons : [];
+      const secLessons = Array.isArray(secUnit?.lessons) ? secUnit.lessons : [];
+      const seenLessonIds = new Set(primLessons.map((l: any) => String(l?.id || '')).filter(Boolean));
+      const extraLessons = secLessons.filter((l: any) => {
+        const lid = String(l?.id || '');
+        return lid && !seenLessonIds.has(lid);
+      });
+      mergedUnitList.push({
+        ...u,
+        lessons: [...primLessons, ...extraLessons],
+      });
+    }
+    for (const su of secondaryUnits) {
+      const suid = String(su?.id || '');
+      if (!suid || !seenUnitIds.has(suid)) {
+        mergedUnitList.push(su);
+      }
+    }
+    return mergedUnitList.length > 0 ? mergedUnitList : secondaryUnits;
+  })();
+
   const mergedUnits = chosenUnits.map((u: any) => {
     const secUnit = secUnitById.get(String(u?.id || ''));
     const lessons = Array.isArray(u?.lessons) ? u.lessons : Array.isArray(secUnit?.lessons) ? secUnit.lessons : [];
@@ -867,6 +902,8 @@ export function mergeCourseRecord<T extends Partial<Course>>(
           thumbnailUrl: lThumb,
           images: lImgs,
           attachments: lAtts,
+          summary: String(l?.summary || l?.content || secL?.summary || secL?.content || ''),
+          content: String(l?.content || l?.summary || secL?.content || secL?.summary || ''),
         };
       }),
     };

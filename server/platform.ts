@@ -1925,6 +1925,39 @@ router.post('/education/subjects', requireStaff, (req: AuthenticatedRequest, res
   res.status(201).json({ subject, subjects: db.subjects });
 });
 
+router.patch('/education/subjects/:id', requireStaff, (req: AuthenticatedRequest, res) => {
+  const db = getDB();
+  db.subjects = Array.isArray(db.subjects) ? db.subjects : [];
+  const target = db.subjects.find((s) => s.id === req.params.id);
+  if (!target) {
+    res.status(404).json({ error: 'المادة غير موجودة.' });
+    return;
+  }
+  const { name, stage, grade, bacTrack, description, accentColor } = req.body || {};
+  if (name !== undefined) {
+    const cleanName = String(name || '').trim().normalize('NFC').slice(0, 80);
+    if (cleanName.length < 2) {
+      res.status(400).json({ error: 'اسم المادة الدراسية مطلوب (حرفان فأكثر).' });
+      return;
+    }
+    const conflict = db.subjects.find(
+      (s) => s.id !== target.id && String(s.name || '').toLowerCase() === cleanName.toLowerCase()
+    );
+    if (conflict) {
+      res.status(409).json({ error: 'يوجد نوع/مادة أخرى بنفس الاسم.' });
+      return;
+    }
+    target.name = cleanName;
+  }
+  if (stage !== undefined) target.stage = String(stage || 'الكل').trim().slice(0, 64);
+  if (grade !== undefined) target.grade = String(grade || 'جميع الصفوف').trim().slice(0, 64);
+  if (bacTrack !== undefined) target.bacTrack = String(bacTrack || 'جميع المسالك').trim().slice(0, 64);
+  if (description !== undefined) target.description = String(description || '').trim().slice(0, 400);
+  if (accentColor !== undefined) target.accentColor = String(accentColor || '#0F766E').trim().slice(0, 24);
+  saveDB(db);
+  res.json({ subject: target, subjects: db.subjects });
+});
+
 router.delete('/education/subjects/:id', requireStaff, (req: AuthenticatedRequest, res) => {
   const db = getDB();
   db.subjects = Array.isArray(db.subjects) ? db.subjects : [];
@@ -4798,7 +4831,12 @@ router.post('/admin/bootstrap-sync', requireStaff, (req: AuthenticatedRequest, r
       const existing = mapById.get(c.id);
       const incomingTime = new Date(c.updatedAt || c.createdAt || 0).getTime();
       const existingTime = existing ? new Date(existing.updatedAt || existing.createdAt || 0).getTime() : -1;
-      if (!existing || incomingTime >= existingTime) {
+      const countLessonTotal = (courseObj: any) =>
+        (Array.isArray(courseObj?.units) ? courseObj.units : []).reduce(
+          (acc: number, u: any) => acc + (Array.isArray(u?.lessons) ? u.lessons.length : 0),
+          0
+        );
+      if (!existing || incomingTime >= existingTime || countLessonTotal(c) > countLessonTotal(existing)) {
         const incomingThumb = c.thumbnailUrl ? validateSafeThumbnailUrl(c.thumbnailUrl) || '' : '';
         const resolvedCourseThumb = incomingThumb || (existing?.thumbnailUrl ? String(existing.thumbnailUrl) : '');
         const resolvedDescription = String(c.description || '').trim()
@@ -4834,6 +4872,36 @@ router.post('/admin/bootstrap-sync', requireStaff, (req: AuthenticatedRequest, r
             };
           }),
         }));
+        const mergedUnitMap = new Map<string, any>();
+        for (const eu of Array.isArray(existing?.units) ? existing.units : []) {
+          const uid = String(eu?.id || '');
+          if (uid) mergedUnitMap.set(uid, { ...eu, lessons: Array.isArray(eu?.lessons) ? [...eu.lessons] : [] });
+        }
+        const finalUnits: any[] = [];
+        const seenFinalUnits = new Set<string>();
+        for (const cu of cleanUnits) {
+          const uid = String(cu?.id || '');
+          if (uid) seenFinalUnits.add(uid);
+          const prevUnit = uid ? mergedUnitMap.get(uid) : null;
+          if (!prevUnit) {
+            finalUnits.push(cu);
+          } else {
+            const incomingIds = new Set(cu.lessons.map((l: any) => String(l?.id || '')).filter(Boolean));
+            const preservedLessons = prevUnit.lessons.filter((l: any) => {
+              const lid = String(l?.id || '');
+              return lid && !incomingIds.has(lid);
+            });
+            finalUnits.push({
+              ...cu,
+              lessons: [...cu.lessons, ...preservedLessons],
+            });
+          }
+        }
+        for (const [uid, prevUnit] of mergedUnitMap.entries()) {
+          if (!seenFinalUnits.has(uid)) {
+            finalUnits.push(prevUnit);
+          }
+        }
         const hydratedCourse = {
           id: String(c.id).slice(0, 128),
           title: String(c.title).trim().slice(0, 150),
@@ -4856,7 +4924,7 @@ router.post('/admin/bootstrap-sync', requireStaff, (req: AuthenticatedRequest, r
           enrolledUids: Array.isArray(c.enrolledUids) ? c.enrolledUids.slice(0, 200) : [req.user!.uid],
           ratingAvg: Number(c.ratingAvg || 5),
           ratingCount: Number(c.ratingCount || 0),
-          units: cleanUnits,
+          units: finalUnits,
           ...(typeof existing?.orderIndex === 'number' && Number.isFinite(existing.orderIndex)
             ? { orderIndex: existing.orderIndex }
             : typeof c.orderIndex === 'number' && Number.isFinite(c.orderIndex) && c.orderIndex >= 0

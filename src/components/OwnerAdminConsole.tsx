@@ -7,15 +7,23 @@ import {
   Bot,
   Check,
   CheckCircle2,
+  CloudUpload,
   Crown,
   Database,
   Download,
   Edit3,
+  Eye,
+  EyeOff,
   FileSpreadsheet,
+  Film,
   Flag,
+  FolderKanban,
+  GraduationCap,
   Info,
   KeyRound,
+  Layers,
   LayoutGrid,
+  Lock,
   Megaphone,
   Pin,
   Plus,
@@ -27,6 +35,7 @@ import {
   Sliders,
   Sparkles,
   Trash2,
+  Unlock,
   Upload,
   UserPlus,
   Users,
@@ -47,6 +56,7 @@ import {
   fetchCoursesFromFirestore,
   fetchExamsFromFirestore,
   fetchFilesFromFirestore,
+  fetchPlatformConfigFromFirestore,
   fetchPostsFromFirestore,
   fetchReportsFromFirestore,
   fetchRolesFromFirestore,
@@ -61,22 +71,29 @@ import {
   syncFileToFirestore,
   syncPlatformConfigToFirestore,
   syncRoleToFirestore,
+  syncSubjectsToFirestore,
   syncUserProfileToFirestore,
   updateUserRoleInFirestore,
   upsertRoleGrantToFirestore,
   writeAdminUsersSnapshot,
   writeConfigSnapshot,
+  writeEduSnapshot,
 } from '../lib/firestoreSync';
-import type {
-  BannerAudience,
-  BannerTargetSection,
-  BannerVariant,
-  MainSectionKey,
-  NotificationPriority,
-  PlatformBanner,
-  PlatformConfig,
-  RolePermissions,
-  UserProfile,
+import {
+  CourseCurriculumStudioDrawer,
+  CreateCourseStudioModal,
+} from './TeacherCourseStudio';
+import {
+  BAC_TRACKS,
+  type BannerAudience,
+  type BannerTargetSection,
+  type BannerVariant,
+  type MainSectionKey,
+  type NotificationPriority,
+  type PlatformBanner,
+  type PlatformConfig,
+  type RolePermissions,
+  type UserProfile,
 } from '../types';
 
 interface Props {
@@ -92,6 +109,7 @@ interface Props {
 
 type AdminTab =
   | 'kpis'
+  | 'courses'
   | 'users'
   | 'roles'
   | 'banners'
@@ -146,7 +164,7 @@ const VARIANT_META: Record<
 > = {
   info: {
     label: 'إخباري',
-    toneClass: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800/60',
+    toneClass: 'bg-teal-50 text-teal-800 border-teal-200 dark:bg-teal-950/40 dark:text-teal-300 dark:border-teal-800/60',
     Icon: Info,
   },
   success: {
@@ -225,6 +243,28 @@ export default function OwnerAdminConsole({
   });
   const [modFilter, setModFilter] = useState<'all' | 'posts' | 'courses' | 'exams' | 'files'>('all');
   const [modSearch, setModSearch] = useState('');
+
+  // Courses, Lessons & Subject Types Studio (Control Panel)
+  const [eduCourses, setEduCourses] = useState<any[]>([]);
+  const [eduSubjects, setEduSubjects] = useState<any[]>([]);
+  const [eduExams, setEduExams] = useState<any[]>([]);
+  const [fsCoursesMap, setFsCoursesMap] = useState<Map<string, any>>(new Map());
+  const [coursesSubTab, setCoursesSubTab] = useState<'courses' | 'subjects'>('courses');
+  const [courseSearch, setCourseSearch] = useState('');
+  const [courseSubjectFilter, setCourseSubjectFilter] = useState('all');
+  const [coursePricingFilter, setCoursePricingFilter] = useState<'all' | 'free' | 'paid'>('all');
+  const [courseVisibilityFilter, setCourseVisibilityFilter] = useState<'all' | 'public' | 'private'>('all');
+  const [showCreateCourseModal, setShowCreateCourseModal] = useState(false);
+  const [studioCourse, setStudioCourse] = useState<any | null>(null);
+  const [syncingCoursesCloud, setSyncingCoursesCloud] = useState(false);
+  const [busyCourseId, setBusyCourseId] = useState<string | null>(null);
+  const [newSubjectName, setNewSubjectName] = useState('');
+  const [newSubjectTrack, setNewSubjectTrack] = useState('جميع المسالك');
+  const [newSubjectDesc, setNewSubjectDesc] = useState('');
+  const [newSubjectColor, setNewSubjectColor] = useState('#0F766E');
+  const [savingSubject, setSavingSubject] = useState(false);
+  const [editingSubjectId, setEditingSubjectId] = useState<string | null>(null);
+  const [editingSubjectDraft, setEditingSubjectDraft] = useState({ name: '', bacTrack: 'جميع المسالك', description: '', accentColor: '#0F766E' });
 
   // Secondary PIN & Email Password for sensitive OWNER actions
   const [ownerPinInput, setOwnerPinInput] = useState('');
@@ -392,6 +432,8 @@ export default function OwnerAdminConsole({
         data,
         queue,
         apiBanners,
+        eduOverview,
+        fsCfg,
         fsUsers,
         fsRoles,
         fsGrants,
@@ -412,6 +454,8 @@ export default function OwnerAdminConsole({
           files: [],
         })),
         apiFetch<{ banners: PlatformBanner[] }>('/api/platform/admin/banners').catch(() => ({ banners: [] })),
+        apiFetch<any>('/api/platform/education/overview').catch(() => ({ courses: [], subjects: [] })),
+        fetchPlatformConfigFromFirestore().catch(() => null),
         canUseFs ? fetchAllUsersFromFirestore().catch(() => []) : Promise.resolve([]),
         canUseFs ? fetchRolesFromFirestore().catch(() => []) : Promise.resolve([]),
         canUseFs ? fetchAllRoleGrantsFromFirestore().catch(() => []) : Promise.resolve([]),
@@ -424,6 +468,36 @@ export default function OwnerAdminConsole({
         canUseFs ? fetchAuditLogsFromFirestore().catch(() => []) : Promise.resolve([]),
         canUseFs ? fetchBannersFromFirestore(true).catch(() => []) : Promise.resolve([]),
       ]);
+
+      // Track live Firestore course copies so the owner can see exact server vs cloud counts
+      const nextFsMap = new Map<string, any>();
+      for (const fc of fsCourses || []) {
+        if (fc?.id) nextFsMap.set(fc.id, fc);
+      }
+      setFsCoursesMap(nextFsMap);
+
+      const apiCoursesList = Array.isArray(eduOverview?.courses) ? eduOverview.courses : [];
+      const apiSubjectsList = Array.isArray(eduOverview?.subjects) ? eduOverview.subjects : [];
+      const fsSubjectsList = Array.isArray(fsCfg?.subjects) ? fsCfg!.subjects : [];
+      const subjectMap = new Map<string, any>();
+      for (const s of [...fsSubjectsList, ...apiSubjectsList]) {
+        if (!s?.name) continue;
+        const key = String(s.name).trim().toLowerCase();
+        if (!subjectMap.has(key)) subjectMap.set(key, s);
+      }
+      const mergedSubjectsList = Array.from(subjectMap.values());
+      setEduSubjects(mergedSubjectsList);
+      setEduExams(fsExams.length ? fsExams : queue.exams || []);
+
+      // Keep server courses authoritative in the Control Panel so the owner sees every local video lesson ready to sync
+      const serverCourseMap = new Map<string, any>();
+      for (const c of apiCoursesList) {
+        if (c?.id) serverCourseMap.set(c.id, c);
+      }
+      for (const fc of fsCourses || []) {
+        if (fc?.id && !serverCourseMap.has(fc.id)) serverCourseMap.set(fc.id, fc);
+      }
+      setEduCourses(Array.from(serverCourseMap.values()));
 
       const mergedUsers = mergeUserDirectory([data.users || [], fsUsers, cachedSnap.users]);
       const roleMap = new Map<string, any>();
@@ -533,8 +607,19 @@ export default function OwnerAdminConsole({
           for (const r of (data.roles || []).filter((r: any) => r?.id && r.tier >= 2 && !fsRoleIds.has(r.id))) {
             syncRoleToFirestore(r).catch(() => {});
           }
-          const fsCourseIds = new Set(fsCourses.map((c) => c.id));
-          for (const c of (queue.courses || []).filter((c: any) => c?.id && !fsCourseIds.has(c.id)).slice(0, 15)) {
+          const countCourseLessonsLocal = (c: any) =>
+            (Array.isArray(c?.units) ? c.units : []).reduce(
+              (acc: number, u: any) => acc + (Array.isArray(u?.lessons) ? u.lessons.length : 0),
+              0
+            );
+          const fsCoursesById = new Map(fsCourses.map((c) => [c.id, c]));
+          for (const c of apiCoursesList
+            .filter((c: any) => {
+              if (!c?.id) return false;
+              const cloudCopy = fsCoursesById.get(c.id);
+              return !cloudCopy || countCourseLessonsLocal(c) > countCourseLessonsLocal(cloudCopy);
+            })
+            .slice(0, 20)) {
             syncCourseToFirestore(c).catch(() => {});
           }
           const fsExamIds = new Set(fsExams.map((ex) => ex.id));
@@ -1089,6 +1174,13 @@ export default function OwnerAdminConsole({
     badge?: number;
   }> = [
     { id: 'kpis', label: 'المؤشرات والتقارير', icon: Activity, show: true },
+    {
+      id: 'courses',
+      label: 'الكورسات والأنواع',
+      icon: GraduationCap,
+      show: permissions.canManageCourses || isOwner,
+      badge: eduCourses.length,
+    },
     { id: 'users', label: 'المستخدمون والمشرفون', icon: Users, show: permissions.canManageUsers || permissions.canAddModerators || isOwner },
     { id: 'roles', label: 'الدرجات الـ10 والأدوار', icon: Shield, show: true },
     {
@@ -1124,28 +1216,341 @@ export default function OwnerAdminConsole({
     (f) => !modQueryLower || `${f.title || ''} ${f.category || ''} ${f.authorName || ''}`.toLowerCase().includes(modQueryLower)
   );
 
-  // Reusable clean design classes
+  // Course & Subject helper functions
+  const countLessonsOf = (course: any): number =>
+    (Array.isArray(course?.units) ? course.units : []).reduce(
+      (sum: number, u: any) => sum + (Array.isArray(u?.lessons) ? u.lessons.length : 0),
+      0
+    );
+
+  const allSubjectNames = Array.from(
+    new Set([
+      ...eduSubjects.map((s) => String(s?.name || '').trim()).filter(Boolean),
+      ...eduCourses.map((c) => String(c?.subject || '').trim()).filter(Boolean),
+    ])
+  );
+
+  const totalServerLessons = eduCourses.reduce((sum, c) => sum + countLessonsOf(c), 0);
+  const totalCloudLessons = Array.from(fsCoursesMap.values()).reduce((sum, c) => sum + countLessonsOf(c), 0);
+  const coursesOutOfSync = eduCourses.filter((c) => {
+    const cloud = fsCoursesMap.get(c.id);
+    return !cloud || countLessonsOf(c) !== countLessonsOf(cloud);
+  });
+
+  const filteredAdminCourses = eduCourses.filter((c) => {
+    const q = courseSearch.trim().toLowerCase();
+    if (q) {
+      const hay = `${c.title || ''} ${c.subject || ''} ${c.bacTrack || ''} ${c.stage || ''} ${c.authorName || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    if (courseSubjectFilter !== 'all' && String(c.subject || c.stage || '').trim() !== courseSubjectFilter) return false;
+    if (coursePricingFilter === 'free' && c.isPaid) return false;
+    if (coursePricingFilter === 'paid' && !c.isPaid) return false;
+    if (courseVisibilityFilter === 'public' && c.visibility === 'private') return false;
+    if (courseVisibilityFilter === 'private' && c.visibility !== 'private') return false;
+    return true;
+  });
+
+  const syncSingleCourseCloud = async (course: any) => {
+    if (!hasVerifiedFirebaseAuth()) {
+      setError('يجب تسجيل الدخول بحساب Firebase للمالك أو المشرف أولاً لمزامنة السحابة.');
+      return;
+    }
+    setBusyCourseId(course.id);
+    setError('');
+    try {
+      await syncCourseToFirestore(course);
+      setFsCoursesMap((prev) => {
+        const next = new Map(prev);
+        next.set(course.id, course);
+        return next;
+      });
+      setNotice(`تمت مزامنة «${course.title}» (${countLessonsOf(course)} درس) إلى Firestore بنجاح.`);
+    } catch (e: any) {
+      setError(e?.message || 'تعذر رفع الكورس إلى Firestore.');
+    } finally {
+      setBusyCourseId(null);
+    }
+  };
+
+  const syncAllCoursesToCloud = async () => {
+    if (!hasVerifiedFirebaseAuth()) {
+      setError('يجب تسجيل الدخول بحساب Firebase المعتمد أولاً لمزامنة جميع الكورسات للسحابة.');
+      return;
+    }
+    setSyncingCoursesCloud(true);
+    setError('');
+    setNotice('');
+    try {
+      let syncedCourses = 0;
+      let syncedLessons = 0;
+      const nextMap = new Map(fsCoursesMap);
+      for (const c of eduCourses) {
+        await syncCourseToFirestore(c);
+        nextMap.set(c.id, c);
+        syncedCourses += 1;
+        syncedLessons += countLessonsOf(c);
+      }
+      if (eduSubjects.length > 0 && user?.uid) {
+        await syncSubjectsToFirestore(eduSubjects, user.uid);
+      }
+      setFsCoursesMap(nextMap);
+      writeEduSnapshot(eduSubjects, eduCourses);
+      setNotice(`تمت مزامنة ${syncedCourses} كورسات (${syncedLessons} درس وفيديو) والأنواع إلى Firestore بنجاح — ستظهر فوراً على الموقع المنشور.`);
+    } catch (e: any) {
+      setError(e?.message || 'حدث خطأ أثناء مزامنة الكورسات إلى Firestore.');
+    } finally {
+      setSyncingCoursesCloud(false);
+    }
+  };
+
+  const toggleCourseVisibility = async (course: any) => {
+    setBusyCourseId(course.id);
+    setError('');
+    const nextVis = course.visibility === 'private' ? 'public' : 'private';
+    try {
+      const res = await apiFetch<{ course: any }>(`/api/platform/education/courses/${course.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ visibility: nextVis }),
+      });
+      const updated = res.course || { ...course, visibility: nextVis };
+      setEduCourses((prev) => {
+        const next = prev.map((x) => (x.id === course.id ? updated : x));
+        writeEduSnapshot(eduSubjects, next);
+        return next;
+      });
+      if (hasVerifiedFirebaseAuth()) {
+        await syncCourseToFirestore(updated).catch(() => {});
+        setFsCoursesMap((prev) => {
+          const m = new Map(prev);
+          m.set(updated.id, updated);
+          return m;
+        });
+      }
+      setNotice(nextVis === 'public' ? `تم إظهار «${course.title}» للطلاب.` : `تم إخفاء «${course.title}» (مسودة خاصة).`);
+    } catch (e: any) {
+      setError(translateNetworkError(e));
+    } finally {
+      setBusyCourseId(null);
+    }
+  };
+
+  const toggleCoursePricing = async (course: any) => {
+    setBusyCourseId(course.id);
+    setError('');
+    const nextPaid = !course.isPaid;
+    const nextPrice = nextPaid ? Math.max(50, Number(course.price || 150)) : 0;
+    try {
+      const res = await apiFetch<{ course: any }>(`/api/platform/education/courses/${course.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isPaid: nextPaid, price: nextPrice }),
+      });
+      const updated = res.course || { ...course, isPaid: nextPaid, price: nextPrice };
+      setEduCourses((prev) => {
+        const next = prev.map((x) => (x.id === course.id ? updated : x));
+        writeEduSnapshot(eduSubjects, next);
+        return next;
+      });
+      if (hasVerifiedFirebaseAuth()) {
+        await syncCourseToFirestore(updated).catch(() => {});
+      }
+      setNotice(nextPaid ? `تحوّل «${course.title}» إلى كورس مدفوع (${nextPrice} ${updated.currency || 'ج.م'}).` : `تحوّل «${course.title}» إلى كورس مجاني للجميع.`);
+    } catch (e: any) {
+      setError(translateNetworkError(e));
+    } finally {
+      setBusyCourseId(null);
+    }
+  };
+
+  const handleDeleteAdminCourse = async (course: any) => {
+    setBusyCourseId(course.id);
+    setError('');
+    try {
+      await apiFetch(`/api/platform/education/courses/${course.id}`, { method: 'DELETE' });
+      if (hasVerifiedFirebaseAuth()) {
+        await deleteCourseFromFirestore(course.id).catch(() => {});
+      }
+      setEduCourses((prev) => {
+        const next = prev.filter((x) => x.id !== course.id);
+        writeEduSnapshot(eduSubjects, next);
+        return next;
+      });
+      setFsCoursesMap((prev) => {
+        const m = new Map(prev);
+        m.delete(course.id);
+        return m;
+      });
+      setNotice(`تم حذف الكورس «${course.title}» بنجاح.`);
+    } catch (e: any) {
+      setError(translateNetworkError(e));
+    } finally {
+      setBusyCourseId(null);
+    }
+  };
+
+  const handleCreateSubject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newSubjectName.trim().length < 2) {
+      setError('أدخل اسم النوع/المادة (حرفان على الأقل).');
+      return;
+    }
+    setSavingSubject(true);
+    setError('');
+    try {
+      const res = await apiFetch<{ subject: any; subjects: any[] }>('/api/platform/education/subjects', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: newSubjectName.trim(),
+          bacTrack: newSubjectTrack,
+          description: newSubjectDesc.trim(),
+          accentColor: newSubjectColor,
+        }),
+      });
+      const nextSubjects = Array.isArray(res.subjects) ? res.subjects : [...eduSubjects, res.subject];
+      setEduSubjects(nextSubjects);
+      writeEduSnapshot(nextSubjects, eduCourses);
+      if (hasVerifiedFirebaseAuth() && user?.uid) {
+        await syncSubjectsToFirestore(nextSubjects, user.uid).catch(() => {});
+      }
+      setNewSubjectName('');
+      setNewSubjectDesc('');
+      setNotice(`تمت إضافة النوع/المادة «${res.subject?.name || newSubjectName}» ومزامنتها.`);
+    } catch (err: any) {
+      setError(translateNetworkError(err));
+    } finally {
+      setSavingSubject(false);
+    }
+  };
+
+  const handleSaveSubjectEdit = async (subjectId: string) => {
+    if (editingSubjectDraft.name.trim().length < 2) {
+      setError('اسم النوع/المادة مطلوب.');
+      return;
+    }
+    setSavingSubject(true);
+    setError('');
+    try {
+      const res = await apiFetch<{ subject: any; subjects: any[] }>(`/api/platform/education/subjects/${subjectId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          name: editingSubjectDraft.name.trim(),
+          bacTrack: editingSubjectDraft.bacTrack,
+          description: editingSubjectDraft.description.trim(),
+          accentColor: editingSubjectDraft.accentColor,
+        }),
+      });
+      const nextSubjects = Array.isArray(res.subjects)
+        ? res.subjects
+        : eduSubjects.map((s) => (s.id === subjectId ? res.subject : s));
+      setEduSubjects(nextSubjects);
+      writeEduSnapshot(nextSubjects, eduCourses);
+      if (hasVerifiedFirebaseAuth() && user?.uid) {
+        await syncSubjectsToFirestore(nextSubjects, user.uid).catch(() => {});
+      }
+      setEditingSubjectId(null);
+      setNotice('تم تحديث النوع/المادة بنجاح.');
+    } catch (err: any) {
+      setError(translateNetworkError(err));
+    } finally {
+      setSavingSubject(false);
+    }
+  };
+
+  const handleDeleteSubject = async (subject: any) => {
+    setError('');
+    try {
+      const res = await apiFetch<{ subjects: any[] }>(`/api/platform/education/subjects/${subject.id}`, {
+        method: 'DELETE',
+      });
+      const nextSubjects = Array.isArray(res.subjects)
+        ? res.subjects
+        : eduSubjects.filter((s) => s.id !== subject.id);
+      setEduSubjects(nextSubjects);
+      writeEduSnapshot(nextSubjects, eduCourses);
+      if (hasVerifiedFirebaseAuth() && user?.uid) {
+        await syncSubjectsToFirestore(nextSubjects, user.uid).catch(() => {});
+      }
+      setNotice(`تم حذف النوع/المادة «${subject.name}».`);
+    } catch (err: any) {
+      setError(translateNetworkError(err));
+    }
+  };
+
+  const exportCoursesJson = () => {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      subjects: eduSubjects,
+      courses: eduCourses,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `manara-courses-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setNotice(`تم تصدير ${eduCourses.length} كورسات (${totalServerLessons} درس) كملف JSON.`);
+  };
+
+  const importCoursesJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setSyncingCoursesCloud(true);
+    setError('');
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const incomingCourses = Array.isArray(parsed?.courses) ? parsed.courses : Array.isArray(parsed) ? parsed : [];
+      const incomingSubjects = Array.isArray(parsed?.subjects) ? parsed.subjects : [];
+      if (incomingCourses.length === 0 && incomingSubjects.length === 0) {
+        throw new Error('ملف JSON لا يحتوي على كورسات أو أنواع صالحة.');
+      }
+      await apiFetch('/api/platform/admin/bootstrap-sync', {
+        method: 'POST',
+        body: JSON.stringify({ subjects: incomingSubjects, courses: incomingCourses }),
+      });
+      if (hasVerifiedFirebaseAuth()) {
+        for (const c of incomingCourses) {
+          if (c?.id) await syncCourseToFirestore(c).catch(() => {});
+        }
+        if (incomingSubjects.length > 0 && user?.uid) {
+          await syncSubjectsToFirestore(incomingSubjects, user.uid).catch(() => {});
+        }
+      }
+      await loadDashboard();
+      setNotice(`تم استيراد ومزامنة ${incomingCourses.length} كورس و${incomingSubjects.length} نوع/مادة بنجاح.`);
+    } catch (err: any) {
+      setError(err?.message || 'تعذر قراءة ملف JSON.');
+    } finally {
+      setSyncingCoursesCloud(false);
+    }
+  };
+
+  // Architectural Atelier design classes (Gallery Bone / Obsidian Cinema / Deep Teal / Champagne Brass)
   const cardSurface =
-    'rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#0C1830]';
+    'rounded-2xl border border-[#E2E2DC] dark:border-white/[0.08] bg-[#FAFAF8] dark:bg-[#0F1319]';
   const inputSurface =
-    'rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#071122] px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-blue-500 dark:focus:border-blue-400 transition-colors';
+    'rounded-xl border border-[#DCDCD5] dark:border-white/10 bg-white dark:bg-[#090B0E] px-3.5 py-2.5 text-sm text-[#0D1117] dark:text-[#F2F2ED] placeholder:text-[#7C828C] dark:placeholder:text-[#5F6672] focus:outline-none focus:border-[#0F766E] dark:focus:border-[#14B8A6] transition-colors';
   const primaryBtn =
-    'inline-flex items-center justify-center gap-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] px-4 py-2.5 text-xs font-bold text-white transition-colors disabled:opacity-50 whitespace-nowrap shrink-0';
+    'inline-flex items-center justify-center gap-2 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] dark:bg-[#14B8A6] dark:hover:bg-[#0D9488] px-4 py-2.5 text-xs font-bold text-white dark:text-[#04211D] transition-colors disabled:opacity-50 whitespace-nowrap shrink-0';
   const secondaryBtn =
-    'inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0C1830] hover:bg-slate-50 dark:hover:bg-white/5 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0';
+    'inline-flex items-center justify-center gap-2 rounded-xl border border-[#DCDCD5] dark:border-white/10 bg-white dark:bg-[#131820] hover:bg-[#EFEFEA] dark:hover:bg-white/[0.06] px-3.5 py-2 text-xs font-semibold text-[#1E242B] dark:text-[#E5E5DF] transition-colors disabled:opacity-50 whitespace-nowrap shrink-0';
+  const brassBtn =
+    'inline-flex items-center justify-center gap-2 rounded-xl bg-[#C89B3C] hover:bg-[#B28832] px-4 py-2.5 text-xs font-bold text-[#141006] transition-colors disabled:opacity-50 whitespace-nowrap shrink-0';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-0 sm:p-4 lg:p-6 backdrop-blur-sm">
-      <div className="flex h-full sm:h-[94vh] w-full max-w-[1380px] overflow-hidden sm:rounded-3xl border border-slate-200/60 dark:border-white/10 bg-[#F8FAFC] dark:bg-[#071122] text-slate-900 dark:text-slate-100 shadow-2xl">
-        {/* Royal Navy Executive Sidebar */}
-        <aside className="hidden lg:flex w-64 shrink-0 flex-col bg-[#08152B] text-slate-200 border-l border-white/10">
-          <div className="flex items-center gap-3 px-5 py-5 border-b border-white/10">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600/20 text-blue-400 border border-blue-400/30">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#06080B]/75 p-0 sm:p-4 lg:p-6 backdrop-blur-sm">
+      <div className="flex h-full sm:h-[94vh] w-full max-w-[1400px] overflow-hidden sm:rounded-[24px] border border-[#D8D8D0] dark:border-white/10 bg-[#F5F5F2] dark:bg-[#090B0E] text-[#11151B] dark:text-[#F2F2ED] shadow-2xl">
+        {/* Obsidian Cinema Executive Sidebar */}
+        <aside className="hidden lg:flex w-64 shrink-0 flex-col bg-[#090B0E] text-[#E5E5DF] border-l border-white/[0.08]">
+          <div className="flex items-center gap-3 px-5 py-5 border-b border-white/[0.08]">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0F766E]/20 text-[#14B8A6] border border-[#14B8A6]/30">
               <Crown className="h-5 w-5" />
             </div>
             <div className="min-w-0">
-              <div className="text-sm font-bold text-white truncate">لوحة الإدارة المركزية</div>
-              <div className="text-[11px] text-slate-400 truncate">{user?.roleName || 'إدارة المنصة'}</div>
+              <div className="font-display text-sm font-bold text-[#F5F5F2] truncate">مركز التحكم</div>
+              <div className="text-[11px] text-[#8E96A3] truncate">{user?.roleName || 'إدارة المنارة'}</div>
             </div>
           </div>
 
@@ -1160,8 +1565,8 @@ export default function OwnerAdminConsole({
                   onClick={() => setTab(item.id)}
                   className={`w-full flex items-center justify-between gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-semibold transition-colors text-right ${
                     active
-                      ? 'bg-[#2563EB] text-white'
-                      : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                      ? 'bg-[#0F766E] text-white border border-[#14B8A6]/35'
+                      : 'text-[#B5BCC7] hover:bg-white/[0.05] hover:text-white border border-transparent'
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
@@ -1169,7 +1574,11 @@ export default function OwnerAdminConsole({
                     <span className="truncate">{item.label}</span>
                   </span>
                   {typeof item.badge === 'number' && item.badge > 0 && (
-                    <span className={`font-mono text-[11px] tabular-nums ${active ? 'text-blue-100' : 'text-slate-400'}`}>
+                    <span
+                      className={`font-mono text-[11px] tabular-nums ${
+                        active ? 'text-[#CCFBF1]' : 'text-[#8E96A3]'
+                      }`}
+                    >
                       {item.badge}
                     </span>
                   )}
@@ -1178,29 +1587,45 @@ export default function OwnerAdminConsole({
             })}
           </nav>
 
-          <div className="p-4 border-t border-white/10 text-[11px] text-slate-400 space-y-1">
-            <div className="font-semibold text-slate-200 truncate">{user?.displayName}</div>
-            <div className="font-code-ltr truncate text-slate-400">{user?.aiId}</div>
+          <div className="p-4 border-t border-white/[0.08] space-y-2">
+            {coursesOutOfSync.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTab('courses');
+                  void syncAllCoursesToCloud();
+                }}
+                disabled={syncingCoursesCloud}
+                className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#C89B3C]/15 border border-[#C89B3C]/40 px-3 py-2 text-[11px] font-bold text-[#E7C677] hover:bg-[#C89B3C]/25 transition-colors disabled:opacity-50"
+              >
+                <CloudUpload className="h-3.5 w-3.5" />
+                <span>مزامنة {coursesOutOfSync.length} كورسات للسحابة</span>
+              </button>
+            )}
+            <div className="text-[11px] text-[#8E96A3] space-y-0.5 pt-1">
+              <div className="font-semibold text-[#E5E5DF] truncate">{user?.displayName}</div>
+              <div className="font-code-ltr truncate text-[#7A828F]">{user?.aiId}</div>
+            </div>
           </div>
         </aside>
 
-        {/* Right Main Column */}
+        {/* Main Column */}
         <div className="flex flex-1 flex-col min-w-0 min-h-0">
-          {/* Clean Top Executive Header */}
-          <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#0B162C] px-5 py-3.5 shrink-0">
+          {/* Architectural Top Header */}
+          <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E2E2DC] dark:border-white/[0.08] bg-[#FAFAF8] dark:bg-[#0D1016] px-5 py-3.5 shrink-0">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="flex h-9 w-9 lg:hidden items-center justify-center rounded-xl bg-[#08152B] text-blue-400">
+              <div className="flex h-9 w-9 lg:hidden items-center justify-center rounded-xl bg-[#090B0E] text-[#14B8A6]">
                 <Crown className="h-4 w-4" />
               </div>
               <div className="min-w-0">
-                <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                  <span>مركز الإدارة</span>
+                <div className="flex items-center gap-2 text-xs text-[#6B7280] dark:text-[#8E96A3]">
+                  <span>أكاديمية المنارة</span>
                   <span aria-hidden="true">/</span>
-                  <span className="font-semibold text-blue-600 dark:text-blue-400 truncate">
+                  <span className="font-semibold text-[#0F766E] dark:text-[#14B8A6] truncate">
                     {activeNavMeta?.label}
                   </span>
                 </div>
-                <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white truncate">
+                <h2 className="font-display text-base sm:text-lg font-bold text-[#11151B] dark:text-[#F5F5F2] truncate">
                   {activeNavMeta?.label}
                 </h2>
               </div>
@@ -1213,7 +1638,7 @@ export default function OwnerAdminConsole({
                   value={ownerPinInput}
                   onChange={(e) => setOwnerPinInput(e.target.value)}
                   placeholder="PIN المالك"
-                  className="w-32 sm:w-40 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#071122] px-3 py-2 text-xs text-slate-900 dark:text-slate-100"
+                  className="w-32 sm:w-40 rounded-xl border border-[#DCDCD5] dark:border-white/10 bg-white dark:bg-[#090B0E] px-3 py-2 text-xs text-[#11151B] dark:text-[#F5F5F2]"
                 />
               )}
               <button type="button" onClick={loadDashboard} disabled={loading} className={secondaryBtn}>
@@ -1221,13 +1646,13 @@ export default function OwnerAdminConsole({
                 <span className="hidden sm:inline">تحديث</span>
               </button>
               <button type="button" onClick={exportUsersCsv} className={`${secondaryBtn} hidden sm:inline-flex`}>
-                <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                <FileSpreadsheet className="h-3.5 w-3.5 text-[#0F766E] dark:text-[#14B8A6]" />
                 <span>تصدير CSV</span>
               </button>
               <button
                 type="button"
                 onClick={onClose}
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors"
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#DCDCD5] dark:border-white/10 text-[#3B424D] dark:text-[#C4CBD6] hover:bg-[#EFEFEA] dark:hover:bg-white/[0.08] transition-colors"
                 aria-label="إغلاق لوحة الإدارة"
               >
                 <X className="h-4 w-4" />
@@ -1236,7 +1661,7 @@ export default function OwnerAdminConsole({
           </header>
 
           {/* Mobile/Tablet Tab Rail */}
-          <div className="flex lg:hidden items-center gap-1.5 overflow-x-auto border-b border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#0B162C] px-4 py-2.5 shrink-0">
+          <div className="flex lg:hidden items-center gap-1.5 overflow-x-auto border-b border-[#E2E2DC] dark:border-white/[0.08] bg-[#FAFAF8] dark:bg-[#0D1016] px-4 py-2.5 shrink-0">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = tab === item.id;
@@ -1247,8 +1672,8 @@ export default function OwnerAdminConsole({
                   onClick={() => setTab(item.id)}
                   className={`flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                     active
-                      ? 'bg-[#2563EB] text-white'
-                      : 'text-slate-600 dark:text-slate-300 bg-slate-100/70 dark:bg-white/5 hover:bg-slate-200/70 dark:hover:bg-white/10'
+                      ? 'bg-[#0F766E] text-white'
+                      : 'text-[#3B424D] dark:text-[#B5BCC7] bg-[#EFEFEA] dark:bg-white/[0.05] hover:bg-[#E5E5DD] dark:hover:bg-white/10'
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5 shrink-0" />
@@ -1270,7 +1695,7 @@ export default function OwnerAdminConsole({
             )}
 
             {notice && (
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/50 px-4 py-3 text-xs sm:text-sm text-emerald-800 dark:text-emerald-200">
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-[#0F766E]/30 dark:border-[#14B8A6]/35 bg-[#0F766E]/8 dark:bg-[#14B8A6]/12 px-4 py-3 text-xs sm:text-sm text-[#0A534D] dark:text-[#99F6E4]">
                 <span>{notice}</span>
                 <button type="button" onClick={() => setNotice('')} className="text-xs font-semibold underline shrink-0">
                   إخفاء
@@ -1283,7 +1708,7 @@ export default function OwnerAdminConsole({
                 {[0, 1, 2, 3].map((i) => (
                   <div
                     key={i}
-                    className="h-24 animate-pulse rounded-2xl border border-slate-200/70 dark:border-white/10 bg-white dark:bg-[#0C1830]"
+                    className="h-24 animate-pulse rounded-2xl border border-[#E2E2DC] dark:border-white/[0.08] bg-[#FAFAF8] dark:bg-[#0F1319]"
                   />
                 ))}
               </div>
@@ -1294,14 +1719,14 @@ export default function OwnerAdminConsole({
               <div className="space-y-6">
                 <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
                   {[
-                    { label: 'إجمالي المستخدمين', value: metrics.totalUsers ?? 0, icon: Users, color: 'text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/50' },
+                    { label: 'إجمالي المستخدمين', value: metrics.totalUsers ?? 0, icon: Users, color: 'text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-950/40' },
                     { label: 'الكورسات المنشورة', value: metrics.coursesCount ?? 0, icon: BookOpen, color: 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/50' },
                     { label: 'الامتحانات المتاحة', value: metrics.examsCount ?? 0, icon: CheckCircle2, color: 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50' },
                     { label: 'محادثات الدعم المفتوحة', value: metrics.openSupportCount ?? 0, icon: Megaphone, color: 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/50' },
                     { label: 'الحسابات النشطة', value: metrics.activeUsers ?? 0, icon: Activity, color: 'text-sky-600 dark:text-sky-400 bg-sky-50 dark:bg-sky-950/50' },
                     { label: 'المعلمون المعتمدون', value: metrics.teachersCount ?? 0, icon: Shield, color: 'text-violet-600 dark:text-violet-400 bg-violet-50 dark:bg-violet-950/50' },
                     { label: 'الملفات المرفوعة', value: metrics.filesCount ?? 0, icon: Database, color: 'text-cyan-600 dark:text-cyan-400 bg-cyan-50 dark:bg-cyan-950/50' },
-                    { label: 'البانرات النشطة الآن', value: bannersList.filter((b) => b.isActive).length, icon: Sparkles, color: 'text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/50' },
+                    { label: 'البانرات النشطة الآن', value: bannersList.filter((b) => b.isActive).length, icon: Sparkles, color: 'text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-950/40' },
                   ].map((kpi) => {
                     const KIcon = kpi.icon;
                     return (
@@ -1374,7 +1799,7 @@ export default function OwnerAdminConsole({
                                     width={barW}
                                     height={bh}
                                     rx={6}
-                                    fill={val > 0 ? '#2563EB' : '#CBD5E1'}
+                                    fill={val > 0 ? '#0F766E' : '#CBD5E1'}
                                     className={val > 0 ? '' : 'dark:fill-slate-700'}
                                   />
                                   <text
@@ -1406,14 +1831,29 @@ export default function OwnerAdminConsole({
                   <div className={`lg:col-span-5 ${cardSurface} p-5 space-y-4`}>
                     <h3 className="text-sm font-bold text-slate-900 dark:text-white">اختصارات الإدارة السريعة</h3>
                     <div className="divide-y divide-slate-100 dark:divide-white/10">
+                      {(permissions.canManageCourses || isOwner) && (
+                        <button
+                          type="button"
+                          onClick={() => setTab('courses')}
+                          className="w-full flex items-center justify-between py-3 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-teal-700 dark:hover:text-teal-400 transition-colors"
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <GraduationCap className="h-4 w-4 text-teal-700 dark:text-teal-400" />
+                            <span>إدارة الكورسات والأنواع ومزامنة الفيديوهات</span>
+                          </span>
+                          <span className="font-mono tabular-nums text-[#0F766E] dark:text-[#14B8A6]">
+                            {eduCourses.length} • {totalServerLessons} درس
+                          </span>
+                        </button>
+                      )}
                       {(permissions.canManageUsers || isOwner) && (
                         <button
                           type="button"
                           onClick={() => setTab('users')}
-                          className="w-full flex items-center justify-between py-3 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+                          className="w-full flex items-center justify-between py-3 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-teal-700 dark:hover:text-teal-400 transition-colors"
                         >
                           <span className="flex items-center gap-2.5">
-                            <Users className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                            <Users className="h-4 w-4 text-teal-700 dark:text-teal-400" />
                             <span>إدارة المستخدمين والمشرفين</span>
                           </span>
                           <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
@@ -1425,7 +1865,7 @@ export default function OwnerAdminConsole({
                         <button
                           type="button"
                           onClick={() => setTab('banners')}
-                          className="w-full flex items-center justify-between py-3 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+                          className="w-full flex items-center justify-between py-3 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-teal-700 dark:hover:text-teal-400 transition-colors"
                         >
                           <span className="flex items-center gap-2.5">
                             <Megaphone className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
@@ -1440,7 +1880,7 @@ export default function OwnerAdminConsole({
                         <button
                           type="button"
                           onClick={() => setTab('sections')}
-                          className="w-full flex items-center justify-between py-3 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+                          className="w-full flex items-center justify-between py-3 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-teal-700 dark:hover:text-teal-400 transition-colors"
                         >
                           <span className="flex items-center gap-2.5">
                             <LayoutGrid className="h-4 w-4 text-sky-600 dark:text-sky-400" />
@@ -1483,7 +1923,7 @@ export default function OwnerAdminConsole({
                     <div className="space-y-4 text-xs">
                       {[
                         { label: 'الحسابات النشطة', pct: Math.round(((metrics.activeUsers || 0) / totalUsersSafe) * 100), color: 'bg-emerald-600' },
-                        { label: 'الكادر التعليمي (المعلمون)', pct: Math.round(((metrics.teachersCount || 0) / totalUsersSafe) * 100), color: 'bg-blue-600' },
+                        { label: 'الكادر التعليمي (المعلمون)', pct: Math.round(((metrics.teachersCount || 0) / totalUsersSafe) * 100), color: 'bg-teal-700' },
                         { label: 'الهيئة الإشرافية والإدارية', pct: Math.round(((metrics.moderatorsCount || 0) / totalUsersSafe) * 100), color: 'bg-indigo-600' },
                       ].map((bar) => (
                         <div key={bar.label} className="space-y-1.5">
@@ -1503,7 +1943,7 @@ export default function OwnerAdminConsole({
                     <div className="pt-3 border-t border-slate-100 dark:border-white/10 space-y-1.5 text-xs text-slate-600 dark:text-slate-400">
                       <div className="font-bold text-slate-900 dark:text-slate-200">ضمانات أمان المالك</div>
                       <p>
-                        حساب المالك الرئيسي (<span className="font-code-ltr text-blue-600 dark:text-blue-400">{PRIMARY_OWNER_EMAIL}</span>) محصّن على الخادم وقاعدة البيانات، مع توثيق كافة الإجراءات الإدارية في سجل التدقيق.
+                        حساب المالك الرئيسي (<span className="font-code-ltr text-teal-700 dark:text-teal-400">{PRIMARY_OWNER_EMAIL}</span>) محصّن على الخادم وقاعدة البيانات، مع توثيق كافة الإجراءات الإدارية في سجل التدقيق.
                       </p>
                     </div>
                   </div>
@@ -1522,7 +1962,7 @@ export default function OwnerAdminConsole({
                         {(metrics.recentUsers as UserProfile[]).map((ru) => (
                           <div key={ru.uid} className="flex items-center justify-between gap-3 px-5 py-3">
                             <div className="flex items-center gap-3 min-w-0">
-                              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 dark:bg-blue-950/60 text-xs font-bold text-blue-700 dark:text-blue-300">
+                              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-teal-50 dark:bg-teal-950/50 text-xs font-bold text-teal-800 dark:text-teal-300">
                                 {Array.from(ru.displayName || 'ط')[0] || 'ط'}
                               </div>
                               <div className="min-w-0">
@@ -1534,7 +1974,7 @@ export default function OwnerAdminConsole({
                                 </div>
                               </div>
                             </div>
-                            <span className="font-mono text-xs font-semibold tabular-nums text-blue-600 dark:text-blue-400 shrink-0">
+                            <span className="font-mono text-xs font-semibold tabular-nums text-teal-700 dark:text-teal-400 shrink-0">
                               {ru.points || 0} نقطة
                             </span>
                           </div>
@@ -1553,7 +1993,7 @@ export default function OwnerAdminConsole({
                   <form onSubmit={promoteUserByIdentifier} className={`${cardSurface} p-5 space-y-4`}>
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="flex items-center gap-3">
-                        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400">
+                        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-400">
                           <UserPlus className="h-4 w-4" />
                         </div>
                         <div>
@@ -1643,7 +2083,7 @@ export default function OwnerAdminConsole({
                         onClick={() => setUserFilter(f.id as any)}
                         className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                           userFilter === f.id
-                            ? 'bg-white dark:bg-[#0C1830] text-slate-900 dark:text-white shadow-sm'
+                            ? 'bg-white dark:bg-[#0F1319] text-slate-900 dark:text-white shadow-sm'
                             : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                         }`}
                       >
@@ -1666,7 +2106,7 @@ export default function OwnerAdminConsole({
                 {/* Users Table */}
                 <div className={`${cardSurface} overflow-x-auto`}>
                   <table className="w-full text-right text-xs">
-                    <thead className="border-b border-slate-200/80 dark:border-white/10 bg-slate-50/80 dark:bg-[#08152B] text-slate-600 dark:text-slate-300">
+                    <thead className="border-b border-[#E2E2DC] dark:border-white/[0.08] bg-[#EFEFEA]/70 dark:bg-[#090B0E] text-slate-600 dark:text-slate-300">
                       <tr>
                         <th className="px-4 py-3 font-semibold">المستخدم</th>
                         <th className="px-4 py-3 font-semibold">المعرّف والبريد</th>
@@ -1717,7 +2157,7 @@ export default function OwnerAdminConsole({
                                 {u.isSuspended ? 'موقوف' : u.isTeacher ? 'معلم معتمد' : isMod ? `درجة ${u.tier}` : 'نشط'}
                               </div>
                             </td>
-                            <td className="px-4 py-3.5 align-middle text-center font-mono tabular-nums font-semibold text-blue-600 dark:text-blue-400">
+                            <td className="px-4 py-3.5 align-middle text-center font-mono tabular-nums font-semibold text-teal-700 dark:text-teal-400">
                               {u.points || 0}
                             </td>
                             <td className="px-4 py-3.5 align-middle">
@@ -1737,7 +2177,7 @@ export default function OwnerAdminConsole({
                                           manageUser(u.uid, { tier: Number(val), isVerified: true });
                                         }
                                       }}
-                                      className="rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#071122] px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-200"
+                                      className="rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B0E] px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-200"
                                     >
                                       <option value="0">طالب / عضو</option>
                                       {assignableRoles.map((r) => (
@@ -1755,7 +2195,7 @@ export default function OwnerAdminConsole({
                                       onClick={() => manageUser(u.uid, { isTeacher: !u.isTeacher })}
                                       className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
                                         u.isTeacher
-                                          ? 'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300'
+                                          ? 'border-teal-200 bg-teal-50 text-teal-800 dark:border-teal-800 dark:bg-teal-950/50 dark:text-teal-300'
                                           : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5'
                                       }`}
                                     >
@@ -1833,7 +2273,7 @@ export default function OwnerAdminConsole({
                           </div>
                           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{role.description}</p>
                         </div>
-                        <span className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 shrink-0">
+                        <span className="text-[11px] font-semibold text-teal-700 dark:text-teal-400 shrink-0">
                           {role.isCustom ? 'مخصصة' : 'أساسية'}
                         </span>
                       </div>
@@ -1844,7 +2284,7 @@ export default function OwnerAdminConsole({
                 {isOwner && (
                   <form onSubmit={createCustomRole} className={`lg:col-span-6 ${cardSurface} p-5 space-y-4`}>
                     <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
-                      <Plus className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                      <Plus className="h-4 w-4 text-teal-700 dark:text-teal-400" />
                       <span>إنشاء درجة إشراف مخصصة</span>
                     </h3>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -1873,7 +2313,7 @@ export default function OwnerAdminConsole({
                       {PERMISSION_LABELS.map((perm) => (
                         <label
                           key={perm.key}
-                          className="flex items-center gap-2.5 rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-[#071122] px-3 py-2 text-xs text-slate-700 dark:text-slate-200 cursor-pointer"
+                          className="flex items-center gap-2.5 rounded-xl border border-[#E2E2DC] dark:border-white/[0.08] bg-slate-50/70 dark:bg-[#090B0E] px-3 py-2 text-xs text-slate-700 dark:text-slate-200 cursor-pointer"
                         >
                           <input
                             type="checkbox"
@@ -1902,7 +2342,7 @@ export default function OwnerAdminConsole({
                   <form onSubmit={saveBanner} className={`lg:col-span-7 ${cardSurface} p-5 space-y-4`}>
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2.5">
-                        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400">
+                        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-400">
                           <Megaphone className="h-4 w-4" />
                         </div>
                         <div>
@@ -2200,7 +2640,7 @@ export default function OwnerAdminConsole({
                                   <VIcon className="h-3 w-3" />
                                   <span>{meta.label}</span>
                                 </span>
-                                {b.isPinned && <Pin className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />}
+                                {b.isPinned && <Pin className="h-3.5 w-3.5 text-teal-700 dark:text-teal-400" />}
                                 <span className="text-xs font-bold text-slate-900 dark:text-white">{b.title}</span>
                               </div>
                               <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">{b.body}</p>
@@ -2273,7 +2713,7 @@ export default function OwnerAdminConsole({
                         onClick={() => setModFilter(f.id as any)}
                         className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                           modFilter === f.id
-                            ? 'bg-white dark:bg-[#0C1830] text-slate-900 dark:text-white shadow-sm'
+                            ? 'bg-white dark:bg-[#0F1319] text-slate-900 dark:text-white shadow-sm'
                             : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                         }`}
                       >
@@ -2381,11 +2821,11 @@ export default function OwnerAdminConsole({
               <div className="space-y-6">
                 <div className={`${cardSurface} p-5 space-y-4`}>
                   <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
-                    <ShieldAlert className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                    <ShieldAlert className="h-4 w-4 text-teal-700 dark:text-teal-400" />
                     <span>مفاتيح التشغيل المركزية للمنصة</span>
                   </h3>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <label className="flex items-center justify-between rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-[#071122] p-4 text-xs cursor-pointer">
+                    <label className="flex items-center justify-between rounded-xl border border-[#E2E2DC] dark:border-white/[0.08] bg-slate-50/70 dark:bg-[#090B0E] p-4 text-xs cursor-pointer">
                       <div>
                         <div className="font-bold text-slate-900 dark:text-white">وضع الصيانة الشامل</div>
                         <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -2398,7 +2838,7 @@ export default function OwnerAdminConsole({
                         onChange={(e) => setDraftConfig({ ...draftConfig, maintenanceMode: e.target.checked })}
                       />
                     </label>
-                    <label className="flex items-center justify-between rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-[#071122] p-4 text-xs cursor-pointer">
+                    <label className="flex items-center justify-between rounded-xl border border-[#E2E2DC] dark:border-white/[0.08] bg-slate-50/70 dark:bg-[#090B0E] p-4 text-xs cursor-pointer">
                       <div>
                         <div className="font-bold text-slate-900 dark:text-white">السماح بالتسجيل الجديد</div>
                         <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -2422,7 +2862,7 @@ export default function OwnerAdminConsole({
                     {draftConfig.sections.map((sec, idx) => (
                       <div
                         key={sec.id}
-                        className="grid grid-cols-1 items-center gap-3 rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-[#071122] p-3 sm:grid-cols-6"
+                        className="grid grid-cols-1 items-center gap-3 rounded-xl border border-[#E2E2DC] dark:border-white/[0.08] bg-slate-50/70 dark:bg-[#090B0E] p-3 sm:grid-cols-6"
                       >
                         <input
                           value={sec.title}
@@ -2653,10 +3093,10 @@ export default function OwnerAdminConsole({
             {tab === 'ai' && (
               <div className={`mx-auto max-w-2xl ${cardSurface} p-6 space-y-4`}>
                 <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
-                  <Sliders className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                  <Sliders className="h-4 w-4 text-teal-700 dark:text-teal-400" />
                   <span>التحكم المركزي في الذكاء الاصطناعي</span>
                 </h3>
-                <label className="flex items-center justify-between rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-[#071122] p-3.5 text-xs sm:text-sm cursor-pointer">
+                <label className="flex items-center justify-between rounded-xl border border-[#E2E2DC] dark:border-white/[0.08] bg-slate-50/70 dark:bg-[#090B0E] p-3.5 text-xs sm:text-sm cursor-pointer">
                   <span>تفعيل المساعد الذكي على مستوى المنصة</span>
                   <input
                     type="checkbox"
@@ -2669,7 +3109,7 @@ export default function OwnerAdminConsole({
                     }
                   />
                 </label>
-                <label className="flex items-center justify-between rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-[#071122] p-3.5 text-xs sm:text-sm cursor-pointer">
+                <label className="flex items-center justify-between rounded-xl border border-[#E2E2DC] dark:border-white/[0.08] bg-slate-50/70 dark:bg-[#090B0E] p-3.5 text-xs sm:text-sm cursor-pointer">
                   <span>السماح بالمساعدة داخل الامتحانات التدريبية</span>
                   <input
                     type="checkbox"
@@ -2682,7 +3122,7 @@ export default function OwnerAdminConsole({
                     }
                   />
                 </label>
-                <label className="flex items-center justify-between rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-[#071122] p-3.5 text-xs sm:text-sm cursor-pointer">
+                <label className="flex items-center justify-between rounded-xl border border-[#E2E2DC] dark:border-white/[0.08] bg-slate-50/70 dark:bg-[#090B0E] p-3.5 text-xs sm:text-sm cursor-pointer">
                   <span>تفعيل النطق الصوتي (TTS) والتعرف الصوتي (STT)</span>
                   <input
                     type="checkbox"
@@ -2880,7 +3320,7 @@ export default function OwnerAdminConsole({
                             <span dir="auto" className="font-bold text-slate-900 dark:text-white bidi-safe">
                               {s.reporterName}
                             </span>
-                            <span className={s.status === 'resolved' ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'text-blue-600 dark:text-blue-400 font-semibold'}>
+                            <span className={s.status === 'resolved' ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'text-teal-700 dark:text-teal-400 font-semibold'}>
                               {s.status === 'resolved' ? 'تم الاعتماد ✓' : 'قيد المراجعة'}
                             </span>
                           </div>
@@ -2924,7 +3364,7 @@ export default function OwnerAdminConsole({
                   <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
                     <form onSubmit={setupOwnerPin} className={`${cardSurface} p-5 space-y-3`}>
                       <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
-                        <KeyRound className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                        <KeyRound className="h-4 w-4 text-teal-700 dark:text-teal-400" />
                         <span>رمز المصادقة الإضافية (PIN)</span>
                       </h3>
                       {ownerPinConfigured && (
@@ -2999,7 +3439,7 @@ export default function OwnerAdminConsole({
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-right text-xs">
-                      <thead className="border-b border-slate-200/80 dark:border-white/10 bg-slate-50/80 dark:bg-[#08152B] text-slate-600 dark:text-slate-300">
+                      <thead className="border-b border-[#E2E2DC] dark:border-white/[0.08] bg-[#EFEFEA]/70 dark:bg-[#090B0E] text-slate-600 dark:text-slate-300">
                         <tr>
                           <th className="p-3.5 font-semibold">المنفذ</th>
                           <th className="p-3.5 font-semibold">الإجراء</th>
@@ -3014,7 +3454,7 @@ export default function OwnerAdminConsole({
                               {log.actorName}{' '}
                               <span className="font-code-ltr text-slate-400">({log.actorAiId})</span>
                             </td>
-                            <td className="p-3.5 font-semibold text-blue-600 dark:text-blue-400">{log.action}</td>
+                            <td className="p-3.5 font-semibold text-teal-700 dark:text-teal-400">{log.action}</td>
                             <td className="p-3.5 text-slate-600 dark:text-slate-300">{log.details}</td>
                             <td className="p-3.5 font-mono tabular-nums text-slate-500 dark:text-slate-400">
                               {new Date(log.createdAt).toLocaleString('ar-EG')}
@@ -3034,9 +3474,520 @@ export default function OwnerAdminConsole({
                 </div>
               </div>
             )}
+            {/* ==================== TAB: COURSES, LESSONS & TYPES STUDIO ==================== */}
+            {tab === 'courses' && (
+              <div className="space-y-6">
+                {/* Summary KPI Strip */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                  {[
+                    { label: 'إجمالي الكورسات', value: eduCourses.length, sub: `${eduCourses.filter((c) => c.visibility !== 'private').length} ظاهر للطلاب`, icon: GraduationCap, tone: 'text-[#0F766E] dark:text-[#14B8A6] bg-[#0F766E]/10 dark:bg-[#14B8A6]/15' },
+                    { label: 'الفيديوهات على الخادم', value: totalServerLessons, sub: 'جاهزة للإدارة والمزامنة', icon: Film, tone: 'text-[#0F766E] dark:text-[#14B8A6] bg-[#0F766E]/10 dark:bg-[#14B8A6]/15' },
+                    { label: 'الفيديوهات في السحابة', value: totalCloudLessons, sub: coursesOutOfSync.length > 0 ? `${coursesOutOfSync.length} كورسات تحتاج مزامنة` : 'متطابقة مع الخادم', icon: CloudUpload, tone: coursesOutOfSync.length > 0 ? 'text-[#9A6F19] dark:text-[#E7C677] bg-[#C89B3C]/15' : 'text-emerald-700 dark:text-emerald-400 bg-emerald-500/10' },
+                    { label: 'الأنواع والمواد الدراسية', value: eduSubjects.length, sub: 'تصنيفات الكورسات', icon: Layers, tone: 'text-[#3B424D] dark:text-[#C4CBD6] bg-[#EFEFEA] dark:bg-white/[0.06]' },
+                  ].map((item) => {
+                    const Ico = item.icon;
+                    return (
+                      <div key={item.label} className={`${cardSurface} p-4 flex items-center justify-between gap-3`}>
+                        <div className="min-w-0">
+                          <div className="text-[11px] font-semibold text-[#6B7280] dark:text-[#8E96A3] truncate">{item.label}</div>
+                          <div className="mt-1 font-display text-2xl font-bold tabular-nums text-[#11151B] dark:text-[#F5F5F2]">{item.value}</div>
+                          <div className="mt-0.5 text-[11px] text-[#6B7280] dark:text-[#8E96A3] truncate">{item.sub}</div>
+                        </div>
+                        <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${item.tone}`}>
+                          <Ico className="h-5 w-5" />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Action Notice if Cloud Out of Sync */}
+                {coursesOutOfSync.length > 0 && (
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-[#C89B3C]/45 bg-[#C89B3C]/10 dark:bg-[#C89B3C]/[0.08] p-4">
+                    <div className="space-y-1 min-w-0">
+                      <div className="font-display text-sm font-bold text-[#7A550E] dark:text-[#E7C677]">
+                        يوجد {coursesOutOfSync.length} كورسات لم تصل فيديوهاتها كاملة إلى السحابة (Firestore) بعد
+                      </div>
+                      <p className="text-xs text-[#6B5019] dark:text-[#D1C099]">
+                        ملف البيانات المحلي <span className="font-code-ltr">data/server-db.json</span> لا يُرفع مع push. اضغط زر المزامنة مرة واحدة لرفع جميع الدروس ({totalServerLessons} درس) إلى Firestore حتى تظهر فوراً على الموقع المنشور.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={syncAllCoursesToCloud}
+                      disabled={syncingCoursesCloud}
+                      className={brassBtn}
+                    >
+                      <CloudUpload className={`h-4 w-4 ${syncingCoursesCloud ? 'animate-pulse' : ''}`} />
+                      <span>{syncingCoursesCloud ? 'جاري المزامنة...' : 'مزامنة الكل إلى Firestore الآن'}</span>
+                    </button>
+                  </div>
+                )}
+
+                {/* Toolbar: Sub-tabs + Primary Actions */}
+                <div className={`${cardSurface} p-4 flex flex-wrap items-center justify-between gap-3`}>
+                  <div className="flex items-center gap-1.5 rounded-xl bg-[#EFEFEA] dark:bg-white/[0.05] p-1">
+                    <button
+                      type="button"
+                      onClick={() => setCoursesSubTab('courses')}
+                      className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold transition-colors ${
+                        coursesSubTab === 'courses'
+                          ? 'bg-white dark:bg-[#131820] text-[#0F766E] dark:text-[#14B8A6] shadow-sm'
+                          : 'text-[#5A626E] dark:text-[#8E96A3] hover:text-[#11151B] dark:hover:text-white'
+                      }`}
+                    >
+                      <GraduationCap className="h-3.5 w-3.5" />
+                      <span>الكورسات والدروس ({eduCourses.length})</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCoursesSubTab('subjects')}
+                      className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold transition-colors ${
+                        coursesSubTab === 'subjects'
+                          ? 'bg-white dark:bg-[#131820] text-[#0F766E] dark:text-[#14B8A6] shadow-sm'
+                          : 'text-[#5A626E] dark:text-[#8E96A3] hover:text-[#11151B] dark:hover:text-white'
+                      }`}
+                    >
+                      <FolderKanban className="h-3.5 w-3.5" />
+                      <span>الأنواع والمواد ({eduSubjects.length})</span>
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowCreateCourseModal(true)}
+                      className={primaryBtn}
+                    >
+                      <Plus className="h-4 w-4" />
+                      <span>كورس جديد</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={syncAllCoursesToCloud}
+                      disabled={syncingCoursesCloud}
+                      className={secondaryBtn}
+                    >
+                      <CloudUpload className="h-3.5 w-3.5 text-[#0F766E] dark:text-[#14B8A6]" />
+                      <span>{syncingCoursesCloud ? 'جاري الرفع...' : 'مزامنة للسحابة'}</span>
+                    </button>
+                    <button type="button" onClick={exportCoursesJson} className={secondaryBtn}>
+                      <Download className="h-3.5 w-3.5" />
+                      <span>تصدير JSON</span>
+                    </button>
+                    <label className={`${secondaryBtn} cursor-pointer`}>
+                      <Upload className="h-3.5 w-3.5" />
+                      <span>استيراد JSON</span>
+                      <input type="file" accept=".json,application/json" onChange={importCoursesJson} className="hidden" />
+                    </label>
+                  </div>
+                </div>
+
+                {coursesSubTab === 'courses' ? (
+                  <div className="space-y-4">
+                    {/* Filters */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                      <div className="relative">
+                        <Search className="h-4 w-4 text-[#7C828C] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          value={courseSearch}
+                          onChange={(e) => setCourseSearch(e.target.value)}
+                          placeholder="ابحث باسم الكورس أو المادة..."
+                          className={`w-full pr-10 ${inputSurface}`}
+                        />
+                      </div>
+                      <select
+                        value={courseSubjectFilter}
+                        onChange={(e) => setCourseSubjectFilter(e.target.value)}
+                        className={inputSurface}
+                      >
+                        <option value="all">جميع الأنواع والمواد</option>
+                        {allSubjectNames.map((sub) => (
+                          <option key={sub} value={sub}>{sub}</option>
+                        ))}
+                      </select>
+                      <select
+                        value={coursePricingFilter}
+                        onChange={(e) => setCoursePricingFilter(e.target.value as any)}
+                        className={inputSurface}
+                      >
+                        <option value="all">التسعير: الكل</option>
+                        <option value="free">مجاني فقط</option>
+                        <option value="paid">مدفوع فقط</option>
+                      </select>
+                      <select
+                        value={courseVisibilityFilter}
+                        onChange={(e) => setCourseVisibilityFilter(e.target.value as any)}
+                        className={inputSurface}
+                      >
+                        <option value="all">الحالة: الكل</option>
+                        <option value="public">ظاهر للطلاب</option>
+                        <option value="private">مخفي (مسودة)</option>
+                      </select>
+                    </div>
+
+                    {/* Courses Table */}
+                    <div className={`${cardSurface} overflow-hidden`}>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-right text-xs">
+                          <thead className="border-b border-[#E2E2DC] dark:border-white/[0.08] bg-[#EFEFEA]/70 dark:bg-[#090B0E] text-[#5A626E] dark:text-[#8E96A3]">
+                            <tr>
+                              <th className="p-3.5 font-semibold">الكورس</th>
+                              <th className="p-3.5 font-semibold">النوع / المسلك</th>
+                              <th className="p-3.5 font-semibold text-center">الدروس (خادم / سحابة)</th>
+                              <th className="p-3.5 font-semibold text-center">التسعير</th>
+                              <th className="p-3.5 font-semibold text-center">الظهور</th>
+                              <th className="p-3.5 font-semibold text-left">إجراءات التحكم</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[#E9E9E3] dark:divide-white/[0.06]">
+                            {filteredAdminCourses.map((course) => {
+                              const serverCount = countLessonsOf(course);
+                              const cloudCopy = fsCoursesMap.get(course.id);
+                              const cloudCount = cloudCopy ? countLessonsOf(cloudCopy) : 0;
+                              const isSynced = Boolean(cloudCopy) && cloudCount === serverCount;
+                              const unitsCount = Array.isArray(course.units) ? course.units.length : 0;
+                              const busy = busyCourseId === course.id;
+                              return (
+                                <tr key={course.id} className="hover:bg-[#F5F5F2]/80 dark:hover:bg-white/[0.02] transition-colors">
+                                  <td className="p-3.5">
+                                    <div className="flex items-center gap-3 min-w-[210px]">
+                                      {course.thumbnailUrl ? (
+                                        <img
+                                          src={course.thumbnailUrl}
+                                          alt={course.title}
+                                          className="h-11 w-16 shrink-0 rounded-lg object-cover border border-[#E2E2DC] dark:border-white/10"
+                                        />
+                                      ) : (
+                                        <div className="flex h-11 w-16 shrink-0 items-center justify-center rounded-lg bg-[#090B0E] text-[#14B8A6] border border-white/10">
+                                          <GraduationCap className="h-4 w-4" />
+                                        </div>
+                                      )}
+                                      <div className="min-w-0">
+                                        <div className="font-display text-sm font-bold text-[#11151B] dark:text-[#F5F5F2] truncate max-w-[240px]">
+                                          {course.title}
+                                        </div>
+                                        <div className="text-[11px] text-[#6B7280] dark:text-[#8E96A3] truncate">
+                                          {unitsCount} وحدات • {course.level || 'متوسط'}
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </td>
+                                  <td className="p-3.5 whitespace-nowrap">
+                                    <div className="font-semibold text-[#1E242B] dark:text-[#E5E5DF]">
+                                      {course.subject || course.stage || 'عام'}
+                                    </div>
+                                    <div className="text-[11px] text-[#6B7280] dark:text-[#8E96A3]">
+                                      {course.bacTrack || 'جميع المسالك'}
+                                    </div>
+                                  </td>
+                                  <td className="p-3.5 text-center whitespace-nowrap">
+                                    <div className="inline-flex items-center gap-1.5 font-mono text-xs tabular-nums">
+                                      <span className="font-bold text-[#11151B] dark:text-[#F5F5F2]">{serverCount}</span>
+                                      <span className="text-[#8E96A3]">/</span>
+                                      <span className={isSynced ? 'font-bold text-[#0F766E] dark:text-[#14B8A6]' : 'font-bold text-[#9A6F19] dark:text-[#E7C677]'}>
+                                        {cloudCount}
+                                      </span>
+                                    </div>
+                                    <div className={`text-[10px] font-semibold mt-0.5 ${isSynced ? 'text-[#0F766E] dark:text-[#14B8A6]' : 'text-[#9A6F19] dark:text-[#E7C677]'}`}>
+                                      {isSynced ? 'متزامن' : 'يحتاج مزامنة'}
+                                    </div>
+                                  </td>
+                                  <td className="p-3.5 text-center whitespace-nowrap">
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() => toggleCoursePricing(course)}
+                                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors disabled:opacity-50 ${
+                                        course.isPaid
+                                          ? 'border-[#C89B3C]/45 bg-[#C89B3C]/12 text-[#7A550E] dark:text-[#E7C677]'
+                                          : 'border-[#0F766E]/30 bg-[#0F766E]/10 text-[#0F766E] dark:text-[#14B8A6]'
+                                      }`}
+                                    >
+                                      {course.isPaid ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
+                                      <span>{course.isPaid ? `${course.price} ${course.currency || 'ج.م'}` : 'مجاني'}</span>
+                                    </button>
+                                  </td>
+                                  <td className="p-3.5 text-center whitespace-nowrap">
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() => toggleCourseVisibility(course)}
+                                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors disabled:opacity-50 ${
+                                        course.visibility === 'private'
+                                          ? 'border-[#DCDCD5] dark:border-white/15 bg-[#EFEFEA] dark:bg-white/[0.06] text-[#5A626E] dark:text-[#A1A9B8]'
+                                          : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                                      }`}
+                                    >
+                                      {course.visibility === 'private' ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                                      <span>{course.visibility === 'private' ? 'مخفي' : 'ظاهر'}</span>
+                                    </button>
+                                  </td>
+                                  <td className="p-3.5 whitespace-nowrap">
+                                    <div className="flex items-center justify-end gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => setStudioCourse(course)}
+                                        className={primaryBtn}
+                                      >
+                                        <Edit3 className="h-3.5 w-3.5" />
+                                        <span>إدارة الدروس</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={busy}
+                                        onClick={() => syncSingleCourseCloud(course)}
+                                        title="مزامنة هذا الكورس إلى Firestore"
+                                        className={secondaryBtn}
+                                      >
+                                        <CloudUpload className="h-3.5 w-3.5 text-[#0F766E] dark:text-[#14B8A6]" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={busy}
+                                        onClick={() => handleDeleteAdminCourse(course)}
+                                        title="حذف الكورس"
+                                        className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-rose-200 dark:border-rose-800/60 bg-rose-50/70 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/70 transition-colors disabled:opacity-50"
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                      </button>
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                            {filteredAdminCourses.length === 0 && (
+                              <tr>
+                                <td colSpan={6} className="p-10 text-center text-xs text-[#6B7280] dark:text-[#8E96A3]">
+                                  لا توجد كورسات مطابقة للفلاتر الحالية. اضغط «كورس جديد» أو «استيراد JSON» لإضافة كورسات.
+                                </td>
+                              </tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  /* Subject / Course Types Manager */
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                    <form onSubmit={handleCreateSubject} className={`${cardSurface} p-5 space-y-4 lg:col-span-4 h-fit`}>
+                      <div className="flex items-center gap-2.5">
+                        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0F766E]/10 dark:bg-[#14B8A6]/15 text-[#0F766E] dark:text-[#14B8A6]">
+                          <Plus className="h-4 w-4" />
+                        </div>
+                        <div>
+                          <h3 className="font-display text-sm font-bold text-[#11151B] dark:text-[#F5F5F2]">إضافة نوع / مادة جديدة</h3>
+                          <p className="text-[11px] text-[#6B7280] dark:text-[#8E96A3]">تظهر في تصنيفات الكورسات وفلاتر البحث</p>
+                        </div>
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-semibold text-[#3B424D] dark:text-[#C4CBD6]">اسم النوع أو المادة</label>
+                        <input
+                          required
+                          value={newSubjectName}
+                          onChange={(e) => setNewSubjectName(e.target.value)}
+                          placeholder="مثال: الفيزياء والكيمياء، اللغة العربية..."
+                          className={`w-full ${inputSurface}`}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-semibold text-[#3B424D] dark:text-[#C4CBD6]">المسلك الدراسي</label>
+                        <select
+                          value={newSubjectTrack}
+                          onChange={(e) => setNewSubjectTrack(e.target.value)}
+                          className={`w-full ${inputSurface}`}
+                        >
+                          <option value="جميع المسالك">جميع المسالك</option>
+                          {BAC_TRACKS.map((t) => (
+                            <option key={t} value={t}>{t}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-semibold text-[#3B424D] dark:text-[#C4CBD6]">وصف مختصر</label>
+                        <textarea
+                          rows={2}
+                          value={newSubjectDesc}
+                          onChange={(e) => setNewSubjectDesc(e.target.value)}
+                          placeholder="نبذة سريعة عن محتوى هذا النوع..."
+                          className={`w-full ${inputSurface}`}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between gap-3">
+                        <label className="text-xs font-semibold text-[#3B424D] dark:text-[#C4CBD6]">اللون المميز</label>
+                        <input
+                          type="color"
+                          value={newSubjectColor}
+                          onChange={(e) => setNewSubjectColor(e.target.value)}
+                          className="h-9 w-16 rounded-lg border border-[#DCDCD5] dark:border-white/10 bg-transparent cursor-pointer"
+                        />
+                      </div>
+                      <button type="submit" disabled={savingSubject} className={`w-full ${primaryBtn}`}>
+                        <Plus className="h-4 w-4" />
+                        <span>{savingSubject ? 'جاري الحفظ...' : 'إضافة ومزامنة النوع'}</span>
+                      </button>
+                    </form>
+
+                    <div className={`${cardSurface} overflow-hidden lg:col-span-8`}>
+                      <div className="px-5 py-4 border-b border-[#E2E2DC] dark:border-white/[0.08] flex items-center justify-between">
+                        <h3 className="font-display text-sm font-bold text-[#11151B] dark:text-[#F5F5F2]">
+                          الأنواع والمواد المسجلة ({eduSubjects.length})
+                        </h3>
+                        <span className="text-[11px] text-[#6B7280] dark:text-[#8E96A3]">
+                          مزامنة تلقائية مع Firestore عند الحفظ
+                        </span>
+                      </div>
+                      <div className="divide-y divide-[#E9E9E3] dark:divide-white/[0.06]">
+                        {eduSubjects.map((sub) => {
+                          const linkedCount = eduCourses.filter(
+                            (c) => String(c.subject || c.stage || '').trim().toLowerCase() === String(sub.name || '').trim().toLowerCase()
+                          ).length;
+                          const isEditing = editingSubjectId === sub.id;
+                          return (
+                            <div key={sub.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                              {isEditing ? (
+                                <div className="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                  <input
+                                    value={editingSubjectDraft.name}
+                                    onChange={(e) => setEditingSubjectDraft((d) => ({ ...d, name: e.target.value }))}
+                                    className={inputSurface}
+                                  />
+                                  <select
+                                    value={editingSubjectDraft.bacTrack}
+                                    onChange={(e) => setEditingSubjectDraft((d) => ({ ...d, bacTrack: e.target.value }))}
+                                    className={inputSurface}
+                                  >
+                                    <option value="جميع المسالك">جميع المسالك</option>
+                                    {BAC_TRACKS.map((t) => (
+                                      <option key={t} value={t}>{t}</option>
+                                    ))}
+                                  </select>
+                                  <div className="flex items-center gap-2">
+                                    <button type="button" onClick={() => handleSaveSubjectEdit(sub.id)} disabled={savingSubject} className={primaryBtn}>
+                                      <Check className="h-3.5 w-3.5" />
+                                      <span>حفظ</span>
+                                    </button>
+                                    <button type="button" onClick={() => setEditingSubjectId(null)} className={secondaryBtn}>
+                                      إلغاء
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <>
+                                  <div className="flex items-center gap-3 min-w-0">
+                                    <span
+                                      className="h-3 w-3 rounded-full shrink-0"
+                                      style={{ backgroundColor: sub.accentColor || '#0F766E' }}
+                                    />
+                                    <div className="min-w-0">
+                                      <div className="font-display text-sm font-bold text-[#11151B] dark:text-[#F5F5F2] truncate">
+                                        {sub.name}
+                                      </div>
+                                      <div className="text-[11px] text-[#6B7280] dark:text-[#8E96A3] truncate">
+                                        {sub.bacTrack || 'جميع المسالك'} • {linkedCount} كورسات مرتبطة
+                                        {sub.description ? ` — ${sub.description}` : ''}
+                                      </div>
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingSubjectId(sub.id);
+                                        setEditingSubjectDraft({
+                                          name: String(sub.name || ''),
+                                          bacTrack: String(sub.bacTrack || 'جميع المسالك'),
+                                          description: String(sub.description || ''),
+                                          accentColor: String(sub.accentColor || '#0F766E'),
+                                        });
+                                      }}
+                                      className={secondaryBtn}
+                                    >
+                                      <Edit3 className="h-3.5 w-3.5" />
+                                      <span>تعديل</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteSubject(sub)}
+                                      className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-rose-200 dark:border-rose-800/60 bg-rose-50/70 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 hover:bg-rose-100 transition-colors"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
+                                </>
+                              )}
+                            </div>
+                          );
+                        })}
+                        {eduSubjects.length === 0 && (
+                          <div className="p-10 text-center text-xs text-[#6B7280] dark:text-[#8E96A3]">
+                            لا توجد أنواع أو مواد مخصصة بعد. استخدم النموذج لإضافة أول نوع/مادة، وسيظهر تلقائياً في فلاتر الكورسات.
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </main>
         </div>
       </div>
+
+      {/* Embedded Course Creation & Full Curriculum Studio Drawers inside Control Panel */}
+      <CreateCourseStudioModal
+        open={showCreateCourseModal}
+        onClose={() => setShowCreateCourseModal(false)}
+        user={user}
+        allSubjectNames={allSubjectNames}
+        canSyncFirestore={hasVerifiedFirebaseAuth()}
+        onCourseCreated={(createdCourse, openStudioAfter) => {
+          setEduCourses((prev) => {
+            const exists = prev.some((c) => c.id === createdCourse.id);
+            const next = exists ? prev.map((c) => (c.id === createdCourse.id ? createdCourse : c)) : [createdCourse, ...prev];
+            writeEduSnapshot(eduSubjects, next);
+            return next;
+          });
+          if (hasVerifiedFirebaseAuth()) {
+            setFsCoursesMap((prev) => {
+              const m = new Map(prev);
+              m.set(createdCourse.id, createdCourse);
+              return m;
+            });
+          }
+          if (openStudioAfter) setStudioCourse(createdCourse);
+        }}
+        onNotify={(msg) => setNotice(msg)}
+      />
+
+      <CourseCurriculumStudioDrawer
+        course={studioCourse}
+        allSubjectNames={allSubjectNames}
+        availableExams={eduExams}
+        canSyncFirestore={hasVerifiedFirebaseAuth()}
+        onClose={() => setStudioCourse(null)}
+        onCourseUpdated={(updatedCourse) => {
+          setStudioCourse(updatedCourse);
+          setEduCourses((prev) => {
+            const next = prev.map((c) => (c.id === updatedCourse.id ? updatedCourse : c));
+            writeEduSnapshot(eduSubjects, next);
+            return next;
+          });
+          if (hasVerifiedFirebaseAuth()) {
+            setFsCoursesMap((prev) => {
+              const m = new Map(prev);
+              m.set(updatedCourse.id, updatedCourse);
+              return m;
+            });
+          }
+        }}
+        onPreviewCourse={(c) => {
+          setStudioCourse(null);
+          setNotice(`تم تحديث الكورس «${c.title}» (${countLessonsOf(c)} درس).`);
+        }}
+        onNotify={(msg) => setNotice(msg)}
+      />
     </div>
   );
 }
