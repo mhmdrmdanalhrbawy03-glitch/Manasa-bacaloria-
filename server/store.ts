@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { isLikelyMojibake, repairArabicMojibake } from './textSanitize.ts';
-import { STARTER_SUBJECTS, STARTER_TEACHER_COURSES } from './starterCatalog.ts';
 
 const IS_SERVERLESS = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
 export const DATA_DIR = IS_SERVERLESS
@@ -252,7 +251,6 @@ export interface ServerDB {
   courseCodes?: CourseAccessCode[];
   paymentSettings?: PaymentSettings;
   paymentRequests?: PaymentRequest[];
-  catalogSeededV1?: boolean;
   quranCustomContent: {
     customReciters: any[];
     customSurahNotes: any[];
@@ -824,43 +822,6 @@ function ensureDefaultConversations(db: ServerDB): boolean {
   return modified;
 }
 
-function ensureStarterAcademyCatalog(db: ServerDB): boolean {
-  if (db.catalogSeededV1) return false;
-  let modified = false;
-  if (!Array.isArray(db.subjects)) {
-    db.subjects = [];
-    modified = true;
-  }
-  if (!Array.isArray(db.courses)) {
-    db.courses = [];
-    modified = true;
-  }
-
-  const existingSubjectNames = new Set(
-    db.subjects.map((s: any) => String(s?.name || '').trim().toLowerCase()).filter(Boolean)
-  );
-  for (const subj of STARTER_SUBJECTS) {
-    const key = subj.name.trim().toLowerCase();
-    if (!db.subjects.some((s: any) => s?.id === subj.id) && !existingSubjectNames.has(key)) {
-      db.subjects.push({ ...subj });
-      existingSubjectNames.add(key);
-      modified = true;
-    }
-  }
-
-  const existingCourseIds = new Set(db.courses.map((c: any) => String(c?.id || '')).filter(Boolean));
-  for (const course of STARTER_TEACHER_COURSES) {
-    if (!existingCourseIds.has(course.id)) {
-      db.courses.push(JSON.parse(JSON.stringify(course)));
-      existingCourseIds.add(course.id);
-      modified = true;
-    }
-  }
-
-  db.catalogSeededV1 = true;
-  return modified || true;
-}
-
 function loadDbFileSafe(filePath: string): ServerDB | null {
   if (!fs.existsSync(filePath)) return null;
   try {
@@ -902,14 +863,12 @@ export function getDB(): ServerDB {
     };
     const repaired = repairLoadedDbNames(cachedDB);
     const seededRooms = ensureDefaultConversations(cachedDB);
-    const seededCatalog = ensureStarterAcademyCatalog(cachedDB);
-    if (repaired || seededRooms || seededCatalog || !fs.existsSync(DB_FILE)) {
+    if (repaired || seededRooms || !fs.existsSync(DB_FILE)) {
       saveDB(cachedDB);
     }
     return cachedDB;
   }
   cachedDB = createInitialDB();
-  ensureStarterAcademyCatalog(cachedDB);
   saveDB(cachedDB);
   return cachedDB;
 }

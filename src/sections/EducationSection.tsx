@@ -1102,32 +1102,6 @@ export default function EducationSection({
     return Array.from(names);
   }, [subjects, courses]);
 
-  const teacherDirectory = useMemo(() => {
-    const map = new Map<string, { name: string; subject: string; coursesCount: number; ratingAvg: number; totalRating: number }>();
-    courses.forEach((c) => {
-      const name = String(c?.authorName || '').trim();
-      if (!name) return;
-      const bucket = normalizeSubjectBucket(c?.subject);
-      const existing = map.get(name);
-      if (existing) {
-        existing.coursesCount += 1;
-        existing.totalRating += Number(c?.ratingAvg || 4.8);
-        existing.ratingAvg = Math.round((existing.totalRating / existing.coursesCount) * 10) / 10;
-      } else {
-        map.set(name, {
-          name,
-          subject: bucket,
-          coursesCount: 1,
-          ratingAvg: Number(c?.ratingAvg || 4.8),
-          totalRating: Number(c?.ratingAvg || 4.8),
-        });
-      }
-    });
-    return Array.from(map.values())
-      .sort((a, b) => b.coursesCount - a.coursesCount || b.ratingAvg - a.ratingAvg)
-      .slice(0, 8);
-  }, [courses]);
-
   const visibleCourses = useMemo(() => {
     const q = courseSearch.trim().toLowerCase();
     const filtered = courses.filter((c) => {
@@ -2161,7 +2135,7 @@ export default function EducationSection({
                   <p className="text-sm text-slate-200/90 leading-relaxed max-w-lg">
                     {lastLessonTitle
                       ? `آخر درس وصلت إليه: ${lastLessonTitle}`
-                      : 'تصفح كورسات نخبة المدرسين عبر جميع المواد الدراسية وواصل تقدمك بهدوء وتركيز.'}
+                      : 'واصل مراجعتك ومتابعة دروسك بسهولة وتركيز في مكان واحد.'}
                   </p>
                   <div className="pt-2 flex flex-wrap items-center gap-2.5">
                     <button
@@ -2506,55 +2480,6 @@ export default function EducationSection({
                     </div>
                   )}
                 </div>
-
-                {/* Teacher Showcase Strip (Dynamic from Active Courses) */}
-                {teacherDirectory.length > 0 && (
-                  <div className="bg-white dark:bg-[#0C1930] border border-slate-200/80 dark:border-slate-800/90 rounded-2xl p-5 space-y-4">
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <h3 className="font-extrabold text-sm sm:text-base text-[#0B1F3A] dark:text-white">
-                          نخبة مدرسي المنارة
-                        </h3>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                          اضغط على أي مدرس لعرض كورساته مباشرة
-                        </p>
-                      </div>
-                      <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 tabular-nums">
-                        {teacherDirectory.length} مدرس
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                      {teacherDirectory.slice(0, 8).map((teacher) => {
-                        const initial = Array.from(teacher.name.replace(/^(أ\.|د\.)\s*/, ''))[0] || 'م';
-                        return (
-                          <button
-                            key={teacher.name}
-                            type="button"
-                            onClick={() => {
-                              setCourseSearch(teacher.name);
-                              setSubjectFilter('الكل');
-                              setCourseViewMode('catalog');
-                              setActiveTab('courses');
-                            }}
-                            className="flex items-center gap-3 p-3 rounded-xl bg-slate-50/80 dark:bg-[#081428] border border-transparent hover:border-slate-300 dark:hover:border-slate-700 text-right transition"
-                          >
-                            <div className="h-9 w-9 rounded-full bg-[#0B1F3A] dark:bg-sky-500/20 text-white dark:text-sky-300 flex items-center justify-center text-xs font-extrabold shrink-0">
-                              {initial}
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div dir="auto" className="text-xs font-bold text-[#0B1F3A] dark:text-white truncate bidi-safe">
-                                {teacher.name}
-                              </div>
-                              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5 tabular-nums">
-                                {teacher.subject} · {teacher.coursesCount} كورس
-                              </div>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
 
                 {/* Upcoming Schedule & Deadlines */}
                 <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200/80 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
@@ -3076,7 +3001,7 @@ export default function EducationSection({
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h2 className="font-extrabold text-lg sm:text-xl text-[#0B1F3A] dark:text-white tracking-tight">
-                        دليل الكورسات والمدرسين
+                        دليل الكورسات والدروس
                       </h2>
                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
                         {visibleCourses.length} كورس · {allSubjectNames.length} مادة دراسية · {courses.reduce((s, c) => s + getCourseStats(c).lessonsCount, 0)} درس متاح
