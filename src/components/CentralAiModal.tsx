@@ -677,65 +677,97 @@ export default function CentralAiModal({
       const decoder = new TextDecoder('utf-8');
       let buffer = '';
       let accumulated = '';
+      let streamServerError = '';
+
+      const processSseChunk = (evChunk: string) => {
+        const dataLines = evChunk
+          .split('\n')
+          .filter((ln) => ln.startsWith('data:'))
+          .map((ln) => ln.slice(5).trim());
+        for (const rawJson of dataLines) {
+          if (!rawJson) continue;
+          let parsed: any = null;
+          try {
+            parsed = JSON.parse(rawJson);
+          } catch {
+            continue;
+          }
+          if (parsed?.error) {
+            streamServerError = String(parsed.error);
+            return;
+          }
+          if (typeof parsed?.delta === 'string' && parsed.delta) {
+            accumulated += parsed.delta;
+            setMessages((prev) => {
+              const copy = [...prev];
+              const lastIdx = copy.length - 1;
+              if (lastIdx >= 0 && copy[lastIdx].role === 'ai') {
+                copy[lastIdx] = { ...copy[lastIdx], text: accumulated, streaming: true };
+              }
+              return copy;
+            });
+          }
+          if (parsed?.done) {
+            const finalReply = String(parsed.reply || accumulated || '').trim();
+            if (finalReply) {
+              accumulated = finalReply;
+              setMessages((prev) => {
+                const copy = [...prev];
+                const lastIdx = copy.length - 1;
+                if (lastIdx >= 0 && copy[lastIdx].role === 'ai') {
+                  copy[lastIdx] = {
+                    ...copy[lastIdx],
+                    text: finalReply,
+                    streaming: false,
+                    createdAt: new Date().toISOString(),
+                  };
+                }
+                return copy;
+              });
+            }
+          }
+        }
+      };
 
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        buffer += decoder.decode(value, { stream: true });
+        buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
         const events = buffer.split('\n\n');
         buffer = events.pop() || '';
-
         for (const evChunk of events) {
-          const dataLines = evChunk
-            .split('\n')
-            .filter((ln) => ln.startsWith('data:'))
-            .map((ln) => ln.slice(5).trim());
-          for (const rawJson of dataLines) {
-            if (!rawJson) continue;
-            try {
-              const parsed = JSON.parse(rawJson);
-              if (parsed.error) throw new Error(parsed.error);
-              if (typeof parsed.delta === 'string' && parsed.delta) {
-                accumulated += parsed.delta;
-                setMessages((prev) => {
-                  const copy = [...prev];
-                  const lastIdx = copy.length - 1;
-                  if (lastIdx >= 0 && copy[lastIdx].role === 'ai') {
-                    copy[lastIdx] = { ...copy[lastIdx], text: accumulated, streaming: true };
-                  }
-                  return copy;
-                });
-              }
-              if (parsed.done) {
-                const finalReply = parsed.reply || accumulated || 'تمت المعالجة.';
-                accumulated = finalReply;
-                setMessages((prev) => {
-                  const copy = [...prev];
-                  const lastIdx = copy.length - 1;
-                  if (lastIdx >= 0 && copy[lastIdx].role === 'ai') {
-                    copy[lastIdx] = {
-                      ...copy[lastIdx],
-                      text: finalReply,
-                      streaming: false,
-                      createdAt: new Date().toISOString(),
-                    };
-                  }
-                  return copy;
-                });
-              }
-            } catch (parseErr: any) {
-              if (parseErr?.message && !parseErr.message.includes('JSON')) {
-                throw parseErr;
-              }
-            }
-          }
+          processSseChunk(evChunk);
+          if (streamServerError) break;
         }
+        if (streamServerError) break;
+      }
+
+      if (!streamServerError && buffer.trim()) {
+        processSseChunk(buffer);
+      }
+
+      if (streamServerError) {
+        throw new Error(streamServerError);
+      }
+
+      // If the SSE stream closed without returning any content, fall back to unary /api/ai/chat once
+      if (!accumulated.trim()) {
+        const fallbackRes = await apiFetch('/api/ai/chat', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+          signal: controller.signal,
+        });
+        accumulated = String(fallbackRes?.reply || '').trim();
+      }
+
+      if (!accumulated.trim()) {
+        throw new Error('لم يصل رد من المساعد الذكي، يرجى إعادة المحاولة.');
       }
 
       setMessages((prev) =>
         prev.map((m, idx) =>
           idx === prev.length - 1 && m.role === 'ai'
-            ? { ...m, text: m.text || accumulated || 'تمت المعالجة.', streaming: false }
+            ? { ...m, text: accumulated, streaming: false, createdAt: new Date().toISOString() }
             : m
         )
       );
@@ -847,7 +879,8 @@ export default function CentralAiModal({
       };
       mr.onstop = () => {
         stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
+        const recordedMime = String(mr.mimeType || 'audio/webm').split(';')[0].trim() || 'audio/webm';
+        const blob = new Blob(chunksRef.current, { type: recordedMime });
         const reader = new FileReader();
         reader.onloadend = async () => {
           const base64 = String(reader.result || '').split(',')[1] || '';
@@ -855,7 +888,7 @@ export default function CentralAiModal({
           try {
             const res = await apiFetch('/api/ai/transcribe', {
               method: 'POST',
-              body: JSON.stringify({ audioBase64: base64, mimeType: 'audio/webm' }),
+              body: JSON.stringify({ audioBase64: base64, mimeType: recordedMime }),
             });
             setToolText(res.text || '');
             setToolOutput(`تم تفريغ الصوت:\n${res.text}`);

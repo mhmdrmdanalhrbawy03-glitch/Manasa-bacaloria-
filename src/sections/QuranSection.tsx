@@ -516,14 +516,15 @@ export default function QuranSection({
       };
       mr.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+        const recordedMime = String(mr.mimeType || 'audio/webm').split(';')[0].trim() || 'audio/webm';
+        const blob = new Blob(audioChunksRef.current, { type: recordedMime });
         const reader = new FileReader();
         reader.onloadend = async () => {
           const base64 = String(reader.result || '').split(',')[1] || '';
           try {
             const res = await apiFetch('/api/quran/recognize', {
               method: 'POST',
-              body: JSON.stringify({ audioBase64: base64, mimeType: 'audio/webm' }),
+              body: JSON.stringify({ audioBase64: base64, mimeType: recordedMime }),
             });
             setRecognitionResult(res);
           } catch (err: any) {

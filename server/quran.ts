@@ -1,29 +1,37 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
-import { GoogleGenAI } from '@google/genai';
 import { QURAN_CACHE_DIR, getDB, safeResolveInDir } from './store.ts';
 import { createRateLimiter, requireAuth, type AuthenticatedRequest } from './auth.ts';
 import { validateSafeExternalUrl } from './security.ts';
+import {
+  extractInteractionText,
+  getSharedAudioAiClient,
+  resolveAiErrorResponse,
+  runTextInteractionWithFallback,
+} from './ai.ts';
 
 const router = Router();
 const quranAiLimiter = createRateLimiter('quran_ai', 20, 60 * 1000);
-const ALLOWED_QURAN_AUDIO_MIMES = new Set(['audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/webm', 'audio/ogg']);
+const ALLOWED_QURAN_AUDIO_MIMES = new Set([
+  'audio/mpeg',
+  'audio/mp3',
+  'audio/wav',
+  'audio/webm',
+  'audio/ogg',
+  'audio/mp4',
+  'audio/m4a',
+  'audio/aac',
+  'audio/flac',
+]);
 router.use(requireAuth);
 
-function getQuranAiClient(): GoogleGenAI {
-  const apiKey = String(process.env.MANARA_AI_API_KEY || process.env.GEMINI_API_KEY || '').trim();
-  if (!apiKey) {
-    throw new Error('AI_KEY_MISSING');
-  }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
+function normalizeQuranAudioMime(rawMime: unknown): string {
+  const clean = String(rawMime || 'audio/webm').toLowerCase().trim().split(';')[0];
+  if (clean === 'audio/x-m4a') return 'audio/m4a';
+  if (clean === 'audio/x-wav') return 'audio/wav';
+  if (clean === 'video/webm') return 'audio/webm';
+  return clean;
 }
 
 export interface ReciterInfo {
@@ -318,18 +326,17 @@ router.post('/ayah-analysis', requireAuth, quranAiLimiter, async (req: Authentic
   }
 
   try {
-    const response = await getQuranAiClient().models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: `السورة: ${cleanSurahName} (${sNum}) — الآية رقم (${aNum}):\n"${cleanText}"\n\nالمطلوب: ${taskInstruction}`,
-      config: {
-        systemInstruction: 'أنت عالم متخصص في علوم القرآن الكريم واللغة العربية. التزم بالدقة التامة والأمانة العلمية وذكر المصادر المعتمدة دون اختلاق روايات.',
-      },
+    const interaction = await runTextInteractionWithFallback({
+      input: `السورة: ${cleanSurahName} (${sNum}) — الآية رقم (${aNum}):\n"${cleanText}"\n\nالمطلوب: ${taskInstruction}`,
+      system_instruction:
+        'أنت عالم متخصص في علوم القرآن الكريم واللغة العربية. التزم بالدقة التامة والأمانة العلمية وذكر المصادر المعتمدة دون اختلاق روايات.',
     });
-    const text = response.text || 'لم يتم توليد استجابة.';
+    const text = extractInteractionText(interaction) || 'لم يتم توليد استجابة.';
     memoryCache.set(cacheKey, { data: text, expiresAt: Date.now() + 1000 * 60 * 60 * 24 });
     res.json({ analysis: text });
-  } catch {
-    res.status(500).json({ error: 'تعذر تحليل الآية بالذكاء الاصطناعي.' });
+  } catch (err: any) {
+    const mapped = resolveAiErrorResponse(err, 'تعذر تحليل الآية بالذكاء الاصطناعي.');
+    res.status(mapped.status).json({ error: mapped.message });
   }
 });
 
@@ -345,22 +352,21 @@ router.post('/recognize', requireAuth, quranAiLimiter, async (req: Authenticated
     res.status(413).json({ error: 'حجم التسجيل الصوتي كبير جداً.' });
     return;
   }
-  const cleanMime = String(mimeType || 'audio/webm').toLowerCase().trim().split(';')[0];
+  const cleanMime = normalizeQuranAudioMime(mimeType);
   if (!ALLOWED_QURAN_AUDIO_MIMES.has(cleanMime)) {
-    res.status(400).json({ error: 'صيغة الصوت غير مدعومة.' });
+    res.status(400).json({ error: `صيغة الصوت غير مدعومة (${cleanMime}).` });
     return;
   }
   try {
-    const transResp = await getQuranAiClient().models.generateContent({
+    const transResp = await getSharedAudioAiClient().interactions.create({
       model: 'gemini-3.5-transcribe',
-      contents: {
-        parts: [
-          { inlineData: { mimeType: cleanMime, data: rawAudio } },
-          { text: 'فرّغ النص العربي المتلو من القرآن الكريم بدقة دون إضافة كلمات خارج التلاوة.' },
-        ],
-      },
+      input: [
+        { type: 'audio', mime_type: cleanMime, data: rawAudio },
+        { type: 'text', text: 'فرّغ النص العربي المتلو من القرآن الكريم بدقة دون إضافة كلمات خارج التلاوة.' },
+      ],
+      store: false,
     });
-    const transcript = (transResp.text || '').trim();
+    const transcript = extractInteractionText(transResp).trim();
     let matches: any[] = [];
     if (transcript.length >= 4) {
       const words = transcript.replace(/[^\u0600-\u06FF\s]/g, '').split(/\s+/).slice(0, 6).join(' ');
@@ -381,8 +387,9 @@ router.post('/recognize', requireAuth, quranAiLimiter, async (req: Authenticated
       }
     }
     res.json({ transcript, matches });
-  } catch {
-    res.status(500).json({ error: 'تعذر التعرف على موضع التلاوة.' });
+  } catch (err: any) {
+    const mapped = resolveAiErrorResponse(err, 'تعذر التعرف على موضع التلاوة.');
+    res.status(mapped.status).json({ error: mapped.message });
   }
 });
 

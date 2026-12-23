@@ -88,7 +88,12 @@ import { sanitizeHttpUrl, sanitizeMediaSrc } from '../lib/urlSafety';
 import sciencesCoverImg from '../assets/images/cover_bac_sciences_1797254821952.jpg';
 import svtEconCoverImg from '../assets/images/cover_bac_svt_econ_1797254823906.jpg';
 import instructorLessonImg from '../assets/images/instructor_lesson_board_1797333155740.jpg';
-import heroAcademyBooksImg from '../assets/images/hero_academy_books_1797500170878.jpg';
+import academyEditorialHeroImg from '../assets/images/academy_editorial_hero_1798051640455.jpg';
+import mathCalculusCoverImg from '../assets/images/course_math_calculus_1798051640687.jpg';
+import physicsLabCoverImg from '../assets/images/course_physics_lab_1798051639869.jpg';
+import englishFluencyCoverImg from '../assets/images/course_english_fluency_1798051640389.jpg';
+import historyCivCoverImg from '../assets/images/course_history_civilization_1798051641311.jpg';
+import philosophyLogicCoverImg from '../assets/images/course_philosophy_logic_1798051641317.jpg';
 import aiStudyCompanionImg from '../assets/images/ai_study_companion_1797500168903.jpg';
 import chemistryCoverImg from '../assets/images/course_cover_chemistry_1797500168989.jpg';
 import arabicLitCoverImg from '../assets/images/course_cover_arabic_lit_1797500170142.jpg';
@@ -105,12 +110,36 @@ import {
 } from '../components/TeacherPlatformSuite';
 import { BAC_TRACKS, type RolePermissions, type UserProfile } from '../types';
 
+function normalizeSubjectBucket(raw?: string): string {
+  const s = String(raw || '').trim();
+  if (!s) return 'عام';
+  const low = s.toLowerCase();
+  if (low === 'عربي' || low.includes('عربية') || low.includes('عربى') || low.includes('أدب')) return 'اللغة العربية';
+  if (low === 'انجليزي' || low === 'إنجليزي' || low.includes('إنجليزية') || low.includes('انجليزية') || low.includes('english')) return 'اللغة الإنجليزية';
+  if (low === 'فيزياء' || low === 'كيمياء' || low.includes('فيزيائ') || low.includes('كيميائ')) return 'الفيزياء والكيمياء';
+  if (low === 'تاريخ' || low.includes('جغراف')) return 'التاريخ والجغرافيا';
+  if (low.includes('رياضيات') || low.includes('math')) return 'الرياضيات';
+  if (low.includes('فلسف')) return 'الفلسفة';
+  if (low.includes('الحياة') || low.includes('أحياء') || low.includes('svt')) return 'علوم الحياة والأرض';
+  if (low.includes('إسلام') || low.includes('اسلام') || low.includes('قرآن')) return 'التربية الإسلامية';
+  return s;
+}
+
 function pickCourseFallbackCover(course: any): string {
-  const txt = `${course?.subject || ''} ${course?.title || ''} ${course?.bacTrack || ''}`;
-  if (txt.includes('كيمياء') || txt.includes('فيزياء')) return chemistryCoverImg;
-  if (txt.includes('عرب') || txt.includes('أدب') || txt.includes('فلسف') || txt.includes('تاريخ')) return arabicLitCoverImg;
-  if (txt.includes('الحياة') || txt.includes('اقتصاد') || txt.includes('SVT')) return svtEconCoverImg;
-  if (txt.includes('رياضيات')) return sciencesCoverImg;
+  const bucket = normalizeSubjectBucket(`${course?.subject || ''}`);
+  const txt = `${course?.subject || ''} ${course?.title || ''} ${course?.bacTrack || ''}`.toLowerCase();
+  if (bucket === 'الرياضيات' || txt.includes('رياضيات') || txt.includes('تفاضل') || txt.includes('دوال')) return mathCalculusCoverImg;
+  if (bucket === 'الفيزياء والكيمياء') {
+    if (txt.includes('كيمياء') && !txt.includes('فيزياء')) return chemistryCoverImg;
+    return physicsLabCoverImg;
+  }
+  if (bucket === 'اللغة الإنجليزية') return englishFluencyCoverImg;
+  if (bucket === 'التاريخ والجغرافيا') return historyCivCoverImg;
+  if (bucket === 'الفلسفة') return philosophyLogicCoverImg;
+  if (bucket === 'اللغة العربية') return arabicLitCoverImg;
+  if (bucket === 'علوم الحياة والأرض') return svtEconCoverImg;
+  if (bucket === 'التربية الإسلامية') return arabicLitCoverImg;
+  if (txt.includes('علوم')) return sciencesCoverImg;
   return instructorLessonImg;
 }
 
@@ -260,6 +289,7 @@ export default function EducationSection({
   const [levelFilter, setLevelFilter] = useState('الكل');
   const [onlyMyCourses, setOnlyMyCourses] = useState(false);
   const [onlySavedCourses, setOnlySavedCourses] = useState(false);
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [pricingFilter, setPricingFilter] = useState<'all' | 'free' | 'paid' | 'unlocked'>('all');
   const [unlockedCourseIds, setUnlockedCourseIds] = useState<string[]>([]);
   const [unlockedAllCourses, setUnlockedAllCourses] = useState(false);
@@ -1064,20 +1094,54 @@ export default function EducationSection({
   const allSubjectNames = useMemo(() => {
     const names = new Set<string>();
     subjects.forEach((s) => {
-      if (s?.name) names.add(String(s.name).trim());
+      if (s?.name) names.add(normalizeSubjectBucket(String(s.name)));
     });
     courses.forEach((c) => {
-      if (c?.subject) names.add(String(c.subject).trim());
+      if (c?.subject) names.add(normalizeSubjectBucket(String(c.subject)));
     });
     return Array.from(names);
   }, [subjects, courses]);
+
+  const teacherDirectory = useMemo(() => {
+    const map = new Map<string, { name: string; subject: string; coursesCount: number; ratingAvg: number; totalRating: number }>();
+    courses.forEach((c) => {
+      const name = String(c?.authorName || '').trim();
+      if (!name) return;
+      const bucket = normalizeSubjectBucket(c?.subject);
+      const existing = map.get(name);
+      if (existing) {
+        existing.coursesCount += 1;
+        existing.totalRating += Number(c?.ratingAvg || 4.8);
+        existing.ratingAvg = Math.round((existing.totalRating / existing.coursesCount) * 10) / 10;
+      } else {
+        map.set(name, {
+          name,
+          subject: bucket,
+          coursesCount: 1,
+          ratingAvg: Number(c?.ratingAvg || 4.8),
+          totalRating: Number(c?.ratingAvg || 4.8),
+        });
+      }
+    });
+    return Array.from(map.values())
+      .sort((a, b) => b.coursesCount - a.coursesCount || b.ratingAvg - a.ratingAvg)
+      .slice(0, 8);
+  }, [courses]);
 
   const visibleCourses = useMemo(() => {
     const q = courseSearch.trim().toLowerCase();
     const filtered = courses.filter((c) => {
       const courseSub = String(c.subject || '').trim();
-      if (selectedSubjectsFilter.length > 0 && !selectedSubjectsFilter.includes(courseSub)) return false;
-      if (subjectFilter !== 'الكل' && courseSub !== subjectFilter) return false;
+      const courseBucket = normalizeSubjectBucket(courseSub);
+      if (
+        selectedSubjectsFilter.length > 0 &&
+        !selectedSubjectsFilter.some((s) => s === courseSub || normalizeSubjectBucket(s) === courseBucket)
+      ) {
+        return false;
+      }
+      if (subjectFilter !== 'الكل' && courseSub !== subjectFilter && courseBucket !== normalizeSubjectBucket(subjectFilter)) {
+        return false;
+      }
       if (stageFilter !== 'الكل' && c.stage !== stageFilter) return false;
       if (bacTrackFilter !== 'الكل' && (c.bacTrack || 'جميع المسالك') !== bacTrackFilter) return false;
       if (levelFilter !== 'الكل' && (c.level || 'متوسط') !== levelFilter) return false;
@@ -1324,11 +1388,17 @@ export default function EducationSection({
 
   const dashboardCourses = useMemo(() => {
     const sorted = sortCoursesStable(courses, savedCourseOrder);
-    if (!user) return sorted.slice(0, 6);
-    if (canManageContent) return sorted.slice(0, 6);
-    const mine = sorted.filter((c) => (c.enrolledUids || []).includes(user.uid) || c.authorUid === user.uid);
+    const byRichness = [...sorted].sort((a, b) => {
+      const la = (Array.isArray(a?.units) ? a.units : []).reduce((s: number, u: any) => s + (Array.isArray(u?.lessons) ? u.lessons.length : 0), 0);
+      const lb = (Array.isArray(b?.units) ? b.units : []).reduce((s: number, u: any) => s + (Array.isArray(u?.lessons) ? u.lessons.length : 0), 0);
+      if (lb >= 3 && la < 3) return 1;
+      if (la >= 3 && lb < 3) return -1;
+      return 0;
+    });
+    if (!user || canManageContent) return byRichness.slice(0, 6);
+    const mine = byRichness.filter((c) => (c.enrolledUids || []).includes(user.uid) || c.authorUid === user.uid);
     const mineIds = new Set(mine.map((c) => c.id));
-    const others = sorted.filter((c) => !mineIds.has(c.id));
+    const others = byRichness.filter((c) => !mineIds.has(c.id));
     return [...mine, ...others].slice(0, 6);
   }, [courses, user, canManageContent, savedCourseOrder]);
 
@@ -2065,42 +2135,35 @@ export default function EducationSection({
           </div>
         )}
 
-        {/* TAB 0: ELEVATED MOCKUP-MATCHED ACADEMIC DASHBOARD */}
+        {/* TAB 0: REFINED EDITORIAL ACADEMIC DASHBOARD */}
         {activeTab === 'dashboard' && (
           <div className="space-y-6">
-            {/* 1. Royal Cobalt Hero Welcome Banner with Seamless Academic Artwork & Streak Glass Card */}
-            <section className="relative overflow-hidden rounded-3xl bg-gradient-to-l from-[#082B6B] via-[#114EB3] to-[#0A3175] text-white shadow-lg shadow-blue-950/15">
-              {/* Seamless center illustration blended softly into royal cobalt */}
-              <div className="pointer-events-none absolute inset-0 hidden md:flex items-center justify-center opacity-85">
-                <div className="relative h-full w-[52%] max-w-[540px]">
-                  <img
-                    src={heroAcademyBooksImg}
-                    alt=""
-                    aria-hidden="true"
-                    className="h-full w-full object-cover object-center mix-blend-lighten"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-l from-[#0B3683] via-transparent to-[#0B3683]" />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#092C6D]/70 via-transparent to-[#092C6D]/40" />
-                </div>
-              </div>
+            {/* 1. Architectural Editorial Hero Banner */}
+            <section className="relative overflow-hidden rounded-3xl bg-[#0B1F3A] text-white border border-slate-800/40 shadow-sm">
+              <img
+                src={academyEditorialHeroImg}
+                alt=""
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-55"
+              />
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-l from-[#071529]/95 via-[#0B2344]/82 to-[#071529]/55" />
 
-              <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 p-6 sm:p-8 lg:px-10">
-                {/* Right Side (RTL Start): Greeting & Primary CTA */}
-                <div className="space-y-3 max-w-lg">
-                  <div className="text-xs font-bold text-sky-200/90 flex flex-wrap items-center gap-2">
+              <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 p-6 sm:p-8 lg:px-10 lg:py-9">
+                <div className="space-y-3 max-w-xl">
+                  <div className="text-xs font-semibold text-sky-200/90 flex flex-wrap items-center gap-2">
                     <span>{user?.bacTrack || 'الثانية باكالوريا'}</span>
                     <span aria-hidden="true" className="opacity-45">·</span>
                     <span>{user?.roleName || 'طالب الأكاديمية'}</span>
                   </div>
-                  <h1 dir="auto" className="text-2xl sm:text-3xl font-extrabold tracking-tight bidi-safe">
-                    مرحباً بك يا {firstName}
+                  <h1 dir="auto" className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-snug bidi-safe">
+                    أهلاً بعودتك، {firstName}
                   </h1>
-                  <p className="text-sm text-blue-100/90 leading-relaxed">
+                  <p className="text-sm text-slate-200/90 leading-relaxed max-w-lg">
                     {lastLessonTitle
-                      ? `آخر درس توقفت عنده: ${lastLessonTitle} — جاهز تكمل رحلتك التعليمية؟`
-                      : 'جاهز تكمل رحلتك التعليمية؟'}
+                      ? `آخر درس وصلت إليه: ${lastLessonTitle}`
+                      : 'تصفح كورسات نخبة المدرسين عبر جميع المواد الدراسية وواصل تقدمك بهدوء وتركيز.'}
                   </p>
-                  <div className="pt-1 flex flex-wrap items-center gap-2.5">
+                  <div className="pt-2 flex flex-wrap items-center gap-2.5">
                     <button
                       type="button"
                       onClick={() => {
@@ -2112,10 +2175,21 @@ export default function EducationSection({
                           setCourseViewMode('catalog');
                         }
                       }}
-                      className="inline-flex items-center gap-2 rounded-xl bg-white hover:bg-blue-50 text-[#0A2D6E] px-5 py-2.5 text-xs sm:text-sm font-extrabold shadow-md transition whitespace-nowrap"
+                      className="inline-flex items-center gap-2 rounded-xl bg-white hover:bg-slate-100 text-[#0B1F3A] px-5 py-2.5 text-xs sm:text-sm font-extrabold transition whitespace-nowrap"
                     >
-                      <Play className="w-4 h-4 fill-[#2563EB] text-[#2563EB]" />
+                      <Play className="w-4 h-4 fill-[#1D4ED8] text-[#1D4ED8]" />
                       <span>استكمال التعلم</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab('courses');
+                        setCourseViewMode('catalog');
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-white/12 hover:bg-white/20 text-white px-4 py-2.5 text-xs sm:text-sm font-bold transition whitespace-nowrap"
+                    >
+                      <BookOpen className="w-4 h-4" />
+                      <span>دليل الكورسات</span>
                     </button>
                     {canManageContent && (
                       <button
@@ -2125,7 +2199,7 @@ export default function EducationSection({
                           setCourseViewMode('catalog');
                           setShowCreateCoursePanel(true);
                         }}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white px-4 py-2.5 text-xs font-bold transition-colors whitespace-nowrap"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 hover:bg-white/15 text-white px-4 py-2.5 text-xs font-bold transition whitespace-nowrap"
                       >
                         <Plus className="w-4 h-4" />
                         <span>نشر كورس</span>
@@ -2134,165 +2208,118 @@ export default function EducationSection({
                   </div>
                 </div>
 
-                {/* Left Side (RTL End): Streak Counter */}
-                <div className="w-full sm:w-auto min-w-[205px] rounded-2xl bg-white/12 border border-white/20 p-4 sm:p-5 text-center shadow-inner space-y-2">
-                  <div className="flex items-center justify-center gap-2.5">
-                    <Flame className="w-8 h-8 text-amber-400 fill-amber-400 shrink-0" />
-                    <div className="text-right leading-tight">
-                      <div className="text-2xl sm:text-3xl font-extrabold font-mono-num text-white">
-                        {dailyStreak}
-                      </div>
-                      <div className="text-xs font-bold text-blue-100">
-                        {dailyStreak === 1 ? 'يوم متتالي' : 'أيام متتالية'}
-                      </div>
-                    </div>
+                {/* Calm Integrated Streak Stat */}
+                <div className="w-full sm:w-auto min-w-[180px] rounded-2xl bg-slate-950/45 border border-white/15 px-5 py-4 flex sm:flex-col items-center sm:items-center justify-between gap-2 text-center">
+                  <div className="flex items-center gap-2.5">
+                    <Flame className="w-6 h-6 text-amber-400 fill-amber-400 shrink-0" />
+                    <span className="text-3xl font-extrabold font-mono-num text-white leading-none">{dailyStreak}</span>
                   </div>
-                  <div className="rounded-lg bg-white/10 px-3 py-1 text-[11px] font-semibold text-blue-100">
-                    استمر .. أنت على الطريق الصحيح
+                  <div className="text-xs font-semibold text-slate-200/90">
+                    {dailyStreak === 1 ? 'يوم التزام متتالي' : 'أيام التزام متتالية'}
                   </div>
                 </div>
               </div>
             </section>
 
-            {/* 2. Full-Width Clickable 4-KPI Strip */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('courses');
-                  setCourseViewMode('catalog');
-                }}
-                className="group bg-white dark:bg-[#0D1E3A] border border-slate-200/90 dark:border-slate-800 hover:border-[#2563EB] dark:hover:border-sky-400 rounded-2xl p-4 sm:p-5 shadow-xs hover:shadow-md transition-all flex items-center justify-between gap-3 text-right"
-              >
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-50 dark:bg-blue-950/70 text-[#2563EB] dark:text-sky-400 border border-blue-100/80 dark:border-blue-900/50">
-                    <BookOpen className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-2xl font-extrabold font-mono-num text-[#0B1F3A] dark:text-white leading-tight">
-                      {academyKpis.enrolledCount || courses.length}
-                    </div>
-                    <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                      كورس متاح
+            {/* 2. Single-Elevation Unified KPI Strip (No Box Soup) */}
+            <div className="rounded-2xl bg-white dark:bg-[#0C1930] border border-slate-200/80 dark:border-slate-800/90 overflow-hidden">
+              <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-x divide-x-reverse divide-slate-100 dark:divide-slate-800/90">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('courses');
+                    setCourseViewMode('catalog');
+                  }}
+                  className="p-5 flex items-center justify-between gap-3 text-right hover:bg-slate-50/80 dark:hover:bg-white/[0.03] transition"
+                >
+                  <div>
+                    <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">الكورسات المتاحة</div>
+                    <div className="text-2xl font-extrabold font-mono-num text-[#0B1F3A] dark:text-white mt-1 leading-none">
+                      {courses.length}
                     </div>
                   </div>
-                </div>
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-50 dark:bg-white/6 text-slate-400 group-hover:bg-blue-50 group-hover:text-[#2563EB] dark:group-hover:bg-blue-950/60 dark:group-hover:text-sky-400 transition">
-                  <ChevronLeft className="w-4 h-4" />
-                </span>
-              </button>
+                  <BookOpen className="w-5 h-5 text-[#1D4ED8] dark:text-sky-400 opacity-80 shrink-0" />
+                </button>
 
-              <button
-                type="button"
-                onClick={() => setActiveTab('academy')}
-                className="group bg-white dark:bg-[#0D1E3A] border border-slate-200/90 dark:border-slate-800 hover:border-[#2563EB] dark:hover:border-sky-400 rounded-2xl p-4 sm:p-5 shadow-xs hover:shadow-md transition-all flex items-center justify-between gap-3 text-right"
-              >
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-sky-50 dark:bg-sky-950/70 text-[#2563EB] dark:text-sky-400 border border-sky-100/80 dark:border-sky-900/50">
-                    <Clock className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-2xl font-extrabold font-mono-num text-[#0B1F3A] dark:text-white leading-tight">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('academy')}
+                  className="p-5 flex items-center justify-between gap-3 text-right hover:bg-slate-50/80 dark:hover:bg-white/[0.03] transition"
+                >
+                  <div>
+                    <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">ساعات المذاكرة</div>
+                    <div className="text-2xl font-extrabold font-mono-num text-[#0B1F3A] dark:text-white mt-1 leading-none">
                       {studyHours}
                     </div>
-                    <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                      ساعة تعلم
-                    </div>
                   </div>
-                </div>
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-50 dark:bg-white/6 text-slate-400 group-hover:bg-blue-50 group-hover:text-[#2563EB] dark:group-hover:bg-blue-950/60 dark:group-hover:text-sky-400 transition">
-                  <ChevronLeft className="w-4 h-4" />
-                </span>
-              </button>
+                  <Clock className="w-5 h-5 text-sky-600 dark:text-sky-400 opacity-80 shrink-0" />
+                </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('courses');
-                  setCourseViewMode('catalog');
-                }}
-                className="group bg-white dark:bg-[#0D1E3A] border border-slate-200/90 dark:border-slate-800 hover:border-emerald-500 rounded-2xl p-4 sm:p-5 shadow-xs hover:shadow-md transition-all flex items-center justify-between gap-3 text-right"
-              >
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <AnimatedProgressRing
-                    percent={academyKpis.overallPct}
-                    size={48}
-                    strokeWidth={5}
-                    colorClass="text-emerald-500"
-                    trackClass="text-emerald-500/20"
-                  />
-                  <div className="min-w-0">
-                    <div className="text-2xl font-extrabold font-mono-num text-[#0B1F3A] dark:text-white leading-tight">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('courses');
+                    setCourseViewMode('catalog');
+                  }}
+                  className="p-5 flex items-center justify-between gap-3 text-right hover:bg-slate-50/80 dark:hover:bg-white/[0.03] transition"
+                >
+                  <div>
+                    <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">نسبة الإنجاز</div>
+                    <div className="text-2xl font-extrabold font-mono-num text-[#0B1F3A] dark:text-white mt-1 leading-none">
                       {academyKpis.overallPct}%
                     </div>
-                    <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                      نسبة الإنجاز
-                    </div>
                   </div>
-                </div>
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-50 dark:bg-white/6 text-slate-400 group-hover:bg-emerald-50 group-hover:text-emerald-600 dark:group-hover:bg-emerald-950/50 dark:group-hover:text-emerald-400 transition">
-                  <ChevronLeft className="w-4 h-4" />
-                </span>
-              </button>
+                  <AnimatedProgressRing
+                    percent={academyKpis.overallPct}
+                    size={38}
+                    strokeWidth={4}
+                    colorClass="text-emerald-600 dark:text-emerald-400"
+                    trackClass="text-slate-200 dark:text-slate-800"
+                  />
+                </button>
 
-              <button
-                type="button"
-                onClick={() => setActiveTab('academy')}
-                className="group bg-white dark:bg-[#0D1E3A] border border-slate-200/90 dark:border-slate-800 hover:border-amber-500 rounded-2xl p-4 sm:p-5 shadow-xs hover:shadow-md transition-all flex items-center justify-between gap-3 text-right"
-              >
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-50 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400 border border-amber-100/80 dark:border-amber-900/50">
-                    <Award className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-2xl font-extrabold font-mono-num text-[#0B1F3A] dark:text-white leading-tight">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('academy')}
+                  className="p-5 flex items-center justify-between gap-3 text-right hover:bg-slate-50/80 dark:hover:bg-white/[0.03] transition"
+                >
+                  <div>
+                    <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">الشهادات والإنجازات</div>
+                    <div className="text-2xl font-extrabold font-mono-num text-[#0B1F3A] dark:text-white mt-1 leading-none">
                       {certificates.length}
                     </div>
-                    <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                      إنجازات وشهادات
-                    </div>
                   </div>
-                </div>
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-50 dark:bg-white/6 text-slate-400 group-hover:bg-amber-50 group-hover:text-amber-600 dark:group-hover:bg-amber-950/50 dark:group-hover:text-amber-400 transition">
-                  <ChevronLeft className="w-4 h-4" />
-                </span>
-              </button>
+                  <Award className="w-5 h-5 text-amber-500 opacity-85 shrink-0" />
+                </button>
+              </div>
             </div>
 
-            {/* Quick Access Bar for Teacher-Platform Sections */}
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setActiveTab('live')}
-                className="px-4 py-2 rounded-xl bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-800 hover:border-rose-400 dark:hover:border-rose-500 text-xs font-extrabold text-[#0B1F3A] dark:text-white flex items-center gap-2 whitespace-nowrap transition"
-              >
-                <Radio className="w-3.5 h-3.5 text-rose-500" />
-                الحصص المباشرة والحضور
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('students')}
-                className="px-4 py-2 rounded-xl bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-800 hover:border-amber-400 dark:hover:border-amber-500 text-xs font-extrabold text-[#0B1F3A] dark:text-white flex items-center gap-2 whitespace-nowrap transition"
-              >
-                <Trophy className="w-3.5 h-3.5 text-amber-500" />
-                {canManageContent || user?.isTeacher ? 'أوائل المنصة ومتابعة الطلاب' : 'لوحة الأوائل وتقرير ولي الأمر'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('assignments')}
-                className="px-4 py-2 rounded-xl bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-800 hover:border-[#2563EB] dark:hover:border-sky-400 text-xs font-extrabold text-[#0B1F3A] dark:text-white flex items-center gap-2 whitespace-nowrap transition"
-              >
-                <FileText className="w-3.5 h-3.5 text-[#2563EB] dark:text-sky-400" />
-                الواجبات والتصحيح
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('libraries')}
-                className="px-4 py-2 rounded-xl bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-800 hover:border-emerald-400 dark:hover:border-emerald-500 text-xs font-extrabold text-[#0B1F3A] dark:text-white flex items-center gap-2 whitespace-nowrap transition"
-              >
-                <BookMarked className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                المكتبة المرجعية
-              </button>
+            {/* Clean Minimal Quick Links Row */}
+            <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+              {[
+                { label: 'الحصص المباشرة والحضور', icon: Radio, color: 'text-rose-500', onClick: () => setActiveTab('live') },
+                {
+                  label: canManageContent || user?.isTeacher ? 'الأوائل ومتابعة الطلاب' : 'لوحة الأوائل وتقرير ولي الأمر',
+                  icon: Trophy,
+                  color: 'text-amber-500',
+                  onClick: () => setActiveTab('students'),
+                },
+                { label: 'الواجبات والتصحيح', icon: FileText, color: 'text-[#1D4ED8] dark:text-sky-400', onClick: () => setActiveTab('assignments') },
+                { label: 'المكتبة المرجعية', icon: BookMarked, color: 'text-emerald-600 dark:text-emerald-400', onClick: () => setActiveTab('libraries') },
+              ].map((link) => {
+                const LIcon = link.icon;
+                return (
+                  <button
+                    key={link.label}
+                    type="button"
+                    onClick={link.onClick}
+                    className="px-3.5 py-2 rounded-xl bg-white dark:bg-[#0C1930] border border-slate-200/75 dark:border-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-2 whitespace-nowrap shrink-0 transition"
+                  >
+                    <LIcon className={`w-3.5 h-3.5 ${link.color}`} />
+                    {link.label}
+                  </button>
+                );
+              })}
             </div>
 
             {/* Live Class Upcoming / Active Broadcast Strip */}
@@ -2382,7 +2409,7 @@ export default function EducationSection({
                             <button
                               type="button"
                               onClick={() => handleOpenCourse(c)}
-                              className="relative aspect-video w-full overflow-hidden bg-slate-900 block text-right focus:outline-none"
+                              className="relative aspect-[16/10] w-full overflow-hidden bg-slate-900 block text-right focus:outline-none"
                             >
                               <img
                                 key={cover}
@@ -2398,12 +2425,12 @@ export default function EducationSection({
                                 className="h-full w-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                               />
                               <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#071124]/85 via-[#071124]/15 to-transparent" />
-                              <div className="absolute bottom-2.5 inset-x-3 flex items-center justify-between gap-2 text-white">
-                                <span className="text-[11px] font-bold text-sky-200 truncate">
-                                  {c.subject || c.stage || 'منهج دراسي'}
+                              <div className="absolute bottom-2.5 inset-x-3.5 flex items-center justify-between gap-2 text-white">
+                                <span className="text-[11px] font-semibold text-sky-200 truncate">
+                                  {normalizeSubjectBucket(c.subject || c.stage || 'منهج دراسي')}
                                 </span>
-                                <span className="w-8 h-8 rounded-full bg-white text-[#0B1F3A] flex items-center justify-center shrink-0 shadow-md transition-transform group-hover:scale-105">
-                                  <Play className="w-3.5 h-3.5 fill-current translate-x-[1px]" />
+                                <span className="w-7 h-7 rounded-full bg-white text-[#0B1F3A] flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
+                                  <Play className="w-3 h-3 fill-current translate-x-[1px]" />
                                 </span>
                               </div>
                             </button>
@@ -2480,68 +2507,54 @@ export default function EducationSection({
                   )}
                 </div>
 
-                {/* 3 Secondary Quick-Metrics Strip */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('academy')}
-                    className="group bg-white dark:bg-[#0D1E3A] border border-slate-200/90 dark:border-slate-800 hover:border-[#2563EB] rounded-2xl p-4 shadow-xs hover:shadow-md transition-all flex items-center justify-between gap-3 text-right"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 dark:bg-blue-950/70 text-[#2563EB] dark:text-sky-400 border border-blue-100/80 dark:border-blue-900/50">
-                        <Clock className="w-4 h-4" />
-                      </span>
-                      <div className="min-w-0">
-                        <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">الوقت المستغرق</div>
-                        <div className="text-base font-extrabold font-mono-num text-[#0B1F3A] dark:text-white mt-0.5">
-                          {studyHours} ساعة
-                        </div>
+                {/* Teacher Showcase Strip (Dynamic from Active Courses) */}
+                {teacherDirectory.length > 0 && (
+                  <div className="bg-white dark:bg-[#0C1930] border border-slate-200/80 dark:border-slate-800/90 rounded-2xl p-5 space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h3 className="font-extrabold text-sm sm:text-base text-[#0B1F3A] dark:text-white">
+                          نخبة مدرسي المنارة
+                        </h3>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                          اضغط على أي مدرس لعرض كورساته مباشرة
+                        </p>
                       </div>
-                    </div>
-                    <ChevronLeft className="w-4 h-4 text-slate-400 group-hover:text-[#2563EB] shrink-0 transition" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveTab('courses');
-                      setCourseViewMode('catalog');
-                    }}
-                    className="group bg-white dark:bg-[#0D1E3A] border border-slate-200/90 dark:border-slate-800 hover:border-[#2563EB] rounded-2xl p-4 shadow-xs hover:shadow-md transition-all flex items-center justify-between gap-3 text-right"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-50 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400 border border-sky-100/80 dark:border-sky-900/50">
-                        <Play className="w-4 h-4 fill-current" />
+                      <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 tabular-nums">
+                        {teacherDirectory.length} مدرس
                       </span>
-                      <div className="min-w-0">
-                        <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">عدد الدروس المكتملة</div>
-                        <div className="text-base font-extrabold font-mono-num text-[#0B1F3A] dark:text-white mt-0.5">
-                          {academyKpis.doneLessonsCount} درس
-                        </div>
-                      </div>
                     </div>
-                    <ChevronLeft className="w-4 h-4 text-slate-400 group-hover:text-[#2563EB] shrink-0 transition" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('academy')}
-                    className="group bg-white dark:bg-[#0D1E3A] border border-slate-200/90 dark:border-slate-800 hover:border-[#2563EB] rounded-2xl p-4 shadow-xs hover:shadow-md transition-all flex items-center justify-between gap-3 text-right"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 border border-emerald-100/80 dark:border-emerald-900/50">
-                        <BarChart3 className="w-4 h-4" />
-                      </span>
-                      <div className="min-w-0">
-                        <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">الأداء العام</div>
-                        <div className="text-base font-extrabold font-mono-num text-[#0B1F3A] dark:text-white mt-0.5">
-                          {academyKpis.overallPct > 0 ? academyKpis.overallPct : 95}%
-                        </div>
-                      </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                      {teacherDirectory.slice(0, 8).map((teacher) => {
+                        const initial = Array.from(teacher.name.replace(/^(أ\.|د\.)\s*/, ''))[0] || 'م';
+                        return (
+                          <button
+                            key={teacher.name}
+                            type="button"
+                            onClick={() => {
+                              setCourseSearch(teacher.name);
+                              setSubjectFilter('الكل');
+                              setCourseViewMode('catalog');
+                              setActiveTab('courses');
+                            }}
+                            className="flex items-center gap-3 p-3 rounded-xl bg-slate-50/80 dark:bg-[#081428] border border-transparent hover:border-slate-300 dark:hover:border-slate-700 text-right transition"
+                          >
+                            <div className="h-9 w-9 rounded-full bg-[#0B1F3A] dark:bg-sky-500/20 text-white dark:text-sky-300 flex items-center justify-center text-xs font-extrabold shrink-0">
+                              {initial}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div dir="auto" className="text-xs font-bold text-[#0B1F3A] dark:text-white truncate bidi-safe">
+                                {teacher.name}
+                              </div>
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5 tabular-nums">
+                                {teacher.subject} · {teacher.coursesCount} كورس
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
                     </div>
-                    <ChevronLeft className="w-4 h-4 text-slate-400 group-hover:text-[#2563EB] shrink-0 transition" />
-                  </button>
-                </div>
+                  </div>
+                )}
 
                 {/* Upcoming Schedule & Deadlines */}
                 <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200/80 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
@@ -3018,85 +3031,55 @@ export default function EducationSection({
           </div>
         )}
 
-        {/* TAB 1: CLEAN LMS COURSES SYSTEM (UNIFIED CATALOG & CINEMA COURSE THEATER) */}
+        {/* TAB 1: CLEAN EDITORIAL LMS COURSES SYSTEM */}
         {activeTab === 'courses' && (
           <div className="space-y-6">
             {courseViewMode === 'catalog' || !selectedCourse ? (
               <div className="space-y-5">
-                {/* Courses KPI Summary Strip */}
-                {courses.length > 0 && (() => {
-                  const totalLessonsAll = courses.reduce((sum, c) => sum + getCourseStats(c).lessonsCount, 0);
-                  const totalMinutesAll = courses.reduce((sum, c) => sum + getCourseStats(c).totalMinutes, 0);
-                  const totalHoursLabel = totalMinutesAll >= 60 ? `${(totalMinutesAll / 60).toFixed(1)} س` : `${totalMinutesAll} د`;
-                  const completedAll = courses.reduce((sum, c) => sum + getCourseStats(c).doneCount, 0);
+                {/* Optional Compact Resume Banner */}
+                {(() => {
                   const resumeCourse = courses.find((c) => {
                     const st = getCourseStats(c);
                     return st.lessonsCount > 0 && st.progressPct > 0 && st.progressPct < 100;
                   });
-
+                  if (!resumeCourse) return null;
+                  const rStats = getCourseStats(resumeCourse);
                   return (
-                    <div className="space-y-4">
-                      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-                        {[
-                          { label: 'إجمالي الكورسات', value: String(courses.length), icon: BookOpen, tone: 'text-blue-600 dark:text-sky-400 bg-blue-50 dark:bg-sky-500/10' },
-                          { label: 'إجمالي الدروس', value: String(totalLessonsAll), icon: Film, tone: 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/10' },
-                          { label: 'المحتوى التعليمي', value: totalHoursLabel, icon: Clock, tone: 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-500/10' },
-                          { label: 'دروس أنجزتها', value: `${completedAll}`, icon: CheckCircle2, tone: 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/10' },
-                        ].map((k) => {
-                          const KIcon = k.icon;
-                          return (
-                            <div key={k.label} className="rounded-2xl bg-white dark:bg-[#0D1E3A] border border-slate-200/80 dark:border-slate-800 p-4 flex items-center gap-3 shadow-xs">
-                              <div className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 ${k.tone}`}>
-                                <KIcon className="w-5 h-5" />
-                              </div>
-                              <div className="min-w-0">
-                                <div className="text-xl font-extrabold tabular-nums text-[#0B1F3A] dark:text-white leading-tight">{k.value}</div>
-                                <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate mt-0.5">{k.label}</div>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-
-                      {resumeCourse && (() => {
-                        const rStats = getCourseStats(resumeCourse);
-                        return (
-                          <div className="rounded-2xl bg-gradient-to-l from-[#0B2D6B] via-[#13469E] to-[#1D4ED8] text-white p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 shadow-md">
-                            <div className="min-w-0 space-y-1.5 flex-1">
-                              <div className="text-[11px] font-bold text-sky-200">أكمل من حيث توقفت · {resumeCourse.subject || resumeCourse.stage}</div>
-                              <h3 dir="auto" className="text-base sm:text-lg font-extrabold truncate bidi-safe">{resumeCourse.title}</h3>
-                              <div className="flex items-center gap-3 text-xs text-blue-100 tabular-nums">
-                                <span>{rStats.doneCount} من {rStats.lessonsCount} درس مكتمل</span>
-                                <div className="w-32 h-1.5 rounded-full bg-white/25 overflow-hidden">
-                                  <div className="h-full bg-white rounded-full" style={{ width: `${rStats.progressPct}%` }} />
-                                </div>
-                                <span className="font-extrabold">{rStats.progressPct}%</span>
-                              </div>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => handleOpenCourse(resumeCourse)}
-                              className="px-5 py-2.5 rounded-xl bg-white hover:bg-blue-50 text-[#0B1F3A] text-xs font-extrabold flex items-center gap-2 whitespace-nowrap shadow-sm transition shrink-0"
-                            >
-                              <Play className="w-4 h-4 fill-current" />
-                              متابعة التعلم الآن
-                            </button>
+                    <div className="rounded-2xl bg-[#0B1F3A] text-white p-4 sm:px-6 flex flex-wrap items-center justify-between gap-4 border border-slate-800/60">
+                      <div className="min-w-0 space-y-1 flex-1">
+                        <div className="text-[11px] font-semibold text-sky-300">
+                          أكمل من حيث توقفت · {normalizeSubjectBucket(resumeCourse.subject || resumeCourse.stage)}
+                        </div>
+                        <h3 dir="auto" className="text-base font-extrabold truncate bidi-safe">{resumeCourse.title}</h3>
+                        <div className="flex items-center gap-3 text-xs text-slate-300 tabular-nums">
+                          <span>{rStats.doneCount} من {rStats.lessonsCount} درس</span>
+                          <div className="w-28 h-1.5 rounded-full bg-white/20 overflow-hidden">
+                            <div className="h-full bg-sky-400 rounded-full" style={{ width: `${rStats.progressPct}%` }} />
                           </div>
-                        );
-                      })()}
+                          <span className="font-bold text-white">{rStats.progressPct}%</span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenCourse(resumeCourse)}
+                        className="px-4 py-2 rounded-xl bg-white hover:bg-slate-100 text-[#0B1F3A] text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition"
+                      >
+                        <Play className="w-3.5 h-3.5 fill-current" />
+                        متابعة الآن
+                      </button>
                     </div>
                   );
                 })()}
 
-                {/* Single Clean Catalog Header & Unified Filter Bar (Zero Duplicate Controls) */}
-                <div className="bg-white dark:bg-[#0D1E3A] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
+                {/* Clean 2-Tier Catalog Header & Filter Surface */}
+                <div className="bg-white dark:bg-[#0C1930] border border-slate-200/80 dark:border-slate-800/90 rounded-2xl p-4 sm:p-6 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h2 className="font-extrabold text-base sm:text-lg text-[#0B1F3A] dark:text-white">
-                        دليل الكورسات والمناهج الدراسية
+                      <h2 className="font-extrabold text-lg sm:text-xl text-[#0B1F3A] dark:text-white tracking-tight">
+                        دليل الكورسات والمدرسين
                       </h2>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-                        {visibleCourses.length} كورس معروض · {allSubjectNames.length} مادة دراسية{savedCourseIds.length > 0 ? ` · ${savedCourseIds.length} محفوظ` : ''}
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
+                        {visibleCourses.length} كورس · {allSubjectNames.length} مادة دراسية · {courses.reduce((s, c) => s + getCourseStats(c).lessonsCount, 0)} درس متاح
                       </p>
                     </div>
 
@@ -3204,35 +3187,35 @@ export default function EducationSection({
                     </form>
                   )}
 
-                  {/* Single Subject Filter Tabs Row */}
-                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                  {/* Tier 1: Normalized Subject Tabs Row */}
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
                     <button
                       type="button"
                       onClick={() => {
                         setSubjectFilter('الكل');
                         setSelectedSubjectsFilter([]);
                       }}
-                      className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 border transition ${
+                      className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition ${
                         subjectFilter === 'الكل' && selectedSubjectsFilter.length === 0
-                          ? 'bg-[#0B1F3A] dark:bg-[#2563EB] text-white border-[#0B1F3A] dark:border-[#2563EB]'
-                          : 'bg-white dark:bg-[#081428] border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-300 hover:border-blue-400'
+                          ? 'bg-[#0B1F3A] dark:bg-[#1D4ED8] text-white'
+                          : 'bg-slate-50 dark:bg-[#081428] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                       }`}
                     >
                       كل المواد ({courses.length})
                     </button>
 
                     {allSubjectNames.map((subName) => {
-                      const subObj = subjects.find((s) => String(s.name).trim() === subName);
-                      const count = courses.filter((c) => String(c.subject || '').trim() === subName).length;
+                      const subObj = subjects.find((s) => normalizeSubjectBucket(String(s.name)) === subName);
+                      const count = courses.filter((c) => normalizeSubjectBucket(String(c.subject || '')) === subName).length;
                       const active = subjectFilter === subName;
                       const canDel = Boolean(subObj && canManageContent);
                       return (
                         <div
                           key={subName}
-                          className={`inline-flex items-center rounded-xl text-xs font-bold shrink-0 border transition ${
+                          className={`inline-flex items-center rounded-xl text-xs font-bold shrink-0 transition ${
                             active
-                              ? 'bg-[#2563EB] text-white border-[#2563EB]'
-                              : 'bg-white dark:bg-[#081428] border-slate-200 dark:border-slate-700/80 text-[#0B1F3A] dark:text-slate-200 hover:border-blue-400'
+                              ? 'bg-[#1D4ED8] text-white'
+                              : 'bg-slate-50 dark:bg-[#081428] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
                           }`}
                         >
                           <button
@@ -3244,16 +3227,16 @@ export default function EducationSection({
                             className="px-3 py-2 flex items-center gap-1.5 whitespace-nowrap"
                           >
                             <span dir="auto" className="bidi-safe">{subName}</span>
-                            <span className={`tabular-nums text-[11px] ${active ? 'text-blue-100' : 'text-slate-400 dark:text-slate-400'}`}>
+                            <span className={`tabular-nums text-[11px] ${active ? 'text-sky-100' : 'text-slate-400'}`}>
                               {count}
                             </span>
                           </button>
                           {canDel && (
                             <button
                               type="button"
-                              onClick={() => handleDeleteSubject(subObj.id, subName)}
-                              title={`حذف مادة ${subName}`}
-                              className={`pl-2 pr-0.5 py-2 opacity-75 hover:opacity-100 ${
+                              onClick={() => handleDeleteSubject(subObj.id, subObj.name)}
+                              title={`حذف مادة ${subObj.name}`}
+                              className={`pl-2 pr-0.5 py-2 opacity-70 hover:opacity-100 ${
                                 active ? 'text-white' : 'text-rose-500 dark:text-rose-400'
                               }`}
                             >
@@ -3265,200 +3248,225 @@ export default function EducationSection({
                     })}
                   </div>
 
-                  {/* Single Unified Search & Filter Row */}
-                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-2.5">
-                    <div className="relative flex-1 min-w-[220px]">
-                      <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="text"
-                        value={courseSearch}
-                        onChange={(e) => setCourseSearch(e.target.value)}
-                        placeholder="ابحث باسم الكورس أو المادة أو المدرس..."
-                        className="w-full pr-9 pl-3 py-2 rounded-xl bg-slate-50 dark:bg-[#081428] border border-slate-200 dark:border-slate-700 text-xs dark:text-slate-100 focus:outline-none focus:border-blue-500"
-                      />
-                    </div>
+                  {/* Tier 2: Calm Single Search Bar + Expandable Filters */}
+                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 space-y-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="relative flex-1 min-w-[220px]">
+                        <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={courseSearch}
+                          onChange={(e) => setCourseSearch(e.target.value)}
+                          placeholder="ابحث باسم الكورس أو المادة أو المدرس..."
+                          className="w-full pr-9 pl-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#081428] border border-slate-200/80 dark:border-slate-700/80 text-xs text-[#0B1F3A] dark:text-slate-100 focus:outline-none focus:border-[#1D4ED8]"
+                        />
+                      </div>
 
-                    <select
-                      value={bacTrackFilter}
-                      onChange={(e) => setBacTrackFilter(e.target.value)}
-                      aria-label="تصفية حسب مسلك الباكالوريا"
-                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#081428] border border-slate-200 dark:border-slate-700 text-xs font-semibold text-[#0B1F3A] dark:text-slate-100"
-                    >
-                      <option value="الكل">المسلك: الكل</option>
-                      {BAC_TRACKS.map((tr) => (
-                        <option key={tr} value={tr}>{tr}</option>
-                      ))}
-                    </select>
-
-                    <select
-                      value={stageFilter}
-                      onChange={(e) => setStageFilter(e.target.value)}
-                      aria-label="تصفية حسب المرحلة"
-                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#081428] border border-slate-200 dark:border-slate-700 text-xs font-semibold text-[#0B1F3A] dark:text-slate-100"
-                    >
-                      {stages.map((st) => (
-                        <option key={st} value={st}>المرحلة: {st}</option>
-                      ))}
-                    </select>
-
-                    <select
-                      value={levelFilter}
-                      onChange={(e) => setLevelFilter(e.target.value)}
-                      aria-label="تصفية حسب المستوى"
-                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#081428] border border-slate-200 dark:border-slate-700 text-xs font-semibold text-[#0B1F3A] dark:text-slate-100"
-                    >
-                      {['الكل', 'مبتدئ', 'متوسط', 'متقدم'].map((lvl) => (
-                        <option key={lvl} value={lvl}>المستوى: {lvl}</option>
-                      ))}
-                    </select>
-
-                    <select
-                      value={courseSort}
-                      onChange={(e) => setCourseSort(e.target.value as any)}
-                      disabled={isReorderingCourses}
-                      aria-label="ترتيب الكورسات"
-                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#081428] border border-slate-200 dark:border-slate-700 text-xs font-bold text-[#0B1F3A] dark:text-slate-100 disabled:opacity-60"
-                    >
-                      <option value="manual">الترتيب: المخصص (الثابت)</option>
-                      <option value="newest">الأحدث إنشاءً</option>
-                      <option value="popular">الأكثر متابعة</option>
-                      <option value="rating">الأعلى تقييماً</option>
-                      <option value="progress">الأعلى إنجازاً</option>
-                      <option value="name">أبجدياً</option>
-                    </select>
-
-                    {courses.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => (isReorderingCourses ? cancelCourseReorderMode() : enterCourseReorderMode())}
-                        className={`px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 border inline-flex items-center gap-1.5 transition ${
-                          isReorderingCourses
-                            ? 'bg-[#2563EB] text-white border-[#2563EB]'
-                            : 'bg-slate-50 dark:bg-[#081428] text-[#0B1F3A] dark:text-slate-100 border-slate-200 dark:border-slate-700 hover:border-blue-400'
-                        }`}
+                      <select
+                        value={pricingFilter}
+                        onChange={(e) => setPricingFilter(e.target.value as any)}
+                        aria-label="تصفية حسب السعر"
+                        className="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#081428] border border-slate-200/80 dark:border-slate-700/80 text-xs font-bold text-[#0B1F3A] dark:text-slate-100"
                       >
-                        <ArrowUpDown className="w-3.5 h-3.5" />
-                        {isReorderingCourses ? 'إنهاء الترتيب' : 'تعديل الترتيب'}
-                      </button>
-                    )}
+                        <option value="all">مجاني ومدفوع</option>
+                        <option value="free">مجاني فقط</option>
+                        <option value="paid">مدفوع فقط</option>
+                        <option value="unlocked">المفتوحة لي</option>
+                      </select>
 
-                    <select
-                      value={pricingFilter}
-                      onChange={(e) => setPricingFilter(e.target.value as any)}
-                      aria-label="تصفية حسب السعر"
-                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#081428] border border-slate-200 dark:border-slate-700 text-xs font-bold text-[#0B1F3A] dark:text-slate-100"
-                    >
-                      <option value="all">الكل (مجاني ومدفوع)</option>
-                      <option value="free">الكورسات المجانية</option>
-                      <option value="paid">الكورسات المدفوعة</option>
-                      <option value="unlocked">المفتوحة لي</option>
-                    </select>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!user) {
-                          onRequireAuth();
-                          return;
-                        }
-                        setRedeemTargetCourse(null);
-                        setRedeemInitialTab('code');
-                        setRedeemModalOpen(true);
-                      }}
-                      className="px-3 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap shrink-0 bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-xs inline-flex items-center gap-1.5 transition cursor-pointer"
-                    >
-                      <CreditCard className="w-3.5 h-3.5" />
-                      كود / طلباتي
-                    </button>
-
-                    {canManageContent && (
                       <button
                         type="button"
-                        onClick={() => setCodesStudioOpen(true)}
-                        className="px-3 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap shrink-0 bg-[#0B1F3A] dark:bg-sky-500 text-white dark:text-slate-950 shadow-xs inline-flex items-center gap-1.5 transition cursor-pointer"
-                      >
-                        <Ticket className="w-3.5 h-3.5" />
-                        الدفع والأكواد
-                        {pendingPaymentRequestsCount > 0 && (
-                          <span className="rounded-md bg-amber-400 text-slate-950 px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums">
-                            {pendingPaymentRequestsCount}
-                          </span>
-                        )}
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => setOnlySavedCourses((v) => !v)}
-                      className={`px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 border inline-flex items-center gap-1.5 transition ${
-                        onlySavedCourses
-                          ? 'bg-amber-500 text-slate-950 border-amber-500'
-                          : 'bg-slate-50 dark:bg-[#081428] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-amber-400'
-                      }`}
-                    >
-                      <Bookmark className="w-3.5 h-3.5" fill={onlySavedCourses ? 'currentColor' : 'none'} />
-                      المحفوظة{savedCourseIds.length > 0 ? ` (${savedCourseIds.length})` : ''}
-                    </button>
-
-                    {user && (
-                      <button
-                        type="button"
-                        onClick={() => setOnlyMyCourses((v) => !v)}
-                        className={`px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 border transition ${
+                        onClick={() => setShowAdvancedFilters((v) => !v)}
+                        className={`px-3 py-2.5 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition ${
+                          showAdvancedFilters ||
+                          bacTrackFilter !== 'الكل' ||
+                          stageFilter !== 'الكل' ||
+                          levelFilter !== 'الكل' ||
+                          onlySavedCourses ||
                           onlyMyCourses
-                            ? 'bg-blue-600 text-white border-blue-600'
-                            : 'bg-slate-50 dark:bg-[#081428] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-blue-400'
+                            ? 'bg-sky-50 dark:bg-sky-500/15 text-[#1D4ED8] dark:text-sky-300 border-sky-200 dark:border-sky-700/60'
+                            : 'bg-slate-50 dark:bg-[#081428] text-slate-700 dark:text-slate-200 border-slate-200/80 dark:border-slate-700/80'
                         }`}
                       >
-                        مساراتي فقط
+                        <Layers className="w-3.5 h-3.5" />
+                        <span>تصفية</span>
+                        <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showAdvancedFilters ? 'rotate-180' : ''}`} />
                       </button>
-                    )}
 
-                    <div className="flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#081428] p-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setCourseListLayout('grid')}
-                        className={`p-1.5 rounded-lg transition ${courseListLayout === 'grid' ? 'bg-blue-600 text-white' : 'text-slate-500 dark:text-slate-400'}`}
-                        title="عرض شبكي"
-                      >
-                        <LayoutGrid className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setCourseListLayout('list')}
-                        className={`p-1.5 rounded-lg transition ${courseListLayout === 'list' ? 'bg-blue-600 text-white' : 'text-slate-500 dark:text-slate-400'}`}
-                        title="عرض قائمة"
-                      >
-                        <List className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-
-                    {(subjectFilter !== 'الكل' ||
-                      bacTrackFilter !== 'الكل' ||
-                      stageFilter !== 'الكل' ||
-                      levelFilter !== 'الكل' ||
-                      onlyMyCourses ||
-                      onlySavedCourses ||
-                      pricingFilter !== 'all' ||
-                      courseSearch.trim().length > 0) && (
                       <button
                         type="button"
                         onClick={() => {
-                          setSelectedSubjectsFilter([]);
-                          setSubjectFilter('الكل');
-                          setBacTrackFilter('الكل');
-                          setStageFilter('الكل');
-                          setLevelFilter('الكل');
-                          setOnlyMyCourses(false);
-                          setOnlySavedCourses(false);
-                          setPricingFilter('all');
-                          setCourseSearch('');
+                          if (!user) {
+                            onRequireAuth();
+                            return;
+                          }
+                          setRedeemTargetCourse(null);
+                          setRedeemInitialTab('code');
+                          setRedeemModalOpen(true);
                         }}
-                        className="px-3 py-2 rounded-xl text-xs font-bold text-blue-700 dark:text-sky-400 hover:underline flex items-center gap-1 whitespace-nowrap"
+                        className="px-3.5 py-2.5 rounded-xl text-xs font-extrabold whitespace-nowrap shrink-0 bg-amber-500 hover:bg-amber-400 text-slate-950 inline-flex items-center gap-1.5 transition"
                       >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                        ضبط
+                        <CreditCard className="w-3.5 h-3.5" />
+                        كود / طلباتي
                       </button>
+
+                      {canManageContent && (
+                        <button
+                          type="button"
+                          onClick={() => setCodesStudioOpen(true)}
+                          className="px-3.5 py-2.5 rounded-xl text-xs font-extrabold whitespace-nowrap shrink-0 bg-[#0B1F3A] dark:bg-sky-500 text-white dark:text-slate-950 inline-flex items-center gap-1.5 transition"
+                        >
+                          <Ticket className="w-3.5 h-3.5" />
+                          الدفع والأكواد
+                          {pendingPaymentRequestsCount > 0 && (
+                            <span className="rounded bg-amber-400 text-slate-950 px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums">
+                              {pendingPaymentRequestsCount}
+                            </span>
+                          )}
+                        </button>
+                      )}
+
+                      <div className="flex items-center rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50 dark:bg-[#081428] p-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setCourseListLayout('grid')}
+                          className={`p-1.5 rounded-lg transition ${courseListLayout === 'grid' ? 'bg-[#1D4ED8] text-white' : 'text-slate-500 dark:text-slate-400'}`}
+                          title="عرض شبكي"
+                        >
+                          <LayoutGrid className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setCourseListLayout('list')}
+                          className={`p-1.5 rounded-lg transition ${courseListLayout === 'list' ? 'bg-[#1D4ED8] text-white' : 'text-slate-500 dark:text-slate-400'}`}
+                          title="عرض قائمة"
+                        >
+                          <List className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      {(subjectFilter !== 'الكل' ||
+                        bacTrackFilter !== 'الكل' ||
+                        stageFilter !== 'الكل' ||
+                        levelFilter !== 'الكل' ||
+                        onlyMyCourses ||
+                        onlySavedCourses ||
+                        pricingFilter !== 'all' ||
+                        courseSearch.trim().length > 0) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedSubjectsFilter([]);
+                            setSubjectFilter('الكل');
+                            setBacTrackFilter('الكل');
+                            setStageFilter('الكل');
+                            setLevelFilter('الكل');
+                            setOnlyMyCourses(false);
+                            setOnlySavedCourses(false);
+                            setPricingFilter('all');
+                            setCourseSearch('');
+                          }}
+                          className="px-2.5 py-2 rounded-xl text-xs font-bold text-[#1D4ED8] dark:text-sky-400 hover:underline flex items-center gap-1 whitespace-nowrap"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          مسح
+                        </button>
+                      )}
+                    </div>
+
+                    {showAdvancedFilters && (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 lg:flex lg:flex-wrap items-center gap-2 pt-3 border-t border-slate-100 dark:border-slate-800/70">
+                        <select
+                          value={bacTrackFilter}
+                          onChange={(e) => setBacTrackFilter(e.target.value)}
+                          aria-label="تصفية حسب مسلك الباكالوريا"
+                          className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#081428] border border-slate-200 dark:border-slate-700 text-xs font-semibold text-[#0B1F3A] dark:text-slate-100"
+                        >
+                          <option value="الكل">المسلك: الكل</option>
+                          {BAC_TRACKS.map((tr) => (
+                            <option key={tr} value={tr}>{tr}</option>
+                          ))}
+                        </select>
+
+                        <select
+                          value={stageFilter}
+                          onChange={(e) => setStageFilter(e.target.value)}
+                          aria-label="تصفية حسب المرحلة"
+                          className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#081428] border border-slate-200 dark:border-slate-700 text-xs font-semibold text-[#0B1F3A] dark:text-slate-100"
+                        >
+                          {stages.map((st) => (
+                            <option key={st} value={st}>المرحلة: {st}</option>
+                          ))}
+                        </select>
+
+                        <select
+                          value={levelFilter}
+                          onChange={(e) => setLevelFilter(e.target.value)}
+                          aria-label="تصفية حسب المستوى"
+                          className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#081428] border border-slate-200 dark:border-slate-700 text-xs font-semibold text-[#0B1F3A] dark:text-slate-100"
+                        >
+                          {['الكل', 'مبتدئ', 'متوسط', 'متقدم'].map((lvl) => (
+                            <option key={lvl} value={lvl}>المستوى: {lvl}</option>
+                          ))}
+                        </select>
+
+                        <select
+                          value={courseSort}
+                          onChange={(e) => setCourseSort(e.target.value as any)}
+                          disabled={isReorderingCourses}
+                          aria-label="ترتيب الكورسات"
+                          className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#081428] border border-slate-200 dark:border-slate-700 text-xs font-bold text-[#0B1F3A] dark:text-slate-100 disabled:opacity-60"
+                        >
+                          <option value="manual">الترتيب: الثابت</option>
+                          <option value="newest">الأحدث إنشاءً</option>
+                          <option value="popular">الأكثر متابعة</option>
+                          <option value="rating">الأعلى تقييماً</option>
+                          <option value="progress">الأعلى إنجازاً</option>
+                          <option value="name">أبجدياً</option>
+                        </select>
+
+                        <button
+                          type="button"
+                          onClick={() => setOnlySavedCourses((v) => !v)}
+                          className={`px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 border inline-flex items-center justify-center gap-1.5 transition ${
+                            onlySavedCourses
+                              ? 'bg-amber-500 text-slate-950 border-amber-500'
+                              : 'bg-slate-50 dark:bg-[#081428] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                          }`}
+                        >
+                          <Bookmark className="w-3.5 h-3.5" fill={onlySavedCourses ? 'currentColor' : 'none'} />
+                          المحفوظة{savedCourseIds.length > 0 ? ` (${savedCourseIds.length})` : ''}
+                        </button>
+
+                        {user && (
+                          <button
+                            type="button"
+                            onClick={() => setOnlyMyCourses((v) => !v)}
+                            className={`px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 border transition ${
+                              onlyMyCourses
+                                ? 'bg-[#1D4ED8] text-white border-[#1D4ED8]'
+                                : 'bg-slate-50 dark:bg-[#081428] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                            }`}
+                          >
+                            مساراتي فقط
+                          </button>
+                        )}
+
+                        {courses.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => (isReorderingCourses ? cancelCourseReorderMode() : enterCourseReorderMode())}
+                            className={`px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 border inline-flex items-center justify-center gap-1.5 transition ${
+                              isReorderingCourses
+                                ? 'bg-[#1D4ED8] text-white border-[#1D4ED8]'
+                                : 'bg-slate-50 dark:bg-[#081428] text-[#0B1F3A] dark:text-slate-100 border-slate-200 dark:border-slate-700'
+                            }`}
+                          >
+                            <ArrowUpDown className="w-3.5 h-3.5" />
+                            {isReorderingCourses ? 'إنهاء الترتيب' : 'ترتيب الكورسات'}
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
                 </div>
@@ -3639,7 +3647,7 @@ export default function EducationSection({
                               if (!isReorderingCourses) handleOpenCourse(c);
                             }}
                             className={`relative overflow-hidden bg-slate-900 text-right block focus:outline-none shrink-0 ${
-                              courseListLayout === 'list' ? 'aspect-video sm:w-64 sm:aspect-auto' : 'aspect-video w-full'
+                              courseListLayout === 'list' ? 'aspect-[16/10] sm:w-64 sm:aspect-auto' : 'aspect-[16/10] w-full'
                             } ${isReorderingCourses ? 'cursor-grab' : ''}`}
                           >
                             <img
@@ -3655,52 +3663,42 @@ export default function EducationSection({
                               }}
                               className="h-full w-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                             />
-                            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#071124]/90 via-[#071124]/20 to-transparent" />
-                            <div className="absolute top-3 right-3 flex flex-wrap items-center gap-1.5">
+                            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#071124]/88 via-[#071124]/18 to-transparent" />
+                            <div className="absolute top-3 right-3 flex items-center gap-1.5">
                               {c.isPaid ? (
                                 !hasCourseAccess(c) ? (
-                                  <>
-                                    <span className="inline-flex items-center gap-1 rounded-md bg-amber-500 text-slate-950 px-2 py-0.5 text-[10px] font-extrabold shadow">
-                                      <Lock className="w-3 h-3" />
-                                      {Number(c.originalPrice) > Number(c.price) && (
-                                        <span className="line-through opacity-70 tabular-nums">{c.originalPrice}</span>
-                                      )}
-                                      {Number(c.price) > 0 ? `${c.price} ${c.currency || 'ج.م'}` : 'مدفوع'}
-                                    </span>
-                                    {Number(c.originalPrice) > Number(c.price) && Number(c.price) >= 0 && (
-                                      <span className="rounded-md bg-rose-600 text-white px-1.5 py-0.5 text-[10px] font-extrabold shadow tabular-nums">
-                                        -{Math.round(((Number(c.originalPrice) - Number(c.price)) / Number(c.originalPrice)) * 100)}%
-                                      </span>
-                                    )}
-                                    {myPendingPaymentCourseIds.includes(c.id) && (
-                                      <span className="rounded-md bg-blue-600 text-white px-1.5 py-0.5 text-[10px] font-extrabold shadow">
-                                        قيد المراجعة
-                                      </span>
-                                    )}
-                                  </>
+                                  <span className="inline-flex items-center gap-1 rounded-lg bg-[#0B1F3A]/90 border border-amber-400/50 text-amber-300 px-2.5 py-0.5 text-[11px] font-bold tabular-nums">
+                                    <Lock className="w-3 h-3" />
+                                    {Number(c.price) > 0 ? `${c.price} ${c.currency || 'ج.م'}` : 'مدفوع'}
+                                  </span>
                                 ) : (
-                                  <span className="inline-flex items-center gap-1 rounded-md bg-emerald-600 text-white px-2 py-0.5 text-[10px] font-extrabold shadow">
+                                  <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-700/90 text-white px-2.5 py-0.5 text-[11px] font-bold">
                                     <LockOpen className="w-3 h-3" />
                                     مفعّل
                                   </span>
                                 )
                               ) : (
-                                <span className="inline-flex items-center rounded-md bg-emerald-600/95 text-white px-2 py-0.5 text-[10px] font-extrabold shadow">
+                                <span className="inline-flex items-center rounded-lg bg-slate-950/65 text-white px-2.5 py-0.5 text-[11px] font-semibold">
                                   مجاني
+                                </span>
+                              )}
+                              {c.isPaid && !hasCourseAccess(c) && myPendingPaymentCourseIds.includes(c.id) && (
+                                <span className="rounded-lg bg-blue-600 text-white px-2 py-0.5 text-[10px] font-bold">
+                                  قيد المراجعة
                                 </span>
                               )}
                             </div>
                             <div className="absolute bottom-3 inset-x-4 flex items-end justify-between gap-2 text-white">
                               <div className="min-w-0">
-                                <div className="text-[11px] font-bold text-sky-300 truncate">
-                                  {c.subject || c.stage} · {c.level || 'متوسط'}
+                                <div className="text-[11px] font-semibold text-sky-200 truncate">
+                                  {normalizeSubjectBucket(c.subject || c.stage)} · {c.level || 'متوسط'}
                                 </div>
                                 <div dir="auto" className="text-xs font-medium text-slate-100 truncate bidi-safe mt-0.5">
-                                  أ. {c.authorName || 'أكاديمية المنارة'}
+                                  {c.authorName || 'أكاديمية المنارة'}
                                 </div>
                               </div>
-                              <span className="w-9 h-9 rounded-full bg-white text-[#0B1F3A] flex items-center justify-center shrink-0 shadow-md transition-transform group-hover:scale-105">
-                                <Play className="w-4 h-4 fill-current translate-x-[1px]" />
+                              <span className="w-8 h-8 rounded-full bg-white text-[#0B1F3A] flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
+                                <Play className="w-3.5 h-3.5 fill-current translate-x-[1px]" />
                               </span>
                             </div>
                           </button>
@@ -4052,62 +4050,71 @@ export default function EducationSection({
                             }}
                           />
                         ) : (
-                          <div className="rounded-2xl bg-slate-900 dark:bg-[#0D1E3A] text-white overflow-hidden border border-slate-800">
-                            {(resolveMediaUrl(selectedLesson.thumbnailUrl) || resolveMediaUrl(selectedLesson.images?.[0])) && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setLightboxImageUrl(
-                                    resolveMediaUrl(selectedLesson.thumbnailUrl) || resolveMediaUrl(selectedLesson.images?.[0])
-                                  )
+                          <div className="rounded-2xl bg-white dark:bg-[#0C1930] border border-slate-200/80 dark:border-slate-800/90 overflow-hidden shadow-sm">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setLightboxImageUrl(
+                                  resolveMediaUrl(selectedLesson.thumbnailUrl) ||
+                                    resolveMediaUrl(selectedLesson.images?.[0]) ||
+                                    pickCourseFallbackCover(selectedCourse)
+                                )
+                              }
+                              className="relative aspect-[16/7] w-full overflow-hidden bg-slate-900 block group text-right"
+                            >
+                              <img
+                                key={
+                                  resolveMediaUrl(selectedLesson.thumbnailUrl) ||
+                                  resolveMediaUrl(selectedLesson.images?.[0]) ||
+                                  pickCourseFallbackCover(selectedCourse)
                                 }
-                                className="relative aspect-video w-full overflow-hidden bg-slate-950 block group"
-                              >
-                                <img
-                                  key={
-                                    resolveMediaUrl(selectedLesson.thumbnailUrl) ||
-                                    resolveMediaUrl(selectedLesson.images?.[0]) ||
-                                    pickCourseFallbackCover(selectedCourse)
-                                  }
-                                  src={
-                                    resolveMediaUrl(selectedLesson.thumbnailUrl) ||
-                                    resolveMediaUrl(selectedLesson.images?.[0]) ||
-                                    pickCourseFallbackCover(selectedCourse)
-                                  }
-                                  alt={selectedLesson.title}
-                                  referrerPolicy="no-referrer"
-                                  onError={(e) => {
-                                    if (e.currentTarget.dataset.fallbackApplied) return;
-                                    e.currentTarget.dataset.fallbackApplied = '1';
-                                    e.currentTarget.src = pickCourseFallbackCover(selectedCourse);
-                                  }}
-                                  className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
-                                />
-                                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-transparent to-transparent" />
-                                <span className="absolute bottom-3 left-3 px-2.5 py-1 rounded-lg bg-slate-950/80 text-white text-xs font-bold flex items-center gap-1.5">
-                                  <ZoomIn className="w-3.5 h-3.5 text-amber-400" />
-                                  تكبير صورة الدرس
+                                src={
+                                  resolveMediaUrl(selectedLesson.thumbnailUrl) ||
+                                  resolveMediaUrl(selectedLesson.images?.[0]) ||
+                                  pickCourseFallbackCover(selectedCourse)
+                                }
+                                alt={selectedLesson.title}
+                                referrerPolicy="no-referrer"
+                                onError={(e) => {
+                                  if (e.currentTarget.dataset.fallbackApplied) return;
+                                  e.currentTarget.dataset.fallbackApplied = '1';
+                                  e.currentTarget.src = pickCourseFallbackCover(selectedCourse);
+                                }}
+                                className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
+                              />
+                              <div className="absolute inset-0 bg-gradient-to-t from-[#071529]/90 via-[#071529]/30 to-transparent" />
+                              <div className="absolute bottom-4 inset-x-5 flex items-end justify-between gap-3 text-white">
+                                <div className="space-y-1 min-w-0">
+                                  <div className="text-[11px] font-bold text-sky-300">
+                                    درس تفاعلي مقروء · {selectedLesson.durationMin || 20} دقيقة قراءة
+                                  </div>
+                                  <div dir="auto" className="text-base sm:text-xl font-extrabold truncate bidi-safe">
+                                    {selectedLesson.title}
+                                  </div>
+                                </div>
+                                <span className="hidden sm:inline-flex items-center gap-1.5 rounded-lg bg-slate-950/65 px-2.5 py-1.5 text-[11px] font-semibold shrink-0">
+                                  <ZoomIn className="w-3.5 h-3.5 text-sky-300" />
+                                  عرض الصورة
                                 </span>
-                              </button>
-                            )}
-                            <div className="p-6 space-y-2">
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-2 text-sky-300 text-xs font-bold">
-                                  <Film className="w-4 h-4" />
-                                  درس مصور وتفاعلي
+                              </div>
+                            </button>
+                            <div className="p-6 sm:p-7 space-y-4">
+                              <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800/80">
+                                <div className="text-xs font-extrabold text-[#1D4ED8] dark:text-sky-400">
+                                  الملخص العلمي والنقاط الأساسية للدرس
                                 </div>
                                 {canManageContent && (
                                   <button
                                     type="button"
                                     onClick={() => openCourseStudio(selectedCourse, selectedLesson.id)}
-                                    className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-extrabold flex items-center gap-1"
+                                    className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[#0B1F3A] dark:text-slate-100 text-[11px] font-bold flex items-center gap-1"
                                   >
-                                    <ImageIcon className="w-3 h-3" />
-                                    رفع / تغيير صورة الدرس
+                                    <Edit3 className="w-3 h-3" />
+                                    تعديل الدرس
                                   </button>
                                 )}
                               </div>
-                              <p dir="auto" className="text-sm text-slate-200 leading-relaxed bidi-safe">
+                              <p dir="auto" className="text-sm sm:text-[15px] text-slate-700 dark:text-slate-200 leading-[1.95] whitespace-pre-line bidi-safe">
                                 {selectedLesson.summary || 'استخدم أدوات الذكاء الاصطناعي أدناه لإنشاء ملخص ذكي وبطاقات مراجعة فورية لهذا الدرس.'}
                               </p>
                             </div>

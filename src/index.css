@@ -4,15 +4,15 @@
 /* Semantic Platform Accent Theme Tokens */
 :root,
 :root[data-accent="royal"] {
-  --manara-accent: #2563EB;
-  --manara-accent-hover: #1D4ED8;
+  --manara-accent: #1D4ED8;
+  --manara-accent-hover: #1E40AF;
   --manara-accent-soft: #EFF6FF;
-  --manara-accent-glow: rgba(37, 99, 235, 0.24);
-  --manara-gold: #D4AF37;
-  --manara-surface-light: #F4F7FB;
-  --manara-surface-dark: #060E1E;
-  --manara-sidebar: #08152B;
-  --manara-ring: rgba(37, 99, 235, 0.45);
+  --manara-accent-glow: rgba(29, 78, 216, 0.2);
+  --manara-gold: #C9A227;
+  --manara-surface-light: #F6F8FB;
+  --manara-surface-dark: #07101F;
+  --manara-sidebar: #091529;
+  --manara-ring: rgba(29, 78, 216, 0.4);
 }
 
 :root[data-accent="emerald"] {

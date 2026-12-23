@@ -1062,15 +1062,15 @@ export default function App() {
             </div>
           )}
 
-          {/* Clean Reference-Matched Top Header Bar (solid surface for zero GPU blur lag) */}
-          <header className={`sticky top-0 z-30 h-[72px] border-b transition-colors ${sectionHeaderAccent[activeSection]}`}>
+          {/* Clean Top Header Bar */}
+          <header className={`sticky top-0 z-30 h-[68px] border-b transition-colors ${sectionHeaderAccent[activeSection]}`}>
             <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-4 sm:gap-8 px-4 sm:px-6 lg:px-8">
-              {/* Right Zone (Start in RTL): Mobile Menu + Wide Pill Search Bar */}
+              {/* Right Zone (Start in RTL): Mobile Menu + Clean Search Input Trigger */}
               <div className="flex items-center gap-3 flex-1 min-w-0">
                 <button
                   type="button"
                   onClick={() => setMobileDrawerOpen(true)}
-                  className={`lg:hidden flex h-10 w-10 items-center justify-center rounded-full transition shrink-0 ${
+                  className={`lg:hidden flex h-9 w-9 items-center justify-center rounded-xl transition shrink-0 ${
                     isLightEdu ? 'text-slate-700 hover:bg-slate-100' : 'text-slate-200 hover:bg-white/10'
                   }`}
                   aria-label="فتح القائمة الجانبية"
@@ -1081,15 +1081,22 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setSearchOpen(true)}
-                  className={`hidden sm:flex items-center gap-3 w-full max-w-lg h-11 rounded-full px-5 text-sm transition-colors ${
+                  className={`hidden sm:flex items-center justify-between gap-3 w-full max-w-md h-10 rounded-xl border px-3.5 text-[13px] transition-colors ${
                     isLightEdu
-                      ? 'bg-[#F0F4F9] text-slate-500 hover:bg-[#E6EDF5] hover:text-slate-700'
-                      : 'bg-white/[0.07] text-slate-300 hover:bg-white/[0.11] hover:text-white'
+                      ? 'border-slate-200/90 bg-slate-50/90 text-slate-500 hover:border-slate-300 hover:bg-slate-100/80 hover:text-slate-700'
+                      : 'border-white/[0.08] bg-white/[0.05] text-slate-300 hover:border-white/[0.16] hover:bg-white/[0.08] hover:text-white'
                   }`}
                   title="البحث الشامل (Ctrl+K)"
                 >
-                  <Search className="h-4 w-4 shrink-0 opacity-70" />
-                  <span className="truncate font-medium">ابحث عن كورس أو درس...</span>
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <Search className="h-4 w-4 shrink-0 opacity-65" />
+                    <span className="truncate font-medium">ابحث عن كورس أو درس أو مدرس...</span>
+                  </span>
+                  <kbd className={`font-code-ltr hidden md:inline-block rounded-md px-1.5 py-0.5 text-[10px] font-medium shrink-0 ${
+                    isLightEdu ? 'bg-white border border-slate-200 text-slate-500' : 'bg-white/10 text-slate-300'
+                  }`}>
+                    ⌘K
+                  </kbd>
                 </button>
 
                 <span className="sm:hidden truncate text-sm font-extrabold">
@@ -1531,13 +1538,13 @@ export default function App() {
           <footer
             className={`border-t px-4 sm:px-6 lg:px-8 py-4 transition-colors ${
               darkMode
-                ? 'border-slate-800/90 bg-[#081224] text-slate-300'
-                : 'border-slate-200/80 bg-white/90 text-slate-700'
+                ? 'border-slate-800/80 bg-[#07101F] text-slate-400'
+                : 'border-slate-200/80 bg-white text-slate-600'
             }`}
           >
-            <div className="mx-auto flex max-w-[1440px] flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-              <div className="font-bold text-center sm:text-right">
-                جميع الحقوق محفوظة لـ <span className="text-[#2563EB] dark:text-sky-400 font-extrabold">عمرو محمد عطيه</span> © {new Date().getFullYear()}
+            <div className="mx-auto flex max-w-[1440px] flex-col sm:flex-row items-center justify-between gap-2.5 text-xs">
+              <div className="font-semibold text-center sm:text-right">
+                جميع الحقوق محفوظة لـ <span className="text-[#1D4ED8] dark:text-sky-400 font-bold">عمرو محمد عطيه</span> © {new Date().getFullYear()}
               </div>
 
               <a
@@ -1546,10 +1553,13 @@ export default function App() {
                 rel="noopener noreferrer"
                 dir="ltr"
                 title="تواصل مع المطور عبر واتساب: 01500492203"
-                className="group inline-flex items-center gap-2 rounded-xl border border-[#D4AF37]/50 bg-[#081427] px-3.5 py-1.5 font-extrabold shadow-sm shadow-amber-500/10 transition hover:-translate-y-0.5 hover:border-[#F7DF8E] hover:shadow-md hover:shadow-amber-500/20"
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 font-semibold transition ${
+                  darkMode
+                    ? 'border-slate-700/80 bg-slate-900/80 text-amber-300 hover:border-amber-400/60'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 hover:text-slate-950'
+                }`}
               >
-                <Sparkles className="h-3.5 w-3.5 text-[#F5D061] transition-transform group-hover:scale-110" />
-                <span className="bg-gradient-to-r from-[#D4AF37] via-[#FCE588] to-[#D4AF37] bg-clip-text text-transparent">
+                <span className="text-[11px] font-bold tracking-tight">
                   Powered by Mohamed Ramadan Alherbawy
                 </span>
               </a>

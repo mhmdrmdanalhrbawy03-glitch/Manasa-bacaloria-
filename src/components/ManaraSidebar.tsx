@@ -211,7 +211,7 @@ export default function ManaraSidebar({
       ? 'bg-[#D4AF37]/15 text-[#F2D57E] font-bold'
       : 'bg-[#0F5132]/10 text-[#0F5132] font-bold'
     : darkMode
-      ? 'bg-white/[0.09] text-white font-bold'
+      ? 'bg-sky-500/15 text-sky-300 font-bold'
       : 'bg-[var(--manara-accent-soft)] text-[var(--manara-accent)] font-bold';
 
   const idleRow = isQuran
@@ -326,8 +326,8 @@ export default function ManaraSidebar({
 
   const renderPanelContent = (compact: boolean, isMobile: boolean) => (
     <div
-      className={`flex h-full flex-col overflow-hidden rounded-2xl border shadow-[0_1px_3px_rgba(15,23,42,0.05)] ${
-        isMobile ? 'rounded-none rounded-l-2xl border-y-0 border-r-0 shadow-2xl' : ''
+      className={`flex h-full flex-col overflow-hidden rounded-2xl border ${
+        isMobile ? 'rounded-none rounded-l-2xl border-y-0 border-r-0 shadow-2xl' : 'shadow-[0_1px_2px_rgba(15,23,42,0.04)]'
       } ${shellSurface}`}
     >
       {/* 1. Brand Header + Rail Collapse */}
@@ -426,7 +426,7 @@ export default function ManaraSidebar({
               الأقسام الرئيسية
             </div>
           )}
-          <div className={compact ? 'flex flex-col items-center gap-2' : 'grid grid-cols-2 gap-2'}>
+          <div className={compact ? 'flex flex-col items-center gap-1.5' : 'grid grid-cols-2 gap-1.5'}>
             {pillarItems.map((pillar) => {
               const Icon = pillar.icon;
               const active = activeSection === pillar.key;
@@ -439,21 +439,21 @@ export default function ManaraSidebar({
                   title={pillar.label}
                   className={
                     compact
-                      ? `flex h-11 w-11 items-center justify-center rounded-xl border transition ${
+                      ? `flex h-10 w-10 items-center justify-center rounded-xl transition ${
                           active
-                            ? `${activeAccentBg} border-transparent shadow-sm`
-                            : `${subtleSurface}`
+                            ? `${activeAccentBg}`
+                            : `${subtleSurface} border`
                         }`
-                      : `flex min-h-[66px] flex-col items-start justify-between rounded-xl border p-3 text-right transition ${
+                      : `flex min-h-[42px] items-center gap-2 rounded-xl px-2.5 text-right transition ${
                           active
-                            ? `${activeAccentBg} border-transparent shadow-sm`
-                            : subtleSurface
+                            ? `${activeAccentBg}`
+                            : `${subtleSurface} border`
                         }`
                   }
                 >
-                  <Icon className="h-[18px] w-[18px] shrink-0" />
+                  <Icon className="h-[16px] w-[16px] shrink-0" />
                   {!compact && (
-                    <span className="mt-2 truncate w-full text-xs font-extrabold leading-none">
+                    <span className="truncate text-xs font-bold leading-none">
                       {pillar.label}
                     </span>
                   )}
@@ -491,29 +491,16 @@ export default function ManaraSidebar({
                     onPointerEnter={() => onPrefetchSection?.(item.id)}
                     onClick={() => onNavigate(item.id)}
                     title={item.label}
-                    className={`group flex w-full items-center rounded-xl text-[13px] transition min-h-[40px] whitespace-nowrap ${
-                      compact ? 'justify-center px-0' : 'justify-between gap-2.5 px-3 text-right'
+                    className={`group flex w-full items-center rounded-xl text-[13px] transition min-h-[38px] whitespace-nowrap ${
+                      compact ? 'justify-center px-0' : 'gap-2.5 px-3 text-right'
                     } ${active ? activeSoftRow : idleRow}`}
                   >
-                    <span className="flex min-w-0 items-center gap-2.5">
-                      <Icon
-                        className={`h-[17px] w-[17px] shrink-0 transition-opacity ${
-                          active ? 'opacity-100' : 'opacity-70 group-hover:opacity-100'
-                        }`}
-                      />
-                      {!compact && <span className="truncate">{item.label}</span>}
-                    </span>
-                    {!compact && active && (
-                      <span
-                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                          isQuran && !darkMode
-                            ? 'bg-[#0F5132]'
-                            : isQuran && darkMode
-                              ? 'bg-[#D4AF37]'
-                              : 'bg-[var(--manara-accent)]'
-                        }`}
-                      />
-                    )}
+                    <Icon
+                      className={`h-[17px] w-[17px] shrink-0 transition-opacity ${
+                        active ? 'opacity-100' : 'opacity-65 group-hover:opacity-100'
+                      }`}
+                    />
+                    {!compact && <span className="truncate">{item.label}</span>}
                   </button>
                 );
               })}

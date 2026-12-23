@@ -188,17 +188,31 @@ export async function apiFetch<T = any>(
     let resp: Response | null = null;
     let lastNetworkErr: unknown = null;
 
+    const isAiRequest =
+      url.startsWith('/api/ai/') ||
+      url.startsWith('/api/quran/ayah-analysis') ||
+      url.startsWith('/api/quran/recognize');
+    const requestTimeoutMs = isAiRequest ? 45_000 : 25_000;
+
     for (let attempt = 0; attempt < retryDelays.length; attempt++) {
       if (retryDelays[attempt] > 0) {
         await delayMs(retryDelays[attempt]);
       }
       try {
-        resp = await fetchWithTimeout(fullUrl, {
-          credentials: 'include',
-          ...fetchOpts,
-          headers,
-        });
-        if ((resp.status === 502 || resp.status === 503 || resp.status === 504) && attempt < retryDelays.length - 1) {
+        resp = await fetchWithTimeout(
+          fullUrl,
+          {
+            credentials: 'include',
+            ...fetchOpts,
+            headers,
+          },
+          requestTimeoutMs
+        );
+        if (
+          !isAiRequest &&
+          (resp.status === 502 || resp.status === 503 || resp.status === 504) &&
+          attempt < retryDelays.length - 1
+        ) {
           continue;
         }
         lastNetworkErr = null;
