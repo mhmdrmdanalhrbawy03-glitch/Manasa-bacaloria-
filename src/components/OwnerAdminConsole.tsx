@@ -249,6 +249,8 @@ export default function OwnerAdminConsole({
   const [eduSubjects, setEduSubjects] = useState<any[]>([]);
   const [eduExams, setEduExams] = useState<any[]>([]);
   const [fsCoursesMap, setFsCoursesMap] = useState<Map<string, any>>(new Map());
+  const [fsExamsMap, setFsExamsMap] = useState<Map<string, any>>(new Map());
+  const [syncingExamsCloud, setSyncingExamsCloud] = useState(false);
   const [coursesSubTab, setCoursesSubTab] = useState<'courses' | 'subjects'>('courses');
   const [courseSearch, setCourseSearch] = useState('');
   const [courseSubjectFilter, setCourseSubjectFilter] = useState('all');
@@ -469,12 +471,18 @@ export default function OwnerAdminConsole({
         canUseFs ? fetchBannersFromFirestore(true).catch(() => []) : Promise.resolve([]),
       ]);
 
-      // Track live Firestore course copies so the owner can see exact server vs cloud counts
+      // Track live Firestore course & exam copies so the owner can see exact server vs cloud counts
       const nextFsMap = new Map<string, any>();
       for (const fc of fsCourses || []) {
         if (fc?.id) nextFsMap.set(fc.id, fc);
       }
       setFsCoursesMap(nextFsMap);
+
+      const nextFsExamsMap = new Map<string, any>();
+      for (const fe of fsExams || []) {
+        if (fe?.id) nextFsExamsMap.set(fe.id, fe);
+      }
+      setFsExamsMap(nextFsExamsMap);
 
       const apiCoursesList = Array.isArray(eduOverview?.courses) ? eduOverview.courses : [];
       const apiSubjectsList = Array.isArray(eduOverview?.subjects) ? eduOverview.subjects : [];
@@ -487,7 +495,18 @@ export default function OwnerAdminConsole({
       }
       const mergedSubjectsList = Array.from(subjectMap.values());
       setEduSubjects(mergedSubjectsList);
-      setEduExams(fsExams.length ? fsExams : queue.exams || []);
+
+      const apiExamsRes = await apiFetch<{ exams: any[] }>('/api/platform/exams').catch(() => ({ exams: [] }));
+      const apiExamsList = Array.isArray(apiExamsRes?.exams) ? apiExamsRes.exams : [];
+      const serverExamMap = new Map<string, any>();
+      for (const ex of apiExamsList) {
+        if (ex?.id) serverExamMap.set(ex.id, ex);
+      }
+      for (const fe of fsExams || []) {
+        if (fe?.id && !serverExamMap.has(fe.id)) serverExamMap.set(fe.id, fe);
+      }
+      const authoritativeExams = Array.from(serverExamMap.values());
+      setEduExams(authoritativeExams.length > 0 ? authoritativeExams : queue.exams || []);
 
       // Keep server courses authoritative in the Control Panel so the owner sees every local video lesson ready to sync
       const serverCourseMap = new Map<string, any>();
@@ -1230,12 +1249,46 @@ export default function OwnerAdminConsole({
     ])
   );
 
+  const countQuestionsOf = (exam: any): number =>
+    (Array.isArray(exam?.sections) ? exam.sections : []).reduce(
+      (sum: number, sec: any) => sum + (Array.isArray(sec?.questions) ? sec.questions.length : 0),
+      0
+    );
+
   const totalServerLessons = eduCourses.reduce((sum, c) => sum + countLessonsOf(c), 0);
   const totalCloudLessons = Array.from(fsCoursesMap.values()).reduce((sum, c) => sum + countLessonsOf(c), 0);
   const coursesOutOfSync = eduCourses.filter((c) => {
     const cloud = fsCoursesMap.get(c.id);
-    return !cloud || countLessonsOf(c) !== countLessonsOf(cloud);
+    if (!cloud) return true;
+    const cloudHasLegacyUnit = (Array.isArray(cloud?.units) ? cloud.units : []).some((u: any) =>
+      String(u?.id || '').startsWith('unit_reviews_')
+    );
+    return countLessonsOf(c) !== countLessonsOf(cloud) || cloudHasLegacyUnit;
   });
+
+  const totalServerExams = eduExams.length;
+  const totalCloudExams = fsExamsMap.size;
+  const examsOutOfSync = eduExams.filter((ex) => {
+    const cloud = fsExamsMap.get(ex.id);
+    return !cloud || countQuestionsOf(ex) !== countQuestionsOf(cloud);
+  });
+
+  const formatSyncError = (err: unknown): string => {
+    const raw = err instanceof Error ? err.message : String(err || 'خطأ غير معروف');
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed?.error) {
+        const pathLabel = parsed.path ? ` (${parsed.path})` : '';
+        if (String(parsed.error).toLowerCase().includes('permission')) {
+          return `صلاحية مرفوضة${pathLabel} — تأكد من تسجيل الدخول بحساب المالك المعتمد وتفعيل البريد.`;
+        }
+        return `${parsed.error}${pathLabel}`;
+      }
+    } catch {
+      // plain error message
+    }
+    return raw.slice(0, 180);
+  };
 
   const filteredAdminCourses = eduCourses.filter((c) => {
     const q = courseSearch.trim().toLowerCase();
@@ -1273,9 +1326,51 @@ export default function OwnerAdminConsole({
     }
   };
 
+  const syncAllExamsToCloud = async () => {
+    if (!hasVerifiedFirebaseAuth()) {
+      setError('يجب تسجيل الدخول بحساب Firebase المعتمد أولاً لمزامنة الامتحانات للسحابة.');
+      return;
+    }
+    setSyncingExamsCloud(true);
+    setError('');
+    setNotice('');
+    try {
+      const examsRes = await apiFetch<{ exams: any[] }>('/api/platform/exams');
+      const allServerExams = Array.isArray(examsRes?.exams) && examsRes.exams.length > 0 ? examsRes.exams : eduExams;
+      if (allServerExams.length === 0) {
+        setError('لا توجد امتحانات على الخادم حالياً لمزامنتها.');
+        return;
+      }
+      let syncedExams = 0;
+      const failed: string[] = [];
+      const nextExamsMap = new Map(fsExamsMap);
+      for (const ex of allServerExams) {
+        if (!ex?.id) continue;
+        try {
+          await syncExamToFirestore(ex);
+          nextExamsMap.set(ex.id, ex);
+          syncedExams += 1;
+        } catch (err) {
+          failed.push(`${ex.title || ex.id}: ${formatSyncError(err)}`);
+        }
+      }
+      setFsExamsMap(nextExamsMap);
+      setEduExams(allServerExams);
+      if (failed.length > 0) {
+        setError(`تم رفع ${syncedExams} امتحانات، وفشل رفع ${failed.length}: ${failed[0]}`);
+      } else {
+        setNotice(`تمت مزامنة ${syncedExams} امتحانات شاملة بنجاح إلى Firestore.`);
+      }
+    } catch (e: any) {
+      setError(`تعذر جلب أو رفع الامتحانات: ${formatSyncError(e)}`);
+    } finally {
+      setSyncingExamsCloud(false);
+    }
+  };
+
   const syncAllCoursesToCloud = async () => {
     if (!hasVerifiedFirebaseAuth()) {
-      setError('يجب تسجيل الدخول بحساب Firebase المعتمد أولاً لمزامنة جميع الكورسات للسحابة.');
+      setError('يجب تسجيل الدخول بحساب Firebase المعتمد أولاً لمزامنة جميع الكورسات والامتحانات للسحابة.');
       return;
     }
     setSyncingCoursesCloud(true);
@@ -1284,36 +1379,55 @@ export default function OwnerAdminConsole({
     try {
       let syncedCourses = 0;
       let syncedLessons = 0;
+      const failures: string[] = [];
       const nextMap = new Map(fsCoursesMap);
       for (const c of eduCourses) {
-        await syncCourseToFirestore(c);
-        nextMap.set(c.id, c);
-        syncedCourses += 1;
-        syncedLessons += countLessonsOf(c);
+        try {
+          await syncCourseToFirestore(c);
+          nextMap.set(c.id, c);
+          syncedCourses += 1;
+          syncedLessons += countLessonsOf(c);
+        } catch (err) {
+          failures.push(`كورس «${c.title}»: ${formatSyncError(err)}`);
+        }
       }
       if (eduSubjects.length > 0 && user?.uid) {
-        await syncSubjectsToFirestore(eduSubjects, user.uid);
+        try {
+          await syncSubjectsToFirestore(eduSubjects, user.uid);
+        } catch (err) {
+          failures.push(`المواد والأنواع: ${formatSyncError(err)}`);
+        }
       }
-      // Also sync all available 2nd Baccalaureate exams to Firestore in the same click
       let syncedExams = 0;
+      const nextExamsMap = new Map(fsExamsMap);
       try {
-        const examsRes = await apiFetch<{ exams: any[] }>('/api/platform/exams').catch(() => ({ exams: eduExams }));
+        const examsRes = await apiFetch<{ exams: any[] }>('/api/platform/exams');
         const allServerExams = Array.isArray(examsRes?.exams) && examsRes.exams.length > 0 ? examsRes.exams : eduExams;
         for (const ex of allServerExams) {
-          if (ex?.id) {
-            await syncExamToFirestore(ex).catch(() => {});
+          if (!ex?.id) continue;
+          try {
+            await syncExamToFirestore(ex);
+            nextExamsMap.set(ex.id, ex);
             syncedExams += 1;
+          } catch (err) {
+            failures.push(`امتحان «${ex.title || ex.id}»: ${formatSyncError(err)}`);
           }
         }
         setEduExams(allServerExams);
-      } catch {
-        // silent fallback
+      } catch (err) {
+        failures.push(`جلب الامتحانات من الخادم: ${formatSyncError(err)}`);
       }
       setFsCoursesMap(nextMap);
+      setFsExamsMap(nextExamsMap);
       writeEduSnapshot(eduSubjects, eduCourses);
-      setNotice(`تمت مزامنة ${syncedCourses} كورسات (${syncedLessons} درس وفيديو تانية بكالوريا) + ${syncedExams} امتحانات شاملة والأنواع إلى Firestore بنجاح.`);
+      if (failures.length > 0) {
+        setError(`اكتملت المزامنة مع ${failures.length} أخطاء — أول خطأ: ${failures[0]}`);
+        setNotice(`تم رفع ${syncedCourses} كورسات (${syncedLessons} درس) و ${syncedExams} امتحانات.`);
+      } else {
+        setNotice(`تمت مزامنة ${syncedCourses} كورسات (${syncedLessons} درس تانية بكالوريا بدون أي دروس قديمة) + ${syncedExams} امتحانات شاملة والأنواع إلى Firestore بنجاح.`);
+      }
     } catch (e: any) {
-      setError(e?.message || 'حدث خطأ أثناء مزامنة الكورسات إلى Firestore.');
+      setError(formatSyncError(e) || 'حدث خطأ أثناء مزامنة الكورسات إلى Firestore.');
     } finally {
       setSyncingCoursesCloud(false);
     }
@@ -3493,11 +3607,12 @@ export default function OwnerAdminConsole({
             {tab === 'courses' && (
               <div className="space-y-6">
                 {/* Summary KPI Strip */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5">
                   {[
                     { label: 'إجمالي الكورسات', value: eduCourses.length, sub: `${eduCourses.filter((c) => c.visibility !== 'private').length} ظاهر للطلاب`, icon: GraduationCap, tone: 'text-[#0F766E] dark:text-[#14B8A6] bg-[#0F766E]/10 dark:bg-[#14B8A6]/15' },
                     { label: 'الفيديوهات على الخادم', value: totalServerLessons, sub: 'جاهزة للإدارة والمزامنة', icon: Film, tone: 'text-[#0F766E] dark:text-[#14B8A6] bg-[#0F766E]/10 dark:bg-[#14B8A6]/15' },
                     { label: 'الفيديوهات في السحابة', value: totalCloudLessons, sub: coursesOutOfSync.length > 0 ? `${coursesOutOfSync.length} كورسات تحتاج مزامنة` : 'متطابقة مع الخادم', icon: CloudUpload, tone: coursesOutOfSync.length > 0 ? 'text-[#9A6F19] dark:text-[#E7C677] bg-[#C89B3C]/15' : 'text-emerald-700 dark:text-emerald-400 bg-emerald-500/10' },
+                    { label: 'الامتحانات (الخادم / السحابة)', value: `${totalCloudExams}/${totalServerExams}`, sub: examsOutOfSync.length > 0 ? `${examsOutOfSync.length} امتحانات بانتظار الرفع` : 'جميع الامتحانات مرفوعة', icon: CheckCircle2, tone: examsOutOfSync.length > 0 ? 'text-[#9A6F19] dark:text-[#E7C677] bg-[#C89B3C]/15' : 'text-emerald-700 dark:text-emerald-400 bg-emerald-500/10' },
                     { label: 'الأنواع والمواد الدراسية', value: eduSubjects.length, sub: 'تصنيفات الكورسات', icon: Layers, tone: 'text-[#3B424D] dark:text-[#C4CBD6] bg-[#EFEFEA] dark:bg-white/[0.06]' },
                   ].map((item) => {
                     const Ico = item.icon;
@@ -3517,25 +3632,36 @@ export default function OwnerAdminConsole({
                 </div>
 
                 {/* Action Notice if Cloud Out of Sync */}
-                {coursesOutOfSync.length > 0 && (
+                {(coursesOutOfSync.length > 0 || examsOutOfSync.length > 0) && (
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-[#C89B3C]/45 bg-[#C89B3C]/10 dark:bg-[#C89B3C]/[0.08] p-4">
                     <div className="space-y-1 min-w-0">
                       <div className="font-display text-sm font-bold text-[#7A550E] dark:text-[#E7C677]">
-                        يوجد {coursesOutOfSync.length} كورسات لم تصل فيديوهاتها كاملة إلى السحابة (Firestore) بعد
+                        يوجد {coursesOutOfSync.length} كورسات و {examsOutOfSync.length} امتحانات تحتاج مزامنة إلى Firestore
                       </div>
                       <p className="text-xs text-[#6B5019] dark:text-[#D1C099]">
-                        ملف البيانات المحلي <span className="font-code-ltr">data/server-db.json</span> لا يُرفع مع push. اضغط زر المزامنة مرة واحدة لرفع جميع الدروس ({totalServerLessons} درس) إلى Firestore حتى تظهر فوراً على الموقع المنشور.
+                        اضغط زر المزامنة لرفع جميع الدروس النظيفة ({totalServerLessons} درس تانية بكالوريا فقط) وجميع الامتحانات الشاملة ({totalServerExams} امتحانات) إلى السحابة مع إظهار أي خطأ بوضوح.
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={syncAllCoursesToCloud}
-                      disabled={syncingCoursesCloud}
-                      className={brassBtn}
-                    >
-                      <CloudUpload className={`h-4 w-4 ${syncingCoursesCloud ? 'animate-pulse' : ''}`} />
-                      <span>{syncingCoursesCloud ? 'جاري المزامنة...' : 'مزامنة الكل إلى Firestore الآن'}</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={syncAllExamsToCloud}
+                        disabled={syncingExamsCloud || syncingCoursesCloud}
+                        className={secondaryBtn}
+                      >
+                        <CloudUpload className={`h-4 w-4 text-[#0F766E] dark:text-[#14B8A6] ${syncingExamsCloud ? 'animate-pulse' : ''}`} />
+                        <span>{syncingExamsCloud ? 'جاري رفع الامتحانات...' : 'رفع الامتحانات فقط'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={syncAllCoursesToCloud}
+                        disabled={syncingCoursesCloud || syncingExamsCloud}
+                        className={brassBtn}
+                      >
+                        <CloudUpload className={`h-4 w-4 ${syncingCoursesCloud ? 'animate-pulse' : ''}`} />
+                        <span>{syncingCoursesCloud ? 'جاري المزامنة...' : 'مزامنة الكل إلى Firestore الآن'}</span>
+                      </button>
+                    </div>
                   </div>
                 )}
 

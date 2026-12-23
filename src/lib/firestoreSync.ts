@@ -626,8 +626,32 @@ export async function fetchRolesFromFirestore(): Promise<RoleDefinition[]> {
   }
 }
 
+function isLegacyReviewLesson(lesson: any): boolean {
+  return String(lesson?.id || '').startsWith('lesson_rev_');
+}
+
+export function sanitizeLegacyCourseUnits(units: any[]): any[] {
+  const arr = Array.isArray(units) ? units : [];
+  const hasCleanBac2Unit = arr.some((u: any) => String(u?.id || '').startsWith('unit_bac2_'));
+  return arr
+    .filter((u: any) => {
+      const uid = String(u?.id || '');
+      if (hasCleanBac2Unit && uid.startsWith('unit_reviews_')) return false;
+      return true;
+    })
+    .map((u: any) => ({
+      ...u,
+      lessons: (Array.isArray(u?.lessons) ? u.lessons : []).filter((l: any) => !isLegacyReviewLesson(l)),
+    }))
+    .filter((u: any) => {
+      const uid = String(u?.id || '');
+      if (uid.startsWith('unit_reviews_') && u.lessons.length === 0) return false;
+      return true;
+    });
+}
+
 function compactCourseUnitsForCloud(units: any[]): any[] {
-  const cleaned = (Array.isArray(units) ? units : []).slice(0, 50).map((u: any) => ({
+  const cleaned = sanitizeLegacyCourseUnits(units).slice(0, 50).map((u: any) => ({
     id: String(u?.id || `unit_${Date.now()}`),
     title: String(u?.title || 'وحدة دراسية').slice(0, 120),
     lessons: (Array.isArray(u?.lessons) ? u.lessons : []).slice(0, 60).map((l: any) => {
@@ -759,7 +783,7 @@ export async function fetchCoursesFromFirestore(isStaffOverride = isFirebasePrim
         accessDurationDays: Math.max(0, Math.trunc(Number(data.accessDurationDays || 0))),
         currency: String(data.currency || 'ج.م'),
         paymentHint: String(data.paymentHint || ''),
-        units: Array.isArray(data.units) ? data.units : [],
+        units: sanitizeLegacyCourseUnits(Array.isArray(data.units) ? data.units : []),
         createdAt: fromTimestamp(data.createdAt),
         updatedAt: fromTimestamp(data.updatedAt),
       } as Course;
@@ -799,7 +823,7 @@ export async function fetchCourseByIdFromFirestore(courseId: string): Promise<Co
       accessDurationDays: Math.max(0, Math.trunc(Number(data.accessDurationDays || 0))),
       currency: String(data.currency || 'ج.م'),
       paymentHint: String(data.paymentHint || ''),
-      units: Array.isArray(data.units) ? data.units : [],
+      units: sanitizeLegacyCourseUnits(Array.isArray(data.units) ? data.units : []),
       createdAt: fromTimestamp(data.createdAt),
       updatedAt: fromTimestamp(data.updatedAt),
     } as Course;
@@ -834,8 +858,9 @@ export function mergeCourseRecord<T extends Partial<Course>>(
       ? String(primary.description || '')
       : primaryDesc || secondaryDesc || '';
 
-  const primaryUnits = Array.isArray(primary.units) ? primary.units : [];
-  const secondaryUnits = Array.isArray(secondary.units) ? secondary.units : [];
+  const primaryUnits = sanitizeLegacyCourseUnits(Array.isArray(primary.units) ? primary.units : []);
+  const secondaryUnits = sanitizeLegacyCourseUnits(Array.isArray(secondary.units) ? secondary.units : []);
+  const hasCleanBac2Primary = primaryUnits.some((u: any) => String(u?.id || '').startsWith('unit_bac2_'));
   const secUnitById = new Map<string, any>(secondaryUnits.map((u: any) => [String(u?.id || ''), u]));
   const secLessonById = new Map<string, any>();
   for (const u of secondaryUnits) {
@@ -860,7 +885,7 @@ export function mergeCourseRecord<T extends Partial<Course>>(
       const seenLessonIds = new Set(primLessons.map((l: any) => String(l?.id || '')).filter(Boolean));
       const extraLessons = secLessons.filter((l: any) => {
         const lid = String(l?.id || '');
-        return lid && !seenLessonIds.has(lid);
+        return lid && !seenLessonIds.has(lid) && !isLegacyReviewLesson(l);
       });
       mergedUnitList.push({
         ...u,
@@ -869,6 +894,7 @@ export function mergeCourseRecord<T extends Partial<Course>>(
     }
     for (const su of secondaryUnits) {
       const suid = String(su?.id || '');
+      if (hasCleanBac2Primary && suid.startsWith('unit_reviews_')) continue;
       if (!suid || !seenUnitIds.has(suid)) {
         mergedUnitList.push(su);
       }
@@ -1322,8 +1348,8 @@ export async function syncExamAttemptToFirestore(attempt: any): Promise<void> {
   try {
     const ref = doc(db, 'exam_attempts', id);
     const snap = await getDoc(ref);
-    const maxScore = Math.max(0, Math.trunc(Number(attempt.maxScore) || 0));
-    const score = Math.min(maxScore, Math.max(0, Math.trunc(Number(attempt.score) || 0)));
+    const maxScore = Math.max(0, Math.round((Number(attempt.maxScore) || 0) * 100) / 100);
+    const score = Math.min(maxScore, Math.max(0, Math.round((Number(attempt.score) || 0) * 100) / 100));
     const compactAnswerImages =
       attempt.answerImages && typeof attempt.answerImages === 'object'
         ? Object.fromEntries(

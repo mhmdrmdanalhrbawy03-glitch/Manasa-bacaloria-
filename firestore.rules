@@ -221,7 +221,7 @@ service cloud.firestore {
           'thumbnailUrl', 'description', 'units', 'visibility',
           'authorUid', 'authorName', 'enrolledUids', 'ratingAvg', 'ratingCount',
           'isPaid', 'price', 'originalPrice', 'accessDurationDays', 'currency', 'paymentHint',
-          'createdAt', 'updatedAt'
+          'orderIndex', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 150
@@ -245,6 +245,7 @@ service cloud.firestore {
         && (!('accessDurationDays' in data) || (data.accessDurationDays is int && data.accessDurationDays >= 0 && data.accessDurationDays <= 3650))
         && (!('currency' in data) || (data.currency is string && data.currency.size() <= 16))
         && (!('paymentHint' in data) || (data.paymentHint is string && data.paymentHint.size() <= 300))
+        && (!('orderIndex' in data) || (data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 10000))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -274,7 +275,7 @@ service cloud.firestore {
         && (!('answerText' in data) || (data.answerText is string && data.answerText.size() <= 5000))
         && (!('fileId' in data) || (data.fileId is string && data.fileId.size() <= 128))
         && data.status in ['submitted', 'graded']
-        && (!('score' in data) || (data.score is int && data.score >= 0 && data.score <= 1000))
+        && (!('score' in data) || (data.score is number && data.score >= 0 && data.score <= 1000))
         && (!('feedback' in data) || (data.feedback is string && data.feedback.size() <= 1000))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -318,8 +319,8 @@ service cloud.firestore {
         && (!('flaggedQuestions' in data) || (data.flaggedQuestions is list && data.flaggedQuestions.size() <= 100))
         && (!('breakdown' in data) || (data.breakdown is list && data.breakdown.size() <= 80))
         && data.status in ['in_progress', 'submitted', 'pending_grading', 'graded', 'appealed']
-        && data.score is int && data.score >= 0 && data.score <= data.maxScore
-        && data.maxScore is int && data.maxScore >= 0
+        && data.score is number && data.score >= 0 && data.score <= data.maxScore
+        && data.maxScore is number && data.maxScore >= 0
         && (!('appealReason' in data) || (data.appealReason is string && data.appealReason.size() <= 1000))
         && (!('gradedBy' in data) || (data.gradedBy is string && data.gradedBy.size() <= 80))
         && (!('generalNote' in data) || (data.generalNote is string && data.generalNote.size() <= 1000))
@@ -820,7 +821,7 @@ service cloud.firestore {
       allow update: if isValidId(examId)
         && isAnyModerator()
         && isValidExam(incoming())
-        && incoming().authorUid == existing().authorUid
+        && (incoming().authorUid == existing().authorUid || isPrimaryOwner())
         && incoming().createdAt == existing().createdAt;
       allow delete: if isValidId(examId) && isAnyModerator();
     }

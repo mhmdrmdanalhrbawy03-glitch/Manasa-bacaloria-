@@ -728,7 +728,11 @@ export default function App() {
             syncCourseToFirestore(c).catch(() => {});
           }
           const cloudExamIds = new Set(cloudExams.map((ex: any) => ex.id));
-          for (const ex of cachedExams.exams.filter((ex: any) => ex?.id && !cloudExamIds.has(ex.id)).slice(0, 10)) {
+          const serverExamsRes = await apiFetch<{ exams: any[] }>('/api/platform/exams').catch(() => ({ exams: [] }));
+          const candidateExams = Array.isArray(serverExamsRes?.exams) && serverExamsRes.exams.length > 0
+            ? serverExamsRes.exams
+            : cachedExams.exams;
+          for (const ex of candidateExams.filter((ex: any) => ex?.id && !cloudExamIds.has(ex.id)).slice(0, 20)) {
             syncExamToFirestore(ex).catch(() => {});
           }
           const cloudFileIds = new Set(cloudFiles.map((f: any) => f.id));

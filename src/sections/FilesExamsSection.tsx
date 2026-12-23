@@ -35,6 +35,7 @@ import {
   Pencil,
   Plus,
   Printer,
+  RotateCcw,
   Search,
   Share2,
   Shuffle,
@@ -281,6 +282,9 @@ export default function FilesExamsSection({
   const [examSecondsLeft, setExamSecondsLeft] = useState(0);
   const [lastSubmittedAttempt, setLastSubmittedAttempt] = useState<any>(null);
   const [answerSavedAt, setAnswerSavedAt] = useState(0);
+  const [qMapFilter, setQMapFilter] = useState<'all' | 'unanswered' | 'flagged'>('all');
+  const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
+  const [reviewFilter, setReviewFilter] = useState<'all' | 'wrong' | 'correct'>('all');
 
   // Appeal & Manual Grading State
   const [appealTargetId, setAppealTargetId] = useState('');
@@ -570,23 +574,62 @@ export default function FilesExamsSection({
     return () => clearInterval(id);
   }, [activeTab, runningExam?.id, examSecondsLeft > 0]);
 
-  // Auto-save exam answers and answer images in localStorage
+  // Auto-save exam answers, images, flags, question index & timer in localStorage
   useEffect(() => {
     if (runningExam) {
       try {
         localStorage.setItem(
           `manara_exam_draft_${runningExam.id}`,
-          JSON.stringify({ answers, answerImages })
+          JSON.stringify({ answers, answerImages, flaggedIds, currentQIdx, secondsLeft: examSecondsLeft, modelLabel: examModelLabel })
         );
       } catch {
         try {
-          localStorage.setItem(`manara_exam_draft_${runningExam.id}`, JSON.stringify({ answers, answerImages: {} }));
+          localStorage.setItem(
+            `manara_exam_draft_${runningExam.id}`,
+            JSON.stringify({ answers, answerImages: {}, flaggedIds, currentQIdx, secondsLeft: examSecondsLeft, modelLabel: examModelLabel })
+          );
         } catch {
           // ignore
         }
       }
     }
-  }, [answers, answerImages, runningExam?.id]);
+  }, [answers, answerImages, flaggedIds, currentQIdx, runningExam?.id]);
+
+  // Persist remaining exam timer periodically (every 5 seconds)
+  useEffect(() => {
+    if (activeTab !== 'exam_runner' || !runningExam || examSecondsLeft <= 0 || examSecondsLeft % 5 !== 0) return;
+    try {
+      localStorage.setItem(
+        `manara_exam_draft_${runningExam.id}`,
+        JSON.stringify({ answers: answersRef.current, answerImages: answerImagesRef.current, flaggedIds, currentQIdx, secondsLeft: examSecondsLeft, modelLabel: examModelLabel })
+      );
+    } catch {
+      // ignore
+    }
+  }, [examSecondsLeft]);
+
+  // RTL Keyboard shortcuts inside active exam runner (ArrowLeft=next, ArrowRight=prev, F=flag)
+  useEffect(() => {
+    if (activeTab !== 'exam_runner' || !runningExam || flatQuestions.length === 0) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName || '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target as HTMLElement | null)?.isContentEditable) return;
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setCurrentQIdx((i) => Math.min(flatQuestions.length - 1, i + 1));
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setCurrentQIdx((i) => Math.max(0, i - 1));
+      } else if (e.key === 'f' || e.key === 'F') {
+        const qid = flatQuestions[currentQIdx]?.id;
+        if (!qid) return;
+        e.preventDefault();
+        setFlaggedIds((f) => (f.includes(qid) ? f.filter((x) => x !== qid) : [...f, qid]));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeTab, runningExam?.id, flatQuestions, currentQIdx]);
 
   useEffect(() => {
     let active = true;
@@ -832,9 +875,19 @@ export default function FilesExamsSection({
     localStorage.setItem('manara_recent_files', JSON.stringify(nextRecent));
   };
 
-  const startExam = (exam: any, model: 'نموذج أ' | 'نموذج ب' | 'نموذج ج' = 'نموذج أ') => {
+  const startExam = (exam: any, model: 'نموذج أ' | 'نموذج ب' | 'نموذج ج' = 'نموذج أ', fresh = false) => {
     if (!user) return onRequireAuth();
     setExamModelLabel(model);
+    setQMapFilter('all');
+    setConfirmSubmitOpen(false);
+    setReviewFilter('all');
+    if (fresh) {
+      try {
+        localStorage.removeItem(`manara_exam_draft_${exam.id}`);
+      } catch {
+        // ignore
+      }
+    }
     let qs: any[] = [];
     for (const sec of exam.sections || []) {
       for (const q of sec.questions || []) {
@@ -857,22 +910,37 @@ export default function FilesExamsSection({
     }
     setRunningExam(exam);
     setFlatQuestions(qs);
-    setCurrentQIdx(0);
-    try {
-      const saved = JSON.parse(localStorage.getItem(`manara_exam_draft_${exam.id}`) || '{}');
-      if (saved && typeof saved === 'object' && ('answers' in saved || 'answerImages' in saved)) {
-        setAnswers(saved.answers || {});
-        setAnswerImages(saved.answerImages || {});
-      } else {
-        setAnswers(saved || {});
+    let restoredIdx = 0;
+    let restoredFlags: string[] = [];
+    let restoredSeconds = (exam.durationMinutes || 15) * 60;
+    if (!fresh) {
+      try {
+        const saved = JSON.parse(localStorage.getItem(`manara_exam_draft_${exam.id}`) || '{}');
+        if (saved && typeof saved === 'object' && ('answers' in saved || 'answerImages' in saved)) {
+          setAnswers(saved.answers || {});
+          setAnswerImages(saved.answerImages || {});
+          if (Array.isArray(saved.flaggedIds)) restoredFlags = saved.flaggedIds.map(String);
+          if (typeof saved.currentQIdx === 'number' && saved.currentQIdx >= 0 && saved.currentQIdx < qs.length) {
+            restoredIdx = saved.currentQIdx;
+          }
+          if (typeof saved.secondsLeft === 'number' && saved.secondsLeft > 15 && saved.secondsLeft <= restoredSeconds) {
+            restoredSeconds = Math.trunc(saved.secondsLeft);
+          }
+        } else {
+          setAnswers(saved || {});
+          setAnswerImages({});
+        }
+      } catch {
+        setAnswers({});
         setAnswerImages({});
       }
-    } catch {
+    } else {
       setAnswers({});
       setAnswerImages({});
     }
-    setFlaggedIds([]);
-    setExamSecondsLeft((exam.durationMinutes || 15) * 60);
+    setCurrentQIdx(restoredIdx);
+    setFlaggedIds(restoredFlags);
+    setExamSecondsLeft(restoredSeconds);
     setLastSubmittedAttempt(null);
     setActiveTab('exam_runner');
   };
@@ -2354,10 +2422,10 @@ export default function FilesExamsSection({
               {/* 4-KPI Summary Strip */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
                 {[
-                  { label: 'إجمالي الامتحانات', value: String(exams.length), icon: BookOpenCheck, tone: 'text-[#0F766E] dark:text-[#14B8A6] bg-blue-50 dark:bg-sky-500/10' },
-                  { label: 'المحاولات المكتملة', value: String(myAttempts.length), icon: ClipboardCheck, tone: 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/10' },
-                  { label: 'متوسط النتيجة', value: `${avgPct}%`, icon: Award, tone: 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-500/10' },
-                  { label: 'أعلى نتيجة', value: `${bestPct}%`, icon: Sparkles, tone: 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/10' },
+                  { label: 'إجمالي الامتحانات', value: String(exams.length), icon: BookOpenCheck, tone: 'text-[#0F766E] dark:text-[#14B8A6] bg-[#0F766E]/10 dark:bg-[#14B8A6]/15' },
+                  { label: 'المحاولات المكتملة', value: String(myAttempts.length), icon: ClipboardCheck, tone: 'text-emerald-700 dark:text-emerald-400 bg-emerald-500/10' },
+                  { label: 'متوسط النتيجة', value: `${avgPct}%`, icon: Award, tone: 'text-[#9A6F19] dark:text-[#E7C677] bg-[#C89B3C]/15' },
+                  { label: 'أعلى نتيجة', value: `${bestPct}%`, icon: Sparkles, tone: 'text-[#0F766E] dark:text-[#5EEAD4] bg-[#0F766E]/10 dark:bg-[#14B8A6]/15' },
                 ].map((k) => {
                   const KIcon = k.icon;
                   return (
@@ -2569,32 +2637,88 @@ export default function FilesExamsSection({
         })()}
 
         {/* TAB 3: EXAM RUNNER (IMAGES, TIMER, AUTO-SAVE, QUESTION MAP, REVIEW FLAG, ESSAY IMAGE UPLOAD) */}
-        {activeTab === 'exam_runner' && runningExam && (
+        {activeTab === 'exam_runner' && runningExam && (() => {
+          const answeredCount = flatQuestions.filter((q) => Boolean(answers[q.id]?.trim() || answerImages[q.id])).length;
+          const unansweredCount = Math.max(0, flatQuestions.length - answeredCount);
+          const progressPct = flatQuestions.length > 0 ? Math.round((answeredCount / flatQuestions.length) * 100) : 0;
+          const isLowTime = examSecondsLeft > 0 && examSecondsLeft <= 300;
+          const requestSubmit = () => {
+            if (unansweredCount > 0) {
+              setConfirmSubmitOpen(true);
+            } else {
+              void submitExam();
+            }
+          };
+          return (
           <div className="grid lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-8 bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-[#C89B3C]/35 rounded-2xl p-6 space-y-5 shadow-sm">
-              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-white/10">
-                <div>
-                  <div className="text-xs text-[#9A7409] dark:text-[#C89B3C] font-extrabold">
-                    الامتحانات والواجبات · {runningExam.title} ({examModelLabel})
+            <div className="lg:col-span-8 bg-[#FAFAF8] dark:bg-[#0F1319] border border-[#E5E5DF] dark:border-white/10 rounded-3xl p-6 space-y-5 shadow-sm">
+              <div className="space-y-3 pb-4 border-b border-[#E5E5DF] dark:border-white/10">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs text-[#9A6F19] dark:text-[#E7C677] font-extrabold">
+                      الامتحانات والواجبات · {runningExam.title} ({examModelLabel})
+                    </div>
+                    <div className="text-xs text-[#6B7280] dark:text-[#8E96A3] mt-0.5">
+                      {flatQuestions[currentQIdx]?.sectionTitle || 'القسم الرئيسي'} · اختصارات: الأسهم للتنقل · F للمراجعة
+                    </div>
                   </div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    {flatQuestions[currentQIdx]?.sectionTitle || 'القسم الرئيسي'}
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className={`px-3.5 py-1.5 rounded-xl border font-mono-num text-sm font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap ${
+                      isLowTime
+                        ? 'bg-rose-600 text-white border-rose-500 animate-pulse'
+                        : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
+                    }`}>
+                      <Clock className="w-4 h-4" />
+                      {String(Math.floor(examSecondsLeft / 60)).padStart(2, '0')}:{String(examSecondsLeft % 60).padStart(2, '0')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onOpenAiWithContext('exam', flatQuestions[currentQIdx]?.prompt || '')}
+                      className="px-3 py-1.5 rounded-xl bg-[#C89B3C]/12 border border-[#C89B3C]/35 text-xs text-[#7A550E] dark:text-[#E7C677] font-bold flex items-center gap-1 whitespace-nowrap"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      توضيح السؤال بالذكاء الاصطناعي
+                    </button>
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="px-3.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/75 border border-rose-200 dark:border-rose-500/40 text-rose-700 dark:text-rose-200 font-mono-num text-sm font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap">
-                    <Clock className="w-4 h-4" />
-                    {String(Math.floor(examSecondsLeft / 60)).padStart(2, '0')}:{String(examSecondsLeft % 60).padStart(2, '0')}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onOpenAiWithContext('exam', flatQuestions[currentQIdx]?.prompt || '')}
-                    className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-[#0F1115] border border-[#C89B3C]/40 text-xs text-[#9A7409] dark:text-[#C89B3C] font-bold flex items-center gap-1 whitespace-nowrap"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    توضيح السؤال بالذكاء الاصطناعي
-                  </button>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] font-bold text-[#6B7280] dark:text-[#8E96A3] tabular-nums">
+                    <span>تقدم الإجابة: {answeredCount} من {flatQuestions.length} سؤال</span>
+                    <span className="text-[#0F766E] dark:text-[#14B8A6]">{progressPct}%</span>
+                  </div>
+                  <div className="h-2 w-full rounded-full bg-[#EFEFEA] dark:bg-white/[0.06] overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-l from-[#0F766E] to-[#14B8A6] transition-all duration-300"
+                      style={{ width: `${progressPct}%` }}
+                    />
+                  </div>
                 </div>
+                {confirmSubmitOpen && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#C89B3C]/45 bg-[#C89B3C]/10 p-3.5 text-xs">
+                    <span className="font-bold text-[#7A550E] dark:text-[#E7C677]">
+                      تبقى {unansweredCount} أسئلة بدون إجابة. هل تريد تسليم الامتحان الآن؟
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmSubmitOpen(false)}
+                        className="px-3 py-1.5 rounded-xl bg-white dark:bg-[#0D1016] border border-[#E5E5DF] dark:border-white/10 font-bold text-[#11151B] dark:text-[#F5F5F2]"
+                      >
+                        العودة للمراجعة
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConfirmSubmitOpen(false);
+                          void submitExam();
+                        }}
+                        className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold"
+                      >
+                        تأكيد التسليم
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {flatQuestions[currentQIdx] && (
@@ -2668,19 +2792,19 @@ export default function FilesExamsSection({
                             }}
                             className={`w-full text-right px-4 py-3.5 rounded-xl border text-sm font-semibold transition-all cursor-pointer space-y-2 ${
                               selected
-                                ? 'bg-blue-50 dark:bg-[#C89B3C]/15 text-[#11151B] dark:text-[#C89B3C] border-[#0F766E] dark:border-[#C89B3C] ring-1 ring-[#0F766E]/30 dark:ring-[#C89B3C]/30'
-                                : 'bg-white dark:bg-[#081428] border-slate-200 dark:border-slate-700 hover:border-blue-400 dark:hover:border-[#C89B3C]/60 text-slate-900 dark:text-slate-100'
+                                ? 'bg-[#0F766E]/10 dark:bg-[#14B8A6]/15 text-[#0F1319] dark:text-[#F5F5F2] border-[#0F766E] dark:border-[#14B8A6] ring-1 ring-[#0F766E]/30 dark:ring-[#14B8A6]/30'
+                                : 'bg-white dark:bg-[#090B0E] border-[#E5E5DF] dark:border-white/10 hover:border-[#0F766E]/60 dark:hover:border-[#14B8A6]/50 text-[#11151B] dark:text-[#E5E7EB]'
                             }`}
                           >
                             <div className="flex items-center gap-3">
                               <span
                                 className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition ${
                                   selected
-                                    ? 'border-[#0F766E] dark:border-[#C89B3C]'
+                                    ? 'border-[#0F766E] dark:border-[#14B8A6]'
                                     : 'border-slate-300 dark:border-slate-600'
                                 }`}
                               >
-                                {selected && <span className="w-2.5 h-2.5 rounded-full bg-[#0F766E] dark:bg-[#C89B3C]" />}
+                                {selected && <span className="w-2.5 h-2.5 rounded-full bg-[#0F766E] dark:bg-[#14B8A6]" />}
                               </span>
                               <span dir="auto" className="flex-1 bidi-safe">{ch}</span>
                             </div>
@@ -2842,14 +2966,14 @@ export default function FilesExamsSection({
                       <button
                         type="button"
                         onClick={() => setCurrentQIdx((i) => i + 1)}
-                        className="px-5 py-2.5 rounded-xl bg-[#0F766E] hover:bg-blue-500 text-white text-xs font-extrabold whitespace-nowrap shadow-sm"
+                        className="px-5 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#0D9488] text-white text-xs font-extrabold whitespace-nowrap shadow-sm"
                       >
                         السؤال التالي
                       </button>
                     ) : (
                       <button
                         type="button"
-                        onClick={submitExam}
+                        onClick={requestSubmit}
                         className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold whitespace-nowrap shadow-sm"
                       >
                         إنهاء وتسليم الامتحان
@@ -2861,17 +2985,39 @@ export default function FilesExamsSection({
             </div>
 
             {/* Question Map */}
-            <div className="lg:col-span-4 bg-white dark:bg-[#1C2028] border border-slate-200 dark:border-white/10 rounded-2xl p-5 space-y-4 shadow-sm lg:sticky lg:top-28">
+            <div className="lg:col-span-4 bg-[#FAFAF8] dark:bg-[#0F1319] border border-[#E5E5DF] dark:border-white/10 rounded-3xl p-5 space-y-4 shadow-sm lg:sticky lg:top-28">
               <div className="flex items-center justify-between">
-                <h3 className="font-extrabold text-[#11151B] dark:text-[#C89B3C] text-sm">خريطة الأسئلة</h3>
-                <span className="font-mono-num text-xs font-bold text-slate-500 dark:text-slate-300">
-                  {flatQuestions.filter((q) => Boolean(answers[q.id]?.trim() || answerImages[q.id])).length}/{flatQuestions.length} مجاب
+                <h3 className="font-extrabold text-[#11151B] dark:text-[#E7C677] text-sm">خريطة الأسئلة</h3>
+                <span className="font-mono-num text-xs font-bold text-[#6B7280] dark:text-[#8E96A3]">
+                  {answeredCount}/{flatQuestions.length} مجاب
                 </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#EFEFEA] dark:bg-white/[0.05] p-1 text-[11px] font-bold">
+                {([
+                  { id: 'all', label: `الكل (${flatQuestions.length})` },
+                  { id: 'unanswered', label: `متبقي (${unansweredCount})` },
+                  { id: 'flagged', label: `مراجعة (${flaggedIds.length})` },
+                ] as const).map((chip) => (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    onClick={() => setQMapFilter(chip.id)}
+                    className={`rounded-lg py-1.5 transition ${
+                      qMapFilter === chip.id
+                        ? 'bg-white dark:bg-[#131820] text-[#0F766E] dark:text-[#14B8A6] shadow-sm'
+                        : 'text-[#6B7280] dark:text-[#8E96A3]'
+                    }`}
+                  >
+                    {chip.label}
+                  </button>
+                ))}
               </div>
               <div className="grid grid-cols-5 gap-2">
                 {flatQuestions.map((q, i) => {
                   const answered = Boolean(answers[q.id]?.trim() || answerImages[q.id]);
                   const flagged = flaggedIds.includes(q.id);
+                  if (qMapFilter === 'unanswered' && answered) return null;
+                  if (qMapFilter === 'flagged' && !flagged) return null;
                   const isCurr = i === currentQIdx;
                   return (
                     <button
@@ -2880,44 +3026,54 @@ export default function FilesExamsSection({
                       onClick={() => setCurrentQIdx(i)}
                       className={`relative h-10 rounded-xl font-mono-num text-xs font-extrabold border-2 transition ${
                         isCurr
-                          ? 'border-[#0F766E] dark:border-[#C89B3C] bg-[#0F766E] dark:bg-[#C89B3C] text-white dark:text-[#0F1115] shadow-sm'
+                          ? 'border-[#0F766E] dark:border-[#14B8A6] bg-[#0F766E] dark:bg-[#14B8A6] text-white dark:text-[#090B0E] shadow-sm'
                           : flagged
-                          ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
+                          ? 'border-[#C89B3C] bg-[#C89B3C]/15 text-[#7A550E] dark:text-[#E7C677]'
                           : answered
-                          ? 'border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
-                          : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0F1115] text-slate-600 dark:text-slate-400'
+                          ? 'border-emerald-500/60 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                          : 'border-[#E5E5DF] dark:border-white/10 bg-white dark:bg-[#090B0E] text-[#6B7280] dark:text-[#8E96A3]'
                       }`}
                     >
                       {i + 1}
                       {flagged && !isCurr && (
-                        <span className="absolute -top-1 -left-1 w-2.5 h-2.5 rounded-full bg-amber-500 border border-white dark:border-[#1C2028]" />
+                        <span className="absolute -top-1 -left-1 w-2.5 h-2.5 rounded-full bg-[#C89B3C] border border-white dark:border-[#0F1319]" />
                       )}
                     </button>
                   );
                 })}
               </div>
-              <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-100 dark:border-white/10">
+              <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#6B7280] dark:text-[#8E96A3] pt-1 border-t border-[#E5E5DF] dark:border-white/10">
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded bg-[#0F766E] dark:bg-[#C89B3C]" /> الحالي
+                  <span className="w-2.5 h-2.5 rounded bg-[#0F766E] dark:bg-[#14B8A6]" /> الحالي
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <span className="w-2.5 h-2.5 rounded bg-emerald-500" /> مجاب
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded bg-amber-500" /> مراجعة
+                  <span className="w-2.5 h-2.5 rounded bg-[#C89B3C]" /> مراجعة
                 </span>
               </div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">يتم حفظ إجاباتك وصورك تلقائياً أثناء الحل.</div>
-              <button
-                type="button"
-                onClick={submitExam}
-                className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold transition shadow-sm"
-              >
-                تسليم الامتحان الآن
-              </button>
+              <div className="text-[11px] text-[#6B7280] dark:text-[#8E96A3]">يتم حفظ إجاباتك ووقتك تلقائياً — حتى لو أعدت تحميل الصفحة.</div>
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={requestSubmit}
+                  className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold transition shadow-sm"
+                >
+                  تسليم الامتحان الآن
+                </button>
+                <button
+                  type="button"
+                  onClick={() => startExam(runningExam, examModelLabel, true)}
+                  className="w-full py-2 rounded-xl border border-[#E5E5DF] dark:border-white/10 text-[11px] font-bold text-[#6B7280] dark:text-[#8E96A3] hover:text-[#11151B] dark:hover:text-white transition"
+                >
+                  إعادة البدء من الصفر (مسح المسودة)
+                </button>
+              </div>
             </div>
           </div>
-        )}
+          );
+        })()}
 
         {/* TAB 4: RESULTS, BREAKDOWN WITH IMAGES, TEACHER FEEDBACK & APPEALS */}
         {activeTab === 'results_appeals' && (
@@ -2942,14 +3098,32 @@ export default function FilesExamsSection({
                       </div>
                     )}
                   </div>
-                  <div className="flex items-center gap-3">
-                    <span className="text-2xl font-extrabold font-mono-num text-[#9A7409] dark:text-[#C89B3C]">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="text-2xl font-extrabold font-mono-num text-[#9A6F19] dark:text-[#E7C677]">
                       {lastSubmittedAttempt.score} / {lastSubmittedAttempt.maxScore}
+                      {Number(lastSubmittedAttempt.maxScore) > 0 && (
+                        <span className="mr-2 text-sm text-[#0F766E] dark:text-[#14B8A6]">
+                          ({Math.round((Number(lastSubmittedAttempt.score || 0) / Number(lastSubmittedAttempt.maxScore)) * 100)}%)
+                        </span>
+                      )}
                     </span>
+                    {(() => {
+                      const targetExam = exams.find((ex) => ex.id === lastSubmittedAttempt.examId);
+                      return targetExam ? (
+                        <button
+                          type="button"
+                          onClick={() => startExam(targetExam, 'نموذج أ', true)}
+                          className="px-3.5 py-2 rounded-xl bg-[#0F766E] hover:bg-[#0D9488] text-white text-xs font-bold flex items-center gap-1.5"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          إعادة الامتحان
+                        </button>
+                      ) : null;
+                    })()}
                     <button
                       type="button"
                       onClick={() => window.print()}
-                      className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-[#0F1115] border border-slate-200 dark:border-white/15 text-xs font-bold flex items-center gap-1.5"
+                      className="px-3.5 py-2 rounded-xl bg-[#EFEFEA] dark:bg-[#090B0E] border border-[#E5E5DF] dark:border-white/15 text-xs font-bold flex items-center gap-1.5"
                     >
                       <Printer className="w-4 h-4" />
                       طباعة PDF
@@ -2957,8 +3131,59 @@ export default function FilesExamsSection({
                   </div>
                 </div>
 
+                {(() => {
+                  const list = Array.isArray(lastSubmittedAttempt.breakdown) ? lastSubmittedAttempt.breakdown : [];
+                  const correctCnt = list.filter((x: any) => !x.pendingManual && x.isCorrect).length;
+                  const wrongCnt = list.filter((x: any) => !x.pendingManual && !x.isCorrect).length;
+                  const pendingCnt = list.filter((x: any) => Boolean(x.pendingManual)).length;
+                  return (
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-3 gap-2.5 text-center text-xs">
+                        <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 p-2.5">
+                          <div className="font-mono-num text-base font-extrabold text-emerald-700 dark:text-emerald-300">{correctCnt}</div>
+                          <div className="text-[11px] font-bold text-[#6B7280] dark:text-[#8E96A3]">صحيحة</div>
+                        </div>
+                        <div className="rounded-xl bg-rose-500/10 border border-rose-500/25 p-2.5">
+                          <div className="font-mono-num text-base font-extrabold text-rose-700 dark:text-rose-300">{wrongCnt}</div>
+                          <div className="text-[11px] font-bold text-[#6B7280] dark:text-[#8E96A3]">أخطاء للمراجعة</div>
+                        </div>
+                        <div className="rounded-xl bg-[#C89B3C]/12 border border-[#C89B3C]/30 p-2.5">
+                          <div className="font-mono-num text-base font-extrabold text-[#9A6F19] dark:text-[#E7C677]">{pendingCnt}</div>
+                          <div className="text-[11px] font-bold text-[#6B7280] dark:text-[#8E96A3]">بانتظار التصحيح</div>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {([
+                          { id: 'all', label: `عرض الكل (${list.length})` },
+                          { id: 'wrong', label: `الأخطاء فقط (${wrongCnt})` },
+                          { id: 'correct', label: `الصحيحة (${correctCnt})` },
+                        ] as const).map((rf) => (
+                          <button
+                            key={rf.id}
+                            type="button"
+                            onClick={() => setReviewFilter(rf.id)}
+                            className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition ${
+                              reviewFilter === rf.id
+                                ? 'bg-[#0F766E] text-white'
+                                : 'bg-[#EFEFEA] dark:bg-white/[0.06] text-[#6B7280] dark:text-[#8E96A3]'
+                            }`}
+                          >
+                            {rf.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 <div className="space-y-3">
-                  {(lastSubmittedAttempt.breakdown || []).map((b: any, i: number) => (
+                  {(lastSubmittedAttempt.breakdown || [])
+                    .filter((b: any) => {
+                      if (reviewFilter === 'wrong') return !b.pendingManual && !b.isCorrect;
+                      if (reviewFilter === 'correct') return !b.pendingManual && Boolean(b.isCorrect);
+                      return true;
+                    })
+                    .map((b: any, i: number) => (
                     <div key={i} className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 text-xs space-y-2">
                       <div className="flex items-start justify-between gap-2 font-bold">
                         <span dir="auto" className="bidi-safe text-sm text-slate-900 dark:text-white">{b.prompt}</span>

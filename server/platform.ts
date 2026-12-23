@@ -4833,7 +4833,11 @@ router.post('/admin/bootstrap-sync', requireStaff, (req: AuthenticatedRequest, r
       const existingTime = existing ? new Date(existing.updatedAt || existing.createdAt || 0).getTime() : -1;
       const countLessonTotal = (courseObj: any) =>
         (Array.isArray(courseObj?.units) ? courseObj.units : []).reduce(
-          (acc: number, u: any) => acc + (Array.isArray(u?.lessons) ? u.lessons.length : 0),
+          (acc: number, u: any) =>
+            acc +
+            (Array.isArray(u?.lessons)
+              ? u.lessons.filter((l: any) => !String(l?.id || '').startsWith('lesson_rev_')).length
+              : 0),
           0
         );
       if (!existing || incomingTime >= existingTime || countLessonTotal(c) > countLessonTotal(existing)) {
@@ -4848,7 +4852,23 @@ router.post('/admin/bootstrap-sync', requireStaff, (req: AuthenticatedRequest, r
             if (el?.id) existingLessonMap.set(String(el.id), el);
           }
         }
-        const cleanUnits = (Array.isArray(c.units) ? c.units : []).slice(0, 50).map((u: any) => ({
+        const stripLegacyUnits = (rawUnits: any[]): any[] => {
+          const arr = Array.isArray(rawUnits) ? rawUnits : [];
+          const hasCleanBac2 = arr.some((u: any) => String(u?.id || '').startsWith('unit_bac2_'));
+          return arr
+            .filter((u: any) => !(hasCleanBac2 && String(u?.id || '').startsWith('unit_reviews_')))
+            .map((u: any) => ({
+              ...u,
+              lessons: (Array.isArray(u?.lessons) ? u.lessons : []).filter(
+                (l: any) => !String(l?.id || '').startsWith('lesson_rev_')
+              ),
+            }))
+            .filter((u: any) => !(String(u?.id || '').startsWith('unit_reviews_') && u.lessons.length === 0));
+        };
+        const existingCleanUnits = stripLegacyUnits(Array.isArray(existing?.units) ? existing.units : []);
+        const incomingCleanUnits = stripLegacyUnits(Array.isArray(c.units) ? c.units : []);
+        const existingHasBac2 = existingCleanUnits.some((u: any) => String(u?.id || '').startsWith('unit_bac2_'));
+        const cleanUnits = incomingCleanUnits.slice(0, 50).map((u: any) => ({
           id: String(u?.id || `unit_${Date.now()}`),
           title: String(u?.title || 'وحدة دراسية').slice(0, 120),
           lessons: (Array.isArray(u?.lessons) ? u.lessons : []).slice(0, 60).map((l: any) => {
@@ -4873,7 +4893,7 @@ router.post('/admin/bootstrap-sync', requireStaff, (req: AuthenticatedRequest, r
           }),
         }));
         const mergedUnitMap = new Map<string, any>();
-        for (const eu of Array.isArray(existing?.units) ? existing.units : []) {
+        for (const eu of existingCleanUnits) {
           const uid = String(eu?.id || '');
           if (uid) mergedUnitMap.set(uid, { ...eu, lessons: Array.isArray(eu?.lessons) ? [...eu.lessons] : [] });
         }
@@ -4881,6 +4901,7 @@ router.post('/admin/bootstrap-sync', requireStaff, (req: AuthenticatedRequest, r
         const seenFinalUnits = new Set<string>();
         for (const cu of cleanUnits) {
           const uid = String(cu?.id || '');
+          if (existingHasBac2 && uid.startsWith('unit_reviews_')) continue;
           if (uid) seenFinalUnits.add(uid);
           const prevUnit = uid ? mergedUnitMap.get(uid) : null;
           if (!prevUnit) {
@@ -4889,7 +4910,7 @@ router.post('/admin/bootstrap-sync', requireStaff, (req: AuthenticatedRequest, r
             const incomingIds = new Set(cu.lessons.map((l: any) => String(l?.id || '')).filter(Boolean));
             const preservedLessons = prevUnit.lessons.filter((l: any) => {
               const lid = String(l?.id || '');
-              return lid && !incomingIds.has(lid);
+              return lid && !incomingIds.has(lid) && !lid.startsWith('lesson_rev_');
             });
             finalUnits.push({
               ...cu,
