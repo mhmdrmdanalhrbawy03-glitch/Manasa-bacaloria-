@@ -3485,6 +3485,9 @@ function sanitizeExamSections(rawSections: any[]): any[] {
         correctAnswer: String(q?.correctAnswer || '').trim().slice(0, 1500),
         modelAnswerImageUrl: cleanModelImg,
         points: Math.max(1, Math.min(200, Math.trunc(Number(q?.points) || 2))),
+        ...(q?.syllabusUnit ? { syllabusUnit: String(q.syllabusUnit).trim().slice(0, 140) } : {}),
+        ...(q?.difficulty ? { difficulty: String(q.difficulty).trim().slice(0, 60) } : {}),
+        ...(q?.explanation ? { explanation: String(q.explanation).trim().slice(0, 1000) } : {}),
       };
     }),
   }));
@@ -3680,6 +3683,9 @@ router.post('/exams/:id/submit', requireAuth, (req: AuthenticatedRequest, res) =
           userImageAns,
           correctAnswer: exam.showCorrectAnswers ? q.correctAnswer : 'مخفي',
           modelAnswerImageUrl: exam.showCorrectAnswers ? q.modelAnswerImageUrl || '' : '',
+          ...(q.syllabusUnit ? { syllabusUnit: q.syllabusUnit } : {}),
+          ...(q.difficulty ? { difficulty: q.difficulty } : {}),
+          ...(exam.showCorrectAnswers && q.explanation ? { explanation: q.explanation } : {}),
           earned,
           max: qPts,
           isCorrect,

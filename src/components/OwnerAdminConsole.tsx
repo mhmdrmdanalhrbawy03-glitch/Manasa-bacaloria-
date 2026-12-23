@@ -83,6 +83,7 @@ import {
   CourseCurriculumStudioDrawer,
   CreateCourseStudioModal,
 } from './TeacherCourseStudio';
+import { BAC2_HARD_EXAMS } from '../data/bac2Exams';
 import {
   BAC_TRACKS,
   type BannerAudience,
@@ -499,19 +500,38 @@ export default function OwnerAdminConsole({
       const apiExamsRes = await apiFetch<{ exams: any[] }>('/api/platform/exams').catch(() => ({ exams: [] }));
       const apiExamsList = Array.isArray(apiExamsRes?.exams) ? apiExamsRes.exams : [];
       const serverExamMap = new Map<string, any>();
-      for (const ex of apiExamsList) {
+      for (const ex of BAC2_HARD_EXAMS) {
         if (ex?.id) serverExamMap.set(ex.id, ex);
       }
-      for (const fe of fsExams || []) {
-        if (fe?.id && !serverExamMap.has(fe.id)) serverExamMap.set(fe.id, fe);
+      for (const ex of [...(fsExams || []), ...apiExamsList]) {
+        if (!ex?.id) continue;
+        const prev = serverExamMap.get(ex.id);
+        const prevTs = prev ? new Date(prev.updatedAt || prev.createdAt || 0).getTime() : -1;
+        const nextTs = new Date(ex.updatedAt || ex.createdAt || 0).getTime();
+        const prevQ = (prev?.sections || []).reduce((s: number, sec: any) => s + (sec?.questions?.length || 0), 0);
+        const nextQ = (ex?.sections || []).reduce((s: number, sec: any) => s + (sec?.questions?.length || 0), 0);
+        if (!prev || nextTs > prevTs || (nextTs === prevTs && nextQ >= prevQ)) {
+          serverExamMap.set(ex.id, ex);
+        }
       }
       const authoritativeExams = Array.from(serverExamMap.values());
       setEduExams(authoritativeExams.length > 0 ? authoritativeExams : queue.exams || []);
 
-      // Keep server courses authoritative in the Control Panel so the owner sees every local video lesson ready to sync
+      // Merge clean bundled 2nd Baccalaureate courses with live server & Firestore courses (never depends on local server-db.json after Push!)
+      const cleanMod = await import('../data/bac2CleanCourses').catch(() => ({ BAC2_CLEAN_COURSES: [] }));
+      const bundledCourses = Array.isArray(cleanMod?.BAC2_CLEAN_COURSES) ? cleanMod.BAC2_CLEAN_COURSES : [];
       const serverCourseMap = new Map<string, any>();
-      for (const c of apiCoursesList) {
+      for (const c of bundledCourses) {
         if (c?.id) serverCourseMap.set(c.id, c);
+      }
+      for (const c of apiCoursesList) {
+        if (!c?.id) continue;
+        const prev = serverCourseMap.get(c.id);
+        const prevTs = prev ? new Date(prev.updatedAt || prev.createdAt || 0).getTime() : -1;
+        const nextTs = new Date(c.updatedAt || c.createdAt || 0).getTime();
+        if (!prev || nextTs >= prevTs) {
+          serverCourseMap.set(c.id, c);
+        }
       }
       for (const fc of fsCourses || []) {
         if (fc?.id && !serverCourseMap.has(fc.id)) serverCourseMap.set(fc.id, fc);
@@ -1270,7 +1290,12 @@ export default function OwnerAdminConsole({
   const totalCloudExams = fsExamsMap.size;
   const examsOutOfSync = eduExams.filter((ex) => {
     const cloud = fsExamsMap.get(ex.id);
-    return !cloud || countQuestionsOf(ex) !== countQuestionsOf(cloud);
+    if (!cloud) return true;
+    const localQ = countQuestionsOf(ex);
+    const cloudQ = countQuestionsOf(cloud);
+    const localTs = new Date(ex.updatedAt || ex.createdAt || 0).getTime();
+    const cloudTs = new Date(cloud.updatedAt || cloud.createdAt || 0).getTime();
+    return localQ !== cloudQ || localTs > cloudTs;
   });
 
   const formatSyncError = (err: unknown): string => {
@@ -1335,10 +1360,21 @@ export default function OwnerAdminConsole({
     setError('');
     setNotice('');
     try {
-      const examsRes = await apiFetch<{ exams: any[] }>('/api/platform/exams');
-      const allServerExams = Array.isArray(examsRes?.exams) && examsRes.exams.length > 0 ? examsRes.exams : eduExams;
+      const examsRes = await apiFetch<{ exams: any[] }>('/api/platform/exams').catch(() => ({ exams: [] }));
+      const mergeMap = new Map<string, any>();
+      for (const ex of BAC2_HARD_EXAMS) {
+        if (ex?.id) mergeMap.set(ex.id, ex);
+      }
+      for (const ex of [...eduExams, ...(Array.isArray(examsRes?.exams) ? examsRes.exams : [])]) {
+        if (!ex?.id) continue;
+        const prev = mergeMap.get(ex.id);
+        const prevTs = prev ? new Date(prev.updatedAt || prev.createdAt || 0).getTime() : -1;
+        const nextTs = new Date(ex.updatedAt || ex.createdAt || 0).getTime();
+        if (!prev || nextTs >= prevTs) mergeMap.set(ex.id, ex);
+      }
+      const allServerExams = Array.from(mergeMap.values());
       if (allServerExams.length === 0) {
-        setError('لا توجد امتحانات على الخادم حالياً لمزامنتها.');
+        setError('لا توجد امتحانات حالياً لمزامنتها.');
         return;
       }
       let syncedExams = 0;
@@ -1356,10 +1392,14 @@ export default function OwnerAdminConsole({
       }
       setFsExamsMap(nextExamsMap);
       setEduExams(allServerExams);
+      apiFetch('/api/platform/admin/bootstrap-sync', {
+        method: 'POST',
+        body: JSON.stringify({ exams: allServerExams }),
+      }).catch(() => {});
       if (failed.length > 0) {
         setError(`تم رفع ${syncedExams} امتحانات، وفشل رفع ${failed.length}: ${failed[0]}`);
       } else {
-        setNotice(`تمت مزامنة ${syncedExams} امتحانات شاملة بنجاح إلى Firestore.`);
+        setNotice(`تمت مزامنة ${syncedExams} امتحانات بكالوريا متقدمة (120 سؤالاً) بنجاح إلى Firestore.`);
       }
     } catch (e: any) {
       setError(`تعذر جلب أو رفع الامتحانات: ${formatSyncError(e)}`);
@@ -1377,11 +1417,26 @@ export default function OwnerAdminConsole({
     setError('');
     setNotice('');
     try {
+      const cleanMod = await import('../data/bac2CleanCourses').catch(() => ({ BAC2_CLEAN_COURSES: [] }));
+      const bundledCourses = Array.isArray(cleanMod?.BAC2_CLEAN_COURSES) ? cleanMod.BAC2_CLEAN_COURSES : [];
+      const courseMergeMap = new Map<string, any>();
+      for (const c of bundledCourses) {
+        if (c?.id) courseMergeMap.set(c.id, c);
+      }
+      for (const c of eduCourses) {
+        if (!c?.id) continue;
+        const prev = courseMergeMap.get(c.id);
+        const prevTs = prev ? new Date(prev.updatedAt || prev.createdAt || 0).getTime() : -1;
+        const nextTs = new Date(c.updatedAt || c.createdAt || 0).getTime();
+        if (!prev || nextTs >= prevTs) courseMergeMap.set(c.id, c);
+      }
+      const coursesToPush = Array.from(courseMergeMap.values());
+
       let syncedCourses = 0;
       let syncedLessons = 0;
       const failures: string[] = [];
       const nextMap = new Map(fsCoursesMap);
-      for (const c of eduCourses) {
+      for (const c of coursesToPush) {
         try {
           await syncCourseToFirestore(c);
           nextMap.set(c.id, c);
@@ -1400,31 +1455,47 @@ export default function OwnerAdminConsole({
       }
       let syncedExams = 0;
       const nextExamsMap = new Map(fsExamsMap);
-      try {
-        const examsRes = await apiFetch<{ exams: any[] }>('/api/platform/exams');
-        const allServerExams = Array.isArray(examsRes?.exams) && examsRes.exams.length > 0 ? examsRes.exams : eduExams;
-        for (const ex of allServerExams) {
-          if (!ex?.id) continue;
-          try {
-            await syncExamToFirestore(ex);
-            nextExamsMap.set(ex.id, ex);
-            syncedExams += 1;
-          } catch (err) {
-            failures.push(`امتحان «${ex.title || ex.id}»: ${formatSyncError(err)}`);
-          }
-        }
-        setEduExams(allServerExams);
-      } catch (err) {
-        failures.push(`جلب الامتحانات من الخادم: ${formatSyncError(err)}`);
+      const examMergeMap = new Map<string, any>();
+      for (const ex of BAC2_HARD_EXAMS) {
+        if (ex?.id) examMergeMap.set(ex.id, ex);
       }
+      try {
+        const examsRes = await apiFetch<{ exams: any[] }>('/api/platform/exams').catch(() => ({ exams: [] }));
+        for (const ex of [...eduExams, ...(Array.isArray(examsRes?.exams) ? examsRes.exams : [])]) {
+          if (!ex?.id) continue;
+          const prev = examMergeMap.get(ex.id);
+          const prevTs = prev ? new Date(prev.updatedAt || prev.createdAt || 0).getTime() : -1;
+          const nextTs = new Date(ex.updatedAt || ex.createdAt || 0).getTime();
+          if (!prev || nextTs >= prevTs) examMergeMap.set(ex.id, ex);
+        }
+      } catch {
+        // use bundled exams
+      }
+      const allServerExams = Array.from(examMergeMap.values());
+      for (const ex of allServerExams) {
+        if (!ex?.id) continue;
+        try {
+          await syncExamToFirestore(ex);
+          nextExamsMap.set(ex.id, ex);
+          syncedExams += 1;
+        } catch (err) {
+          failures.push(`امتحان «${ex.title || ex.id}»: ${formatSyncError(err)}`);
+        }
+      }
+      setEduCourses(coursesToPush);
+      setEduExams(allServerExams);
       setFsCoursesMap(nextMap);
       setFsExamsMap(nextExamsMap);
-      writeEduSnapshot(eduSubjects, eduCourses);
+      writeEduSnapshot(eduSubjects, coursesToPush);
+      apiFetch('/api/platform/admin/bootstrap-sync', {
+        method: 'POST',
+        body: JSON.stringify({ courses: coursesToPush, exams: allServerExams }),
+      }).catch(() => {});
       if (failures.length > 0) {
         setError(`اكتملت المزامنة مع ${failures.length} أخطاء — أول خطأ: ${failures[0]}`);
         setNotice(`تم رفع ${syncedCourses} كورسات (${syncedLessons} درس) و ${syncedExams} امتحانات.`);
       } else {
-        setNotice(`تمت مزامنة ${syncedCourses} كورسات (${syncedLessons} درس تانية بكالوريا بدون أي دروس قديمة) + ${syncedExams} امتحانات شاملة والأنواع إلى Firestore بنجاح.`);
+        setNotice(`تمت مزامنة ${syncedCourses} كورسات (${syncedLessons} درس تانية بكالوريا بدون أي دروس قديمة) + ${syncedExams} امتحانات بكالوريا متقدمة (120 سؤالاً) إلى Firestore بنجاح.`);
       }
     } catch (e: any) {
       setError(formatSyncError(e) || 'حدث خطأ أثناء مزامنة الكورسات إلى Firestore.');

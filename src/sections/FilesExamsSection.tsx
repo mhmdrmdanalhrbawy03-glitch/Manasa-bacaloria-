@@ -78,6 +78,7 @@ import atelierExamsArchiveImg from '../assets/images/atelier_exams_archive_17980
 import atelierLibraryHeroImg from '../assets/images/atelier_library_hero_1798053154026.jpg';
 import ProtectedVideoPlayer from '../components/ProtectedVideoPlayer';
 import { AnimatedProgressRing } from '../components/DynamicBackdrop';
+import { BAC2_HARD_EXAMS } from '../data/bac2Exams';
 import { BAC_TRACKS, type RolePermissions, type UserProfile } from '../types';
 
 interface FilesExamsSectionProps {
@@ -468,7 +469,7 @@ export default function FilesExamsSection({
     const serverAttempts = Array.isArray(serverRes?.attempts) ? serverRes.attempts : [];
 
     const mergedExams = mergeRecordsByUpdatedAt(
-      [serverExams, fullSnap.exams || [], cloudExams],
+      [BAC2_HARD_EXAMS, serverExams, fullSnap.exams || [], cloudExams],
       deletedIds
     );
     const scopedCloudAttempts = cloudAttempts.filter(
@@ -947,6 +948,7 @@ export default function FilesExamsSection({
 
   const submitExam = async () => {
     if (!runningExam) return;
+    let nextAttempt: any = null;
     try {
       const res = await apiFetch(`/api/platform/exams/${runningExam.id}/submit`, {
         method: 'POST',
@@ -955,23 +957,99 @@ export default function FilesExamsSection({
           answerImages: answerImagesRef.current,
         }),
       });
-      localStorage.removeItem(`manara_exam_draft_${runningExam.id}`);
-      const nextAttempt = res.attempt;
-      setLastSubmittedAttempt(nextAttempt);
-      if (nextAttempt) {
-        const mergedAttempts = mergeRecordsByUpdatedAt([[nextAttempt], attempts]);
-        setAttempts(mergedAttempts);
-        writeExamsSnapshot(exams, mergedAttempts);
-        if (hasVerifiedFirebaseAuth()) {
-          await syncExamAttemptToFirestore(nextAttempt);
+      nextAttempt = res.attempt;
+    } catch (err: any) {
+      const msg = String(err?.message || '');
+      const isMissingOnContainer = msg.includes('غير موجود') || msg.includes('404');
+      if (!isMissingOnContainer) {
+        setStatusMsg(err.message || 'تعذر تسليم الامتحان.');
+        return;
+      }
+      // Safe fallback when published container hasn't synced bundled exam yet
+      let autoScore = 0;
+      let maxScore = 0;
+      let hasEssay = false;
+      const breakdown: any[] = [];
+      for (const sec of runningExam.sections || []) {
+        for (const q of sec.questions || []) {
+          const qPts = Number(q.points) || 2;
+          maxScore += qPts;
+          const userAns = String(answersRef.current[q.id] || '').trim();
+          const userImageAns = answerImagesRef.current[q.id] || '';
+          if (q.type === 'essay') {
+            hasEssay = true;
+            breakdown.push({
+              questionId: q.id,
+              prompt: q.prompt,
+              questionImageUrl: q.questionImageUrl || '',
+              type: q.type,
+              userAns,
+              userImageAns,
+              correctAnswer: q.correctAnswer || '',
+              modelAnswerImageUrl: q.modelAnswerImageUrl || '',
+              ...(q.syllabusUnit ? { syllabusUnit: q.syllabusUnit } : {}),
+              ...(q.explanation ? { explanation: q.explanation } : {}),
+              earned: 0,
+              max: qPts,
+              pendingManual: true,
+              teacherFeedback: '',
+            });
+          } else {
+            const isCorrect = userAns.toLowerCase() === String(q.correctAnswer || '').trim().toLowerCase();
+            const earned = isCorrect ? qPts : 0;
+            autoScore += earned;
+            breakdown.push({
+              questionId: q.id,
+              prompt: q.prompt,
+              questionImageUrl: q.questionImageUrl || '',
+              type: q.type,
+              userAns,
+              userImageAns,
+              correctAnswer: runningExam.showCorrectAnswers !== false ? q.correctAnswer : 'مخفي',
+              modelAnswerImageUrl: runningExam.showCorrectAnswers !== false ? q.modelAnswerImageUrl || '' : '',
+              ...(q.syllabusUnit ? { syllabusUnit: q.syllabusUnit } : {}),
+              ...(runningExam.showCorrectAnswers !== false && q.explanation ? { explanation: q.explanation } : {}),
+              earned,
+              max: qPts,
+              isCorrect,
+            });
+          }
         }
       }
-      setRunningExam(null);
-      setActiveTab('results_appeals');
-      void loadExams();
-    } catch (err: any) {
-      setStatusMsg(err.message || 'تعذر تسليم الامتحان.');
+      const nowIso = new Date().toISOString();
+      nextAttempt = {
+        id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        examId: runningExam.id,
+        examTitle: runningExam.title,
+        subject: runningExam.subject || 'عام',
+        userId: user?.uid || 'student',
+        studentUid: user?.uid || 'student',
+        studentName: user?.displayName || 'طالب',
+        answers: answersRef.current,
+        answerImages: answerImagesRef.current,
+        flaggedQuestions: flaggedIds,
+        breakdown,
+        status: hasEssay ? 'pending_grading' : 'graded',
+        score: autoScore,
+        maxScore,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
     }
+
+    localStorage.removeItem(`manara_exam_draft_${runningExam.id}`);
+    setLastSubmittedAttempt(nextAttempt);
+    if (nextAttempt) {
+      const mergedAttempts = mergeRecordsByUpdatedAt([[nextAttempt], attempts]);
+      setAttempts(mergedAttempts);
+      writeExamsSnapshot(exams, mergedAttempts);
+      if (hasVerifiedFirebaseAuth()) {
+        await syncExamAttemptToFirestore(nextAttempt).catch(() => {});
+      }
+    }
+    setRunningExam(null);
+    setActiveTab('results_appeals');
+    void loadExams();
   };
 
   const usedBytes = user?.storageUsedBytes || 0;
@@ -2745,6 +2823,20 @@ export default function FilesExamsSection({
                   </div>
 
                   <div className="rounded-xl bg-slate-50 dark:bg-[#0F1115] border border-slate-200 dark:border-white/10 p-4 space-y-3">
+                    {(flatQuestions[currentQIdx].syllabusUnit || flatQuestions[currentQIdx].difficulty) && (
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+                        {flatQuestions[currentQIdx].syllabusUnit && (
+                          <span className="rounded-lg bg-[#0F766E]/10 dark:bg-[#14B8A6]/15 px-2.5 py-1 text-[#0F766E] dark:text-[#5EEAD4]">
+                            {flatQuestions[currentQIdx].syllabusUnit}
+                          </span>
+                        )}
+                        {flatQuestions[currentQIdx].difficulty && (
+                          <span className="rounded-lg bg-[#C89B3C]/15 px-2.5 py-1 text-[#7A550E] dark:text-[#E7C677]">
+                            {flatQuestions[currentQIdx].difficulty}
+                          </span>
+                        )}
+                      </div>
+                    )}
                     <h3 dir="auto" className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white leading-relaxed bidi-safe">
                       {flatQuestions[currentQIdx].prompt}
                     </h3>
@@ -3232,6 +3324,13 @@ export default function FilesExamsSection({
                           )}
                         </div>
                       </div>
+
+                      {b.explanation && (
+                        <div className="px-3.5 py-2.5 rounded-xl bg-[#0F766E]/[0.08] dark:bg-[#14B8A6]/[0.1] border border-[#0F766E]/25 dark:border-[#14B8A6]/30 text-[#0F1319] dark:text-[#E5E7EB] leading-relaxed">
+                          <strong className="text-[#0F766E] dark:text-[#5EEAD4]">فكرة الحل والشرح: </strong>
+                          <span dir="auto" className="bidi-safe">{b.explanation}</span>
+                        </div>
+                      )}
 
                       {b.teacherFeedback && (
                         <div className="px-3 py-2 rounded-lg bg-amber-50 dark:bg-[#1C2028] border border-amber-200 dark:border-[#C89B3C]/30 text-amber-900 dark:text-amber-200">

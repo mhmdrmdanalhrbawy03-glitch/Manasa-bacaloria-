@@ -1206,6 +1206,9 @@ function compactExamSectionsForCloud(sections: any[]): any[] {
         modelAnswerImageUrl:
           String(q?.modelAnswerImageUrl || '').length <= 75000 ? String(q?.modelAnswerImageUrl || '') : '',
         points: Math.max(1, Math.min(200, Math.trunc(Number(q?.points) || 2))),
+        ...(q?.syllabusUnit ? { syllabusUnit: String(q.syllabusUnit).slice(0, 140) } : {}),
+        ...(q?.difficulty ? { difficulty: String(q.difficulty).slice(0, 60) } : {}),
+        ...(q?.explanation ? { explanation: String(q.explanation).slice(0, 1000) } : {}),
       };
       if (cleanChoiceImgs && Object.keys(cleanChoiceImgs).length > 0) {
         qObj.choiceImages = cleanChoiceImgs;
